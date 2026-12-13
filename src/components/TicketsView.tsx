@@ -25,6 +25,7 @@ interface TicketsViewProps {
   t: TranslationBundle;
   privacyBlurDefault: boolean;
   onOpenImport: (mode?: TicketImportMode) => void;
+  onOpenLiveScanner: () => void;
   onEditTicket: (ticket: StoredTicket) => void;
   onOpenPass: (ticket: StoredTicket) => void;
   onExportCalendar: (ticket: StoredTicket) => void;
@@ -37,6 +38,7 @@ export function TicketsView({
   t,
   privacyBlurDefault,
   onOpenImport,
+  onOpenLiveScanner,
   onEditTicket,
   onOpenPass,
   onExportCalendar,
@@ -217,19 +219,28 @@ export function TicketsView({
             <button
               type="button"
               onClick={() => setMaskQr((v) => !v)}
-              className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-2 hover:border-black/25 dark:hover:border-white/25 transition-colors cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-2 hover:border-black/25 dark:hover:border-white/25 transition-colors whitespace-nowrap cursor-pointer"
             >
-              {maskQr ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+              {maskQr ? <Eye className="w-4 h-4 shrink-0" /> : <EyeOff className="w-4 h-4 shrink-0" />}
               <span>{maskQr ? t.tickets.showQr : t.tickets.hideQr}</span>
             </button>
           )}
 
           <button
             type="button"
-            onClick={() => onOpenImport('qr_image')}
-            className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+            onClick={onOpenLiveScanner}
+            className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Camera className="w-4 h-4 shrink-0" />
+            <span>{t.tickets.scanQrBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenImport('qr_image')}
+            className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 text-[#141417] dark:text-[#F5F5F7] text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
             <span>{t.tickets.addTicket}</span>
           </button>
         </div>
@@ -251,19 +262,19 @@ export function TicketsView({
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
             <button
               type="button"
-              onClick={() => onOpenImport('qr_image')}
-              className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              onClick={onOpenLiveScanner}
+              className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              <span>{t.tickets.addTicket}</span>
+              <Camera className="w-4 h-4 shrink-0" />
+              <span>{t.tickets.scanQrBtn}</span>
             </button>
             <button
               type="button"
-              onClick={() => onOpenImport('camera')}
-              className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              onClick={() => onOpenImport('qr_image')}
+              className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Camera className="w-4 h-4 text-[#C81E2B]" />
-              <span>{t.tickets.tabCamera}</span>
+              <Plus className="w-4 h-4 shrink-0 text-[#C81E2B]" />
+              <span>{t.tickets.addTicket}</span>
             </button>
           </div>
         </div>

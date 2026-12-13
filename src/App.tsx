@@ -8,6 +8,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
+import {LiveQrScannerModal} from './components/LiveQrScannerModal';
 import {SettingsView} from './components/SettingsView';
 import {ShowtimesView} from './components/ShowtimesView';
 import {TheatersView} from './components/TheatersView';
@@ -43,6 +44,7 @@ export default function App() {
   const [simulatedOffline, setSimulatedOffline] = useState(false);
 
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [liveScannerOpen, setLiveScannerOpen] = useState(false);
   const [importMode, setImportMode] = useState<TicketImportMode>('qr_image');
   const [importPrefill, setImportPrefill] = useState<TicketImportPrefill | null>(null);
   const [editingTicket, setEditingTicket] = useState<StoredTicket | null>(null);
@@ -234,6 +236,16 @@ export default function App() {
     return upcoming[0] || null;
   }, [tickets]);
 
+  const defaultScannerTheater = useMemo(() => {
+    if (prefs.selectedTheaterId && prefs.selectedTheaterId !== 'all') {
+      const exact = catalog.theaters.find((th) => th.id === prefs.selectedTheaterId);
+      if (exact) return exact;
+    }
+    const favorite = catalog.theaters.find((th) => prefs.favoriteTheaterIds.includes(th.id));
+    if (favorite) return favorite;
+    return catalog.theaters.find((th) => th.cityId === prefs.selectedCity) || catalog.theaters[0] || null;
+  }, [catalog.theaters, prefs.favoriteTheaterIds, prefs.selectedCity, prefs.selectedTheaterId]);
+
   const navItems: {id: AppTab; label: string; icon: typeof CalendarClock}[] = [
     {id: 'showtimes', label: t.nav.showtimes, icon: CalendarClock},
     {id: 'tickets', label: t.nav.tickets, icon: Ticket},
@@ -379,6 +391,7 @@ export default function App() {
             t={t}
             privacyBlurDefault={prefs.privacyBlurDefault}
             onOpenImport={handleOpenImport}
+            onOpenLiveScanner={() => setLiveScannerOpen(true)}
             onEditTicket={handleEditTicket}
             onOpenPass={(tk) => setActivePassTicket(tk)}
             onExportCalendar={handleExportTicketCalendar}
@@ -455,11 +468,30 @@ export default function App() {
       </nav>
 
       {/* Modals */}
+      <LiveQrScannerModal
+        open={liveScannerOpen}
+        tickets={tickets}
+        theaters={catalog.theaters}
+        defaultTheater={defaultScannerTheater}
+        lang={lang}
+        t={t}
+        onClose={() => setLiveScannerOpen(false)}
+        onImportTicket={(ticket) => handleSaveTicket(ticket, false)}
+        onEditTicket={(ticket) => handleEditTicket(ticket)}
+        onOpenPass={(ticket) => setActivePassTicket(ticket)}
+        onSwitchToFileImport={() => {
+          setLiveScannerOpen(false);
+          handleOpenImport('qr_image');
+        }}
+      />
+
       <TicketImportModal
         open={importModalOpen}
         initialMode={importMode}
         editingTicket={editingTicket}
         prefill={importPrefill}
+        theaters={catalog.theaters}
+        lang={lang}
         t={t}
         onClose={() => {
           setImportModalOpen(false);

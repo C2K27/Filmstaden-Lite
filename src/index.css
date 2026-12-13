@@ -58,3 +58,20 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes qr-scan-line {
+  0%,
+  100% {
+    transform: translateY(0%);
+    opacity: 0.75;
+  }
+  50% {
+    transform: translateY(100%);
+    opacity: 1;
+  }
+}
+
+.animate-qr-scan {
+  animation: qr-scan-line 2.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+

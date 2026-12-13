@@ -1,18 +1,31 @@
-import jsQR from 'jsqr';
 import {
   AlertCircle,
   Camera,
   CameraOff,
   CheckCircle2,
   FileUp,
+  Flashlight,
+  FlashlightOff,
   QrCode,
+  SwitchCamera,
   X,
 } from 'lucide-react';
 import {type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState} from 'react';
 import {toLocalISODate, type TranslationBundle} from '../i18n/translations';
 import {parsePkPassFile} from '../services/pkpass';
+import {
+  type CameraDeviceInfo,
+  classifyCameraError,
+  createNativeQrDetector,
+  detectQrFromVideoFrame,
+  getTrackTorchSupport,
+  listVideoInputDevices,
+  openCameraStream,
+  parseScannedTicketPayload,
+  setTrackTorch,
+} from '../services/qrScanner';
 import {processUploadedTicketImage} from '../services/vault';
-import type {StoredTicket} from '../types/cinema';
+import type {ResolvedLanguage, StoredTicket, Theater} from '../types/cinema';
 
 export interface TicketImportPrefill {
   movieTitle?: string;
@@ -30,6 +43,8 @@ interface TicketImportModalProps {
   initialMode?: TicketImportMode;
   editingTicket?: StoredTicket | null;
   prefill?: TicketImportPrefill | null;
+  theaters?: Theater[];
+  lang?: ResolvedLanguage;
   t: TranslationBundle;
   onClose: () => void;
   onSave: (ticket: StoredTicket, isEdit: boolean) => void;
@@ -40,6 +55,8 @@ export function TicketImportModal({
   initialMode = 'qr_image',
   editingTicket = null,
   prefill,
+  theaters = [],
+  lang = 'sv',
   t,
   onClose,
   onSave,
@@ -66,14 +83,18 @@ export function TicketImportModal({
   // On-demand camera state
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameras, setCameras] = useState<CameraDeviceInfo[]>([]);
+  const [activeDeviceId, setActiveDeviceId] = useState<string | undefined>(undefined);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const scanTimerRef = useRef<number | null>(null);
 
   const stopCamera = useCallback(() => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+    if (scanTimerRef.current !== null) {
+      window.clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
     }
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) {
@@ -84,6 +105,8 @@ export function TicketImportModal({
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    setTorchOn(false);
+    setTorchSupported(false);
     setCameraActive(false);
   }, []);
 
@@ -136,59 +159,101 @@ export function TicketImportModal({
     return () => stopCamera();
   }, [stopCamera]);
 
-  const startCameraScanner = async () => {
+  const startCameraScanner = async (preferredDeviceId?: string) => {
+    stopCamera();
     setCameraError(null);
     setStatusMessage(null);
 
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError(t.tickets.cameraErrorDenied);
-      return;
-    }
-
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {facingMode: {ideal: 'environment'}},
-        audio: false,
-      });
+      const stream = await openCameraStream(preferredDeviceId);
       streamRef.current = stream;
       setCameraActive(true);
 
+      const trackDeviceId = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
+      if (trackDeviceId) setActiveDeviceId(trackDeviceId);
+      setTorchSupported(getTrackTorchSupport(stream));
+      const deviceList = await listVideoInputDevices();
+      setCameras(deviceList);
+
+      const nativeDetector = await createNativeQrDetector();
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', {willReadFrequently: true});
 
-      const scanFrame = () => {
+      const scanTick = async () => {
         const video = videoRef.current;
         if (!streamRef.current) return;
 
-        if (video && video.readyState >= video.HAVE_ENOUGH_DATA && ctx) {
-          const w = Math.min(video.videoWidth || 640, 640);
-          const h = Math.round(w * ((video.videoHeight || 480) / (video.videoWidth || 640)));
-          canvas.width = w;
-          canvas.height = h;
-          ctx.drawImage(video, 0, 0, w, h);
-          const frame = ctx.getImageData(0, 0, w, h);
-          const code = jsQR(frame.data, w, h, {inversionAttempts: 'dontInvert'});
-          if (code?.data?.trim()) {
-            setBookingRef(code.data.trim());
+        if (video) {
+          const payload = await detectQrFromVideoFrame(video, canvas, ctx, nativeDetector);
+          if (payload) {
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+              navigator.vibrate(60);
+            }
+            const parsed = parseScannedTicketPayload(payload, theaters, lang);
+            setBookingRef(parsed.qrPayload);
+            if (parsed.movieTitle) setMovieTitle(parsed.movieTitle);
+            if (parsed.theaterName) setTheaterName(parsed.theaterName);
+            if (parsed.cityLabel) setCityLabel(parsed.cityLabel);
+            if (parsed.hall) setHall(parsed.hall);
+            if (parsed.row) setRow(parsed.row);
+            if (parsed.seat) setSeat(parsed.seat);
+            if (parsed.dateISO) setDateISO(parsed.dateISO);
+            if (parsed.time) setTime(parsed.time);
             setDetectedSource('camera');
-            setStatusMessage({tone: 'success', text: t.tickets.cameraDetected});
+            setStatusMessage({
+              tone: 'success',
+              text: parsed.hasStructuredMetadata
+                ? t.tickets.liveScannerParsedNote
+                : t.tickets.cameraDetected,
+            });
             stopCamera();
             return;
           }
         }
-        rafRef.current = requestAnimationFrame(scanFrame);
+        if (streamRef.current) {
+          scanTimerRef.current = window.setTimeout(scanTick, 110);
+        }
       };
 
       requestAnimationFrame(() => {
         if (videoRef.current && streamRef.current) {
           videoRef.current.srcObject = streamRef.current;
           videoRef.current.play().catch(() => {});
-          rafRef.current = requestAnimationFrame(scanFrame);
+          scanTimerRef.current = window.setTimeout(scanTick, 180);
         }
       });
-    } catch {
+    } catch (err) {
       stopCamera();
-      setCameraError(t.tickets.cameraErrorDenied);
+      const code = classifyCameraError(err);
+      const message =
+        code === 'permission_denied'
+          ? t.tickets.cameraErrorPermission
+          : code === 'no_camera'
+            ? t.tickets.cameraErrorNoCamera
+            : code === 'camera_in_use'
+              ? t.tickets.cameraErrorBusy
+              : code === 'insecure_context'
+                ? t.tickets.cameraErrorInsecure
+                : code === 'unsupported'
+                  ? t.tickets.cameraErrorUnsupported
+                  : t.tickets.cameraErrorDenied;
+      setCameraError(message);
+    }
+  };
+
+  const handleToggleTorch = async () => {
+    const next = !torchOn;
+    const ok = await setTrackTorch(streamRef.current, next);
+    if (ok) setTorchOn(next);
+  };
+
+  const handleSwitchCamera = () => {
+    if (cameras.length < 2) return;
+    const currentIdx = cameras.findIndex((c) => c.deviceId === activeDeviceId);
+    const nextCam = cameras[(currentIdx + 1) % cameras.length];
+    if (nextCam) {
+      setActiveDeviceId(nextCam.deviceId);
+      startCameraScanner(nextCam.deviceId);
     }
   };
 
@@ -391,11 +456,46 @@ export function TicketImportModal({
                       ref={videoRef}
                       playsInline
                       muted
+                      autoPlay
                       className="w-full h-full object-cover"
                     />
+                    {(torchSupported || cameras.length > 1) && (
+                      <div className="absolute inset-x-0 top-0 p-2.5 flex items-center justify-end gap-1.5 bg-gradient-to-b from-black/65 to-transparent">
+                        {torchSupported && (
+                          <button
+                            type="button"
+                            onClick={handleToggleTorch}
+                            aria-label={torchOn ? t.tickets.liveScannerTorchOn : t.tickets.liveScannerTorchOff}
+                            className={`min-h-[40px] min-w-[40px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
+                              torchOn ? 'bg-amber-400 text-[#111113]' : 'bg-black/60 text-white'
+                            }`}
+                          >
+                            {torchOn ? <FlashlightOff className="w-4 h-4" /> : <Flashlight className="w-4 h-4" />}
+                          </button>
+                        )}
+                        {cameras.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={handleSwitchCamera}
+                            aria-label={t.tickets.liveScannerSwitchCamera}
+                            className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg bg-black/60 text-white text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <SwitchCamera className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {/* Minimal viewfinder corners */}
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <div className="w-44 h-44 border-2 border-white/80 rounded-xl shadow-[0_0_0_999px_rgba(0,0,0,0.45)]" />
+                      <div className="relative w-44 h-44 rounded-xl shadow-[0_0_0_999px_rgba(0,0,0,0.45)]">
+                        <span className="absolute top-0 left-0 w-6 h-6 border-t-[3px] border-l-[3px] border-white rounded-tl-xl" />
+                        <span className="absolute top-0 right-0 w-6 h-6 border-t-[3px] border-r-[3px] border-white rounded-tr-xl" />
+                        <span className="absolute bottom-0 left-0 w-6 h-6 border-b-[3px] border-l-[3px] border-white rounded-bl-xl" />
+                        <span className="absolute bottom-0 right-0 w-6 h-6 border-b-[3px] border-r-[3px] border-white rounded-br-xl" />
+                        <div className="absolute inset-x-2.5 top-2.5 bottom-2.5 overflow-hidden">
+                          <div className="h-0.5 w-full bg-gradient-to-r from-transparent via-[#FF4D5A] to-transparent animate-qr-scan" />
+                        </div>
+                      </div>
                     </div>
                   </div>
                   <p className="text-xs text-center text-[#52525B] dark:text-[#A1A1AA]">
@@ -417,7 +517,7 @@ export function TicketImportModal({
                   </p>
                   <button
                     type="button"
-                    onClick={startCameraScanner}
+                    onClick={() => startCameraScanner(activeDeviceId)}
                     className="min-h-[44px] px-5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <Camera className="w-4 h-4" />
