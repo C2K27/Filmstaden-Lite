@@ -1,0 +1,14 @@
+{
+  "appId": "se.filmstaden.lite",
+  "appName": "Filmstaden Lite",
+  "webDir": "dist",
+  "backgroundColor": "#111113",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#111113"
+  },
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}

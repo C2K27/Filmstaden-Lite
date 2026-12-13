@@ -58,7 +58,7 @@ export interface Movie {
 
 export interface LiveMovie {
   id: string;
-  provider: 'tmdb' | 'apple';
+  provider: 'apple';
   title: string;
   originalTitle: string;
   synopsis: string;

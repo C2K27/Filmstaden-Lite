@@ -29,7 +29,6 @@ import {
 import {downloadCalendarIcs} from '../services/calendar';
 import {
   fetchLiveMovies,
-  fetchMovieTrailerKey,
   isSafeVideoUrl,
   isValidYoutubeKey,
   loadCachedLiveMovies,
@@ -125,7 +124,6 @@ export function ShowtimesView({
   const [activeLiveMovie, setActiveLiveMovie] = useState<LiveMovie | null>(null);
   const [autoStartTrailer, setAutoStartTrailer] = useState(false);
   const [isTheaterMode, setIsTheaterMode] = useState(false);
-  const [resolvedYoutubeKey, setResolvedYoutubeKey] = useState<string | null>(null);
   const [activeScreening, setActiveScreening] = useState<{
     screening: Screening;
     movie: Movie;
@@ -136,7 +134,7 @@ export function ShowtimesView({
   const [liveMovies, setLiveMovies] = useState<LiveMovie[]>(() => {
     return loadCachedLiveMovies(lang)?.movies || [];
   });
-  const [liveProvider, setLiveProvider] = useState<'tmdb' | 'apple' | null>(() => {
+  const [liveProvider, setLiveProvider] = useState<'apple' | null>(() => {
     return loadCachedLiveMovies(lang)?.provider || null;
   });
   const [moviesLoading, setMoviesLoading] = useState(false);
@@ -145,7 +143,6 @@ export function ShowtimesView({
   // Full-catalog live search state
   const [catalogSearchResults, setCatalogSearchResults] = useState<LiveMovie[]>([]);
   const [catalogSearchQueryDone, setCatalogSearchQueryDone] = useState('');
-  const [catalogSearchProvider, setCatalogSearchProvider] = useState<'tmdb' | 'apple' | null>(null);
   const [isSearchingCatalog, setIsSearchingCatalog] = useState(false);
   const [catalogSearchError, setCatalogSearchError] = useState(false);
 
@@ -212,7 +209,6 @@ export function ShowtimesView({
         const res = await searchLiveMovies(trimmedSearch, lang, controller.signal);
         if (controller.signal.aborted) return;
         setCatalogSearchResults(res.movies);
-        setCatalogSearchProvider(res.provider);
         setCatalogSearchQueryDone(trimmedSearch);
         setCatalogSearchError(false);
       } catch {
@@ -230,32 +226,6 @@ export function ShowtimesView({
       controller.abort();
     };
   }, [isCatalogSearchActive, trimmedSearch, lang, isOnline]);
-
-  // Resolve on-demand TMDB trailer key if a cached movie didn't include it yet and trailers are not off
-  useEffect(() => {
-    if (!activeLiveMovie) {
-      setResolvedYoutubeKey(null);
-      return;
-    }
-    setResolvedYoutubeKey(activeLiveMovie.youtubeKey);
-    if (
-      trailerMode !== 'off' &&
-      isOnline &&
-      activeLiveMovie.provider === 'tmdb' &&
-      !activeLiveMovie.youtubeKey &&
-      !activeLiveMovie.previewVideoUrl
-    ) {
-      let active = true;
-      fetchMovieTrailerKey(activeLiveMovie.id)
-        .then((key) => {
-          if (active && key) setResolvedYoutubeKey(key);
-        })
-        .catch(() => {});
-      return () => {
-        active = false;
-      };
-    }
-  }, [activeLiveMovie, trailerMode, isOnline]);
 
   const cityTheaters = useMemo(() => {
     const list = catalog.theaters.filter((th) => th.cityId === selectedCity);
@@ -851,11 +821,7 @@ export function ShowtimesView({
                         ) : catalogSearchError ? (
                           <span>{t.showtimes.searchCatalogError}</span>
                         ) : (
-                          <span>
-                            {(catalogSearchProvider || liveProvider) === 'tmdb'
-                              ? t.showtimes.providerTmdb
-                              : t.showtimes.providerApple}
-                          </span>
+                          <span>{t.showtimes.providerApple}</span>
                         )
                       ) : (
                         <>
@@ -866,9 +832,7 @@ export function ShowtimesView({
                               <span>
                                 {!isOnline
                                   ? t.showtimes.cachedOfflineLabel
-                                  : liveProvider === 'tmdb'
-                                    ? t.showtimes.providerTmdb
-                                    : t.showtimes.providerApple}
+                                  : t.showtimes.providerApple}
                               </span>
                             </>
                           )}
@@ -1490,7 +1454,7 @@ export function ShowtimesView({
             <TrailerPlayer
               movieTitle={activeLiveMovie.title}
               posterUrl={activeLiveMovie.posterUrl}
-              youtubeKey={resolvedYoutubeKey}
+              youtubeKey={activeLiveMovie.youtubeKey}
               previewVideoUrl={activeLiveMovie.previewVideoUrl}
               trailerMode={trailerMode}
               trailerMuted={trailerMuted}

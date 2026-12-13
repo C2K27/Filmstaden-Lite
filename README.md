@@ -26,7 +26,7 @@ npm run build
 npm start
 ```
 
-Install on your phone by opening the app in Chrome/Firefox on Android (**Install app**) or Safari on iOS (**Share > Add to Home Screen**).
+Download the standalone Android app (`Filmstaden-Lite.apk`) from [GitHub Releases](https://github.com/zhmurki/filmstaden-lite/releases/latest), or install as a web app via Chrome/Firefox (**Install app**) or Safari on iOS (**Share > Add to Home Screen**).
 
 ## Support
 

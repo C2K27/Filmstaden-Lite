@@ -400,7 +400,9 @@ export default function App() {
         {activeTab === 'settings' && (
           <SettingsView
             prefs={prefs}
+            lang={lang}
             t={t}
+            isOnline={isOnline}
             isInstallable={isInstallable}
             isInstalled={isInstalled}
             isIOS={isIOS}

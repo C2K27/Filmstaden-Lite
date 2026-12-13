@@ -20,11 +20,20 @@ import {
 import {type ChangeEvent, type FormEvent, useState} from 'react';
 import type {TranslationBundle} from '../i18n/translations';
 import {generateSalt, hashPin} from '../services/vault';
-import type {LanguageSetting, ThemeSetting, TrailerMode, UserPreferences} from '../types/cinema';
+import type {
+  LanguageSetting,
+  ResolvedLanguage,
+  ThemeSetting,
+  TrailerMode,
+  UserPreferences,
+} from '../types/cinema';
+import {AndroidReleaseModal} from './AndroidReleaseModal';
 
 interface SettingsViewProps {
   prefs: UserPreferences;
+  lang: ResolvedLanguage;
   t: TranslationBundle;
+  isOnline: boolean;
   isInstallable: boolean;
   isInstalled: boolean;
   isIOS: boolean;
@@ -43,7 +52,9 @@ interface SettingsViewProps {
 
 export function SettingsView({
   prefs,
+  lang,
   t,
+  isOnline,
   isInstallable,
   isInstalled,
   isIOS,
@@ -63,6 +74,7 @@ export function SettingsView({
   const [pinError, setPinError] = useState<string | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [showReleaseModal, setShowReleaseModal] = useState(false);
 
   const hasPin = Boolean(prefs.pinHash && prefs.pinSalt);
 
@@ -290,41 +302,56 @@ export function SettingsView({
             </div>
           </div>
 
-          {isInstalled ? (
-            <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{t.settings.installedNote}</span>
-            </p>
-          ) : (
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-              {isInstallable && (
+          <div className="space-y-3">
+            {isInstalled && (
+              <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{t.settings.installedNote}</span>
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {!isInstalled && isInstallable && (
                 <button
                   type="button"
                   onClick={() => onInstallApp()}
-                  className="min-h-[46px] px-5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors cursor-pointer"
                 >
-                  <Download className="w-4 h-4" />
+                  <Download className="w-4 h-4 shrink-0" />
                   <span>{t.settings.installBtn}</span>
                 </button>
               )}
 
-              {isIOS && (
+              <button
+                type="button"
+                onClick={() => setShowReleaseModal(true)}
+                className={`min-h-[46px] px-4 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+                  !isInstalled && isInstallable
+                    ? 'bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7]'
+                    : 'bg-[#C81E2B] hover:bg-[#B01824] text-white'
+                }`}
+              >
+                <Smartphone className="w-4 h-4 shrink-0" />
+                <span>{t.settings.downloadApkBtn}</span>
+              </button>
+
+              {!isInstalled && isIOS && (
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(true)}
-                  className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] transition-colors cursor-pointer"
+                  className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] whitespace-nowrap transition-colors cursor-pointer"
                 >
                   {t.settings.installIosBtn}
                 </button>
               )}
-
-              {!isInstallable && !isIOS && (
-                <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
-                  {t.settings.installAndroidHint}
-                </p>
-              )}
             </div>
-          )}
+
+            {!isInstalled && !isInstallable && !isIOS && (
+              <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
+                {t.settings.installAndroidHint}
+              </p>
+            )}
+          </div>
 
           {/* Offline Resilience Simulator */}
           <div className="pt-3 border-t border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-4">
@@ -590,6 +617,14 @@ export function SettingsView({
           </div>
         </div>
       )}
+      {/* Android APK GitHub Release Inspector Modal */}
+      <AndroidReleaseModal
+        open={showReleaseModal}
+        lang={lang}
+        isOnline={isOnline}
+        t={t}
+        onClose={() => setShowReleaseModal(false)}
+      />
     </div>
   );
 }
