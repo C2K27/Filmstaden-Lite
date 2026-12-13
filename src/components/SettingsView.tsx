@@ -1,6 +1,8 @@
 import {
   CheckCircle2,
+  Coffee,
   Download,
+  ExternalLink,
   Film,
   Globe,
   Info,
@@ -519,6 +521,32 @@ export function SettingsView({
               <li key={idx}>{item}</li>
             ))}
           </ul>
+        </section>
+
+        {/* Optional Support (Quiet, Non-Intrusive) */}
+        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Coffee className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                {t.settings.supportTitle}
+              </h2>
+              <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
+                {t.settings.supportBody}
+              </p>
+            </div>
+          </div>
+
+          <a
+            href="https://buymeacoffee.com/zhmurki"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-amber-500/60 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Coffee className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>{t.settings.supportBtn}</span>
+            <ExternalLink className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+          </a>
         </section>
       </div>
 

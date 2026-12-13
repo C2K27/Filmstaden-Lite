@@ -331,6 +331,9 @@ export const translations = {
         'Alla 17 biografer i 10 svenska städer länkar direkt till officiella filmstaden.se för aktuella föreställningstider och biljettköp. Du kan även importera ett eget JSON-schema lokalt.',
         'Biljetter från .pkpass, QR-skärmbild, kamera eller manuell inmatning lagras enbart lokalt på din enhet utan spårning eller tredjepartsanalys.',
       ],
+      supportTitle: 'Stöd projektet (valfritt)',
+      supportBody: 'Filmstaden Lite är helt gratis och utan reklam. Om appen är till nytta kan du valfritt bjuda på en kaffe.',
+      supportBtn: 'Buy Me a Coffee',
     },
     toasts: {
       ticketSaved: 'Biljett sparad för offline-åtkomst.',
@@ -588,6 +591,9 @@ export const translations = {
         'All 17 verified cinemas across 10 Swedish cities link directly to official filmstaden.se pages for live showtimes and booking. Optional local JSON schedule import is also supported.',
         'Tickets added via .pkpass, QR screenshot, camera scan, or manual entry stay strictly on-device with zero analytics SDKs or tracking.',
       ],
+      supportTitle: 'Support the project (optional)',
+      supportBody: 'Filmstaden Lite is completely free and ad-free. If you find it useful, you can optionally buy me a coffee.',
+      supportBtn: 'Buy Me a Coffee',
     },
     toasts: {
       ticketSaved: 'Ticket saved for offline access.',
