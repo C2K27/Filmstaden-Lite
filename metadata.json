@@ -1,0 +1,6 @@
+{
+  "name": "Filmstaden Lite",
+  "description": "A fast, private, ad-free Swedish cinema companion for showtimes, official Filmstaden booking links, and offline ticket QR access in Swedish and English.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

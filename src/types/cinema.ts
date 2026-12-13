@@ -1,0 +1,126 @@
+export type LanguageSetting = 'system' | 'sv' | 'en';
+export type ResolvedLanguage = 'sv' | 'en';
+export type ThemeSetting = 'dark' | 'light' | 'system';
+export type TrailerMode = 'click' | 'auto' | 'off';
+export type MovieViewMode = 'grid' | 'list';
+
+export type CityId =
+  | 'stockholm'
+  | 'goteborg'
+  | 'malmo'
+  | 'uppsala'
+  | 'linkoping'
+  | 'lund'
+  | 'orebro'
+  | 'vasteras'
+  | 'helsingborg'
+  | 'umea';
+
+export type ScreeningFormat = 'Standard' | 'IMAX' | 'Dolby Atmos' | 'VIP' | '3D';
+
+export type AppTab = 'showtimes' | 'tickets' | 'theaters' | 'settings';
+
+export interface LocalizedText {
+  sv: string;
+  en: string;
+}
+
+export interface Theater {
+  id: string;
+  name: string;
+  cityId: CityId;
+  cityName: LocalizedText;
+  address: string;
+  screensCount: number;
+  formats: ScreeningFormat[];
+  accessibility: LocalizedText;
+  officialUrl: string;
+}
+
+export interface Movie {
+  id: string;
+  title: LocalizedText;
+  originalTitle: string;
+  synopsis: LocalizedText;
+  runtimeMinutes: number;
+  ageRating: LocalizedText;
+  genres: LocalizedText;
+  audioLanguage: LocalizedText;
+  subtitles: LocalizedText;
+  director: string;
+  releaseYear: number;
+  posterUrl: string;
+  accentTone: string;
+  officialSearchQuery: string;
+  trailerUrl?: string;
+  youtubeKey?: string;
+}
+
+export interface LiveMovie {
+  id: string;
+  provider: 'tmdb' | 'apple';
+  title: string;
+  originalTitle: string;
+  synopsis: string;
+  runtimeMinutes: number | null;
+  genre: string;
+  releaseYear: number | null;
+  director: string | null;
+  posterUrl: string | null;
+  officialSearchUrl: string;
+  previewVideoUrl: string | null;
+  youtubeKey: string | null;
+  hasTrailer: boolean;
+}
+
+export interface Screening {
+  id: string;
+  movieId: string;
+  theaterId: string;
+  hallNumber: number;
+  dayOffset: number; // 0 = today, 1 = tomorrow, up to 6
+  time: string; // HH:mm 24-hour clock
+  format: ScreeningFormat;
+  subtitles: LocalizedText;
+  hearingLoop: boolean;
+  officialBookingUrl: string;
+}
+
+export interface StoredTicket {
+  id: string;
+  movieTitle: string;
+  theaterName: string;
+  cityLabel: string;
+  hall: string;
+  row: string;
+  seat: string;
+  dateISO: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  bookingRef: string;
+  qrPayload: string;
+  qrImageDataUrl?: string;
+  source: 'qr_image' | 'pkpass' | 'camera' | 'manual';
+  createdAt: number;
+}
+
+export interface UserPreferences {
+  language: LanguageSetting;
+  theme: ThemeSetting;
+  selectedCity: CityId;
+  selectedTheaterId: string | 'all';
+  favoriteTheaterIds: string[];
+  privacyBlurDefault: boolean;
+  trailerMode: TrailerMode;
+  trailerMuted: boolean;
+  movieViewMode: MovieViewMode;
+  pinSalt?: string;
+  pinHash?: string;
+}
+
+export interface CatalogBundle {
+  updatedAt: string;
+  sourceLabel: LocalizedText;
+  theaters: Theater[];
+  movies: Movie[];
+  screenings: Screening[];
+}
