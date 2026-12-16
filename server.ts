@@ -564,9 +564,11 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
 const GITHUB_REPO = 'C2K27/Filmstaden-Lite';
 const GITHUB_RELEASES_WEB_URL = `https://github.com/${GITHUB_REPO}/releases`;
 const GITHUB_ACTIONS_WEB_URL = `https://github.com/${GITHUB_REPO}/actions`;
+const GITHUB_LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk`;
 const ALLOWED_GITHUB_HOST_RE =
   /^(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)$/i;
-const RELEASE_CACHE_TTL_MS = 10 * 60 * 1000;
+const RELEASE_CACHE_TTL_MS = 5 * 60 * 1000;
+const RELEASE_EMPTY_CACHE_TTL_MS = 15 * 1000;
 
 interface ReleaseAssetDTO {
   id: number;
@@ -594,6 +596,7 @@ interface ReleaseResponseDTO {
   repo: string;
   releasesUrl: string;
   actionsUrl: string;
+  latestApkUrl: string;
   checkedAt: string;
   release: ReleaseInfoDTO | null;
 }
@@ -716,12 +719,13 @@ async function fetchLatestGithubRelease(forceRefresh: boolean): Promise<ReleaseR
     repo: GITHUB_REPO,
     releasesUrl: GITHUB_RELEASES_WEB_URL,
     actionsUrl: GITHUB_ACTIONS_WEB_URL,
+    latestApkUrl: GITHUB_LATEST_APK_URL,
     checkedAt: new Date().toISOString(),
     release: mapped,
   };
 
   releaseCache = {
-    expiresAt: Date.now() + RELEASE_CACHE_TTL_MS,
+    expiresAt: Date.now() + (mapped ? RELEASE_CACHE_TTL_MS : RELEASE_EMPTY_CACHE_TTL_MS),
     payload,
   };
   return payload;
@@ -826,14 +830,19 @@ async function startServer() {
     const forceRefresh = req.query.refresh === '1';
     try {
       const data = await fetchLatestGithubRelease(forceRefresh);
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader(
+        'Cache-Control',
+        forceRefresh || data.status !== 'ok' ? 'no-store' : 'public, max-age=120',
+      );
       res.json(data);
     } catch {
+      res.setHeader('Cache-Control', 'no-store');
       res.status(502).json({
         error: 'RELEASES_UNAVAILABLE',
         repo: GITHUB_REPO,
         releasesUrl: GITHUB_RELEASES_WEB_URL,
         actionsUrl: GITHUB_ACTIONS_WEB_URL,
+        latestApkUrl: GITHUB_LATEST_APK_URL,
         release: null,
       });
     }

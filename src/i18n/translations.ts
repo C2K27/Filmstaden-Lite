@@ -386,6 +386,12 @@ export const translations = {
       releaseOpenGithub: 'Öppna GitHub Releases',
       releaseOpenActions: 'Öppna GitHub Actions',
       releaseRetryBtn: 'Försök igen',
+      releaseInstantDownloadBtn: 'Ladda ned Filmstaden-Lite.apk',
+      releaseDirectFallbackBtn: 'Ladda ned senaste APK direkt',
+      releaseInstallStepsTitle: 'Installera på Android',
+      releaseInstallStep1: '1. Tryck på Ladda ned för att hämta Filmstaden-Lite.apk.',
+      releaseInstallStep2:
+        '2. Öppna den nedladdade filen och tillåt installation från din webbläsare.',
       installIosBtn: 'Så installerar du på iPhone / iPad',
       installAndroidHint:
         'På Android i Chrome/Firefox: öppna webbläsarmenyn och välj "Installera app" eller "Lägg till på startskärmen".',
@@ -751,6 +757,12 @@ export const translations = {
       releaseOpenGithub: 'Open GitHub Releases',
       releaseOpenActions: 'Open GitHub Actions',
       releaseRetryBtn: 'Try again',
+      releaseInstantDownloadBtn: 'Download Filmstaden-Lite.apk',
+      releaseDirectFallbackBtn: 'Download latest APK directly',
+      releaseInstallStepsTitle: 'Install on Android',
+      releaseInstallStep1: '1. Tap Download to save Filmstaden-Lite.apk.',
+      releaseInstallStep2:
+        '2. Open the downloaded file and allow installing from your browser.',
       installIosBtn: 'How to install on iPhone / iPad',
       installAndroidHint:
         'On Android in Chrome or Firefox: open the browser menu and select "Install app" or "Add to Home screen".',

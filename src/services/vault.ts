@@ -95,6 +95,7 @@ export function eraseAllLocalData(): void {
   localStorage.removeItem('fslite_live_movies_v1_en');
   localStorage.removeItem('fslite_upcoming_movies_v1_sv');
   localStorage.removeItem('fslite_upcoming_movies_v1_en');
+  localStorage.removeItem('fslite_android_release_v1');
 }
 
 export function isTicketUpcoming(ticket: StoredTicket): boolean {
