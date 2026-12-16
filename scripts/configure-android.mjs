@@ -165,6 +165,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -434,12 +435,48 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void triggerHaptic(String kind) {
+            final int constant;
+            if ("confirm".equals(kind) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                constant = HapticFeedbackConstants.CONFIRM;
+            } else if ("warning".equals(kind) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                constant = HapticFeedbackConstants.REJECT;
+            } else if ("select".equals(kind)) {
+                constant = HapticFeedbackConstants.CONTEXT_CLICK;
+            } else if ("deselect".equals(kind)) {
+                constant = HapticFeedbackConstants.CLOCK_TICK;
+            } else {
+                constant = HapticFeedbackConstants.CLOCK_TICK;
+            }
+            runOnUiThread(() -> {
+                View target =
+                    (MainActivity.this.bridge != null && MainActivity.this.bridge.getWebView() != null)
+                        ? MainActivity.this.bridge.getWebView()
+                        : findViewById(android.R.id.content);
+                if (target != null) {
+                    target.performHapticFeedback(constant);
+                }
+            });
+        }
+
+        @JavascriptInterface
         public boolean hasPrivateCheckout() {
             return true;
         }
 
         @JavascriptInterface
         public boolean openPrivateCheckout(String url, String title, boolean isDark, String lang) {
+            return openPrivateCheckoutWithTimer(url, title, isDark, lang, 600);
+        }
+
+        @JavascriptInterface
+        public boolean openPrivateCheckoutWithTimer(
+            String url,
+            String title,
+            boolean isDark,
+            String lang,
+            int remainingSeconds
+        ) {
             if (url == null || url.trim().isEmpty()) {
                 return false;
             }
@@ -468,6 +505,7 @@ public class MainActivity extends BridgeActivity {
                     ? "Filmstaden"
                     : title.trim().substring(0, Math.min(title.trim().length(), 80));
             final String safeLang = "sv".equalsIgnoreCase(lang) ? "sv" : "en";
+            final int safeSeconds = Math.max(60, Math.min(3600, remainingSeconds > 0 ? remainingSeconds : 600));
 
             runOnUiThread(() -> {
                 Intent intent = new Intent(MainActivity.this, PrivateCheckoutActivity.class);
@@ -475,6 +513,7 @@ public class MainActivity extends BridgeActivity {
                 intent.putExtra(PrivateCheckoutActivity.EXTRA_TITLE, safeTitle);
                 intent.putExtra(PrivateCheckoutActivity.EXTRA_IS_DARK, isDark);
                 intent.putExtra(PrivateCheckoutActivity.EXTRA_LANG, safeLang);
+                intent.putExtra(PrivateCheckoutActivity.EXTRA_SESSION_SECONDS, safeSeconds);
                 startActivity(intent);
             });
             return true;
@@ -582,6 +621,8 @@ import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -626,6 +667,7 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
     public static final String EXTRA_TITLE = "se.filmstaden.lite.CHECKOUT_TITLE";
     public static final String EXTRA_IS_DARK = "se.filmstaden.lite.CHECKOUT_IS_DARK";
     public static final String EXTRA_LANG = "se.filmstaden.lite.CHECKOUT_LANG";
+    public static final String EXTRA_SESSION_SECONDS = "se.filmstaden.lite.CHECKOUT_SESSION_SECONDS";
 
     private static volatile boolean dataDirSuffixSet = false;
 
@@ -724,6 +766,20 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
     private TextView errorTextView;
 
     private final AtomicInteger blockedCount = new AtomicInteger(0);
+    private final Handler sessionTimerHandler = new Handler(Looper.getMainLooper());
+    private int sessionSecondsRemaining = 600;
+    private final Runnable sessionTimerTick = new Runnable() {
+        @Override
+        public void run() {
+            if (sessionSecondsRemaining > 0) {
+                sessionSecondsRemaining--;
+                updateShieldSubtitle();
+                if (sessionSecondsRemaining > 0) {
+                    sessionTimerHandler.postDelayed(this, 1000L);
+                }
+            }
+        }
+    };
     private boolean isDark = true;
     private boolean isSwedish = false;
     private String initialUrl = "https://www.filmstaden.se/";
@@ -743,6 +799,8 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
         isDark = launchIntent.getBooleanExtra(EXTRA_IS_DARK, true);
         String langExtra = launchIntent.getStringExtra(EXTRA_LANG);
         isSwedish = "sv".equalsIgnoreCase(langExtra);
+        int extraSeconds = launchIntent.getIntExtra(EXTRA_SESSION_SECONDS, 600);
+        sessionSecondsRemaining = Math.max(60, Math.min(3600, extraSeconds));
         String pageTitle = launchIntent.getStringExtra(EXTRA_TITLE);
         if (pageTitle == null || pageTitle.trim().isEmpty()) {
             pageTitle = "Filmstaden";
@@ -761,6 +819,7 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
         // Start from a completely clean ephemeral session
         wipeCheckoutSession(false);
         configureHardenedWebView();
+        sessionTimerHandler.postDelayed(sessionTimerTick, 1000L);
         webView.loadUrl(initialUrl);
     }
 
@@ -1100,24 +1159,46 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
         return btn;
     }
 
+    private String formatSessionClock(int totalSeconds) {
+        int safe = Math.max(0, totalSeconds);
+        int mins = safe / 60;
+        int secs = safe % 60;
+        return String.format(Locale.US, "%02d:%02d", mins, secs);
+    }
+
     private void updateShieldSubtitle() {
         if (subtitleView == null) {
             return;
         }
         int count = blockedCount.get();
+        int secs = sessionSecondsRemaining;
+        String clock = formatSessionClock(secs);
+        final boolean isLowTime = secs < 120;
         final String label;
         if (isSwedish) {
-            label = count > 0
-                ? "Privat · " + count + " spårare blockerade"
-                : "Privat · Spårningsskydd aktivt";
+            if (secs <= 0) {
+                label = "Session utgången · " + (count > 0 ? count + " spårare blockerade" : "Privat");
+            } else {
+                label = count > 0
+                    ? clock + " · " + count + " spårare blockerade"
+                    : clock + " · Privat spårningsskydd";
+            }
         } else {
-            label = count > 0
-                ? "Private · " + count + " trackers blocked"
-                : "Private · Tracker shield active";
+            if (secs <= 0) {
+                label = "Session expired · " + (count > 0 ? count + " trackers blocked" : "Private");
+            } else {
+                label = count > 0
+                    ? clock + " · " + count + " trackers blocked"
+                    : clock + " · Private tracker shield";
+            }
         }
+        final int color = isLowTime
+            ? Color.parseColor(isDark ? "#FCD34D" : "#B45309")
+            : Color.parseColor(isDark ? "#A1A1AA" : "#52525B");
         runOnUiThread(() -> {
             if (subtitleView != null) {
                 subtitleView.setText(label);
+                subtitleView.setTextColor(color);
             }
         });
     }
@@ -1435,6 +1516,7 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        sessionTimerHandler.removeCallbacks(sessionTimerTick);
         wipeCheckoutSession(true);
         if (webView != null) {
             ViewGroup parent = (ViewGroup) webView.getParent();

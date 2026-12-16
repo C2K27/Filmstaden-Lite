@@ -33,6 +33,7 @@ import {
   type TranslationBundle,
 } from '../i18n/translations';
 import {handleFilmstadenLinkClick} from '../services/checkout';
+import type {CheckoutLaunchContext} from './InteractiveCheckoutModal';
 import {
   formatMonthBucketLabel,
   formatPremiereCountdown,
@@ -128,6 +129,7 @@ interface ShowtimesViewProps {
   onToggleFavorite: (theaterId: string) => void;
   onOpenTicketPass: (ticket: StoredTicket) => void;
   onGoToTickets: () => void;
+  onStartCheckout: (context: CheckoutLaunchContext) => void;
   onSaveTicketFromScreening: (prefill: {
     movieTitle?: string;
     theaterName?: string;
@@ -179,6 +181,7 @@ export function ShowtimesView({
   onToggleFavorite,
   onOpenTicketPass,
   onGoToTickets,
+  onStartCheckout,
   onSaveTicketFromScreening,
 }: ShowtimesViewProps) {
   const [dayOffset, setDayOffset] = useState(0);
@@ -2302,18 +2305,22 @@ export function ShowtimesView({
                           </div>
 
                           <div className="flex flex-col sm:flex-row gap-2.5">
-                            <a
-                              href={theater.officialUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) =>
-                                handleFilmstadenLinkClick(e, theater.officialUrl, theater.name, lang)
+                            <motion.button
+                              type="button"
+                              whileTap={{scale: 0.97, transition: MOVIE_PRESS_SPRING}}
+                              onClick={() =>
+                                onStartCheckout({
+                                  movieTitle: theater.name,
+                                  theaterId: theater.id,
+                                  format: theater.formats[0] || 'Standard',
+                                  officialUrl: theater.officialUrl,
+                                })
                               }
-                              className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors"
+                              className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                             >
-                              <span>{t.showtimes.bookOfficial}</span>
-                              <ExternalLink className="w-4 h-4 shrink-0" />
-                            </a>
+                              <span>{t.showtimes.selectSeatsAndBook}</span>
+                              <Ticket className="w-4 h-4 shrink-0" />
+                            </motion.button>
 
                             <button
                               type="button"
@@ -2751,23 +2758,26 @@ export function ShowtimesView({
               )}
 
               <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-1">
-                <a
-                  href={activeLiveMovie.officialSearchUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) =>
-                    handleFilmstadenLinkClick(
-                      e,
-                      activeLiveMovie.officialSearchUrl,
-                      activeLiveMovie.title,
-                      lang,
-                    )
-                  }
-                  className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+                <motion.button
+                  type="button"
+                  whileTap={{scale: 0.97, transition: MOVIE_PRESS_SPRING}}
+                  onClick={() => {
+                    const targetMovie = activeLiveMovie;
+                    const theater = activeTheater || cityTheaters[0];
+                    closeLiveMovie();
+                    onStartCheckout({
+                      movieTitle: targetMovie.title,
+                      posterUrl: targetMovie.posterUrl,
+                      theaterId: theater?.id,
+                      format: theater?.formats[0] || 'Standard',
+                      officialUrl: targetMovie.officialSearchUrl,
+                    });
+                  }}
+                  className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  <span>{t.showtimes.bookOfficial}</span>
-                  <ExternalLink className="w-4 h-4 shrink-0" />
-                </a>
+                  <Ticket className="w-4 h-4 shrink-0" />
+                  <span>{t.showtimes.selectSeatsAndBook}</span>
+                </motion.button>
 
                 {isUpcomingRemindableDate(activeLiveMovie.releaseDateISO) && (
                   <motion.button
@@ -2922,23 +2932,26 @@ export function ShowtimesView({
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2.5">
-              <a
-                href={getOfficialFilmstadenSearchUrl(activeImportedMovie.officialSearchQuery)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) =>
-                  handleFilmstadenLinkClick(
-                    e,
-                    getOfficialFilmstadenSearchUrl(activeImportedMovie.officialSearchQuery),
-                    activeImportedMovie.title[lang],
-                    lang,
-                  )
-                }
-                className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+              <motion.button
+                type="button"
+                whileTap={{scale: 0.97, transition: MOVIE_PRESS_SPRING}}
+                onClick={() => {
+                  const targetMovie = activeImportedMovie;
+                  const theater = activeTheater || cityTheaters[0];
+                  setActiveImportedMovie(null);
+                  onStartCheckout({
+                    movieTitle: targetMovie.title[lang],
+                    posterUrl: targetMovie.posterUrl,
+                    theaterId: theater?.id,
+                    format: theater?.formats[0] || 'Standard',
+                    officialUrl: getOfficialFilmstadenSearchUrl(targetMovie.officialSearchQuery),
+                  });
+                }}
+                className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <span>{t.showtimes.bookOfficial}</span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
+                <Ticket className="w-4 h-4 shrink-0" />
+                <span>{t.showtimes.selectSeatsAndBook}</span>
+              </motion.button>
               <button
                 type="button"
                 onClick={() => setActiveImportedMovie(null)}
@@ -3015,23 +3028,28 @@ export function ShowtimesView({
             </p>
 
             <div className="space-y-2.5">
-              <a
-                href={activeScreening.screening.officialBookingUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) =>
-                  handleFilmstadenLinkClick(
-                    e,
-                    activeScreening.screening.officialBookingUrl,
-                    activeScreening.movie.title[lang],
-                    lang,
-                  )
-                }
-                className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+              <motion.button
+                type="button"
+                whileTap={{scale: 0.97, transition: MOVIE_PRESS_SPRING}}
+                onClick={() => {
+                  const sc = activeScreening;
+                  setActiveScreening(null);
+                  onStartCheckout({
+                    movieTitle: sc.movie.title[lang],
+                    posterUrl: sc.movie.posterUrl,
+                    theaterId: sc.theater.id,
+                    dateISO: selectedDateISO,
+                    time: sc.screening.time,
+                    format: sc.screening.format,
+                    hallNumber: sc.screening.hallNumber,
+                    officialUrl: sc.screening.officialBookingUrl,
+                  });
+                }}
+                className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <span>{t.showtimes.bookOfficial}</span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
+                <Ticket className="w-4 h-4 shrink-0" />
+                <span>{t.showtimes.selectSeatsAndBook}</span>
+              </motion.button>
               <button
                 type="button"
                 onClick={() => {

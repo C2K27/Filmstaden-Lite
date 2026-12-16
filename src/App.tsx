@@ -13,6 +13,10 @@ import {
 } from 'lucide-react';
 import {AnimatePresence, motion, MotionConfig} from 'motion/react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  InteractiveCheckoutModal,
+  type CheckoutLaunchContext,
+} from './components/InteractiveCheckoutModal';
 import {LiveQrScannerModal} from './components/LiveQrScannerModal';
 import {SettingsView} from './components/SettingsView';
 import {ShowtimesView} from './components/ShowtimesView';
@@ -27,6 +31,7 @@ import {TicketsView} from './components/TicketsView';
 import {loadCatalog} from './data/catalog';
 import {useOnlineStatus, usePWAInstall} from './hooks/usePWA';
 import {resolveLanguage, translations} from './i18n/translations';
+import {triggerUiTapHaptic} from './services/feedback';
 import {
   clearCachedLetterboxd,
   fetchLetterboxdFeed,
@@ -85,7 +90,6 @@ export default function App() {
   const [letterboxdLoading, setLetterboxdLoading] = useState(false);
   const [letterboxdError, setLetterboxdError] = useState<string | null>(null);
   const [catalog] = useState(() => loadCatalog());
-  const [simulatedOffline, setSimulatedOffline] = useState(false);
 
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return true;
@@ -98,6 +102,7 @@ export default function App() {
   const [importPrefill, setImportPrefill] = useState<TicketImportPrefill | null>(null);
   const [editingTicket, setEditingTicket] = useState<StoredTicket | null>(null);
   const [activePassTicket, setActivePassTicket] = useState<StoredTicket | null>(null);
+  const [checkoutContext, setCheckoutContext] = useState<CheckoutLaunchContext | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [movieSearchQuery, setMovieSearchQuery] = useState('');
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -105,7 +110,7 @@ export default function App() {
   const mobileSearchRef = useRef<HTMLInputElement | null>(null);
 
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
-  const isOnline = useOnlineStatus(simulatedOffline);
+  const isOnline = useOnlineStatus();
 
   const lang = useMemo(() => resolveLanguage(prefs.language), [prefs.language]);
   const t = translations[lang];
@@ -127,6 +132,30 @@ export default function App() {
     },
     [activeTab],
   );
+
+  // Global subtle haptic feedback for interactive taps when enabled in Settings
+  useEffect(() => {
+    if (prefs.hapticsMode !== 'all') return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0 && event.pointerType === 'mouse') return;
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('[data-custom-haptic="true"]')) return;
+      const interactive = target.closest(
+        'button, a, [role="button"], [role="switch"], select, summary',
+      ) as HTMLElement | null;
+      if (!interactive) return;
+      if (
+        interactive.hasAttribute('disabled') ||
+        interactive.getAttribute('aria-disabled') === 'true'
+      ) {
+        return;
+      }
+      triggerUiTapHaptic(prefs.hapticsMode);
+    };
+    document.addEventListener('pointerdown', onPointerDown, {passive: true});
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [prefs.hapticsMode]);
 
   // Auto-focus mobile search input when expanded
   useEffect(() => {
@@ -457,7 +486,7 @@ export default function App() {
     const pinnedInCity = cityTheaters.find((th) => prefs.favoriteTheaterIds.includes(th.id));
     updatePrefs({
       selectedCity: city,
-      selectedTheaterId: pinnedInCity ? pinnedInCity.id : cityTheaters[0]?.id || 'all',
+      selectedTheaterId: pinnedInCity ? pinnedInCity.id : 'all',
     });
   };
 
@@ -534,7 +563,6 @@ export default function App() {
     setLetterboxdEntries([]);
     setLetterboxdError(null);
     setPrefs(DEFAULT_PREFERENCES);
-    setSimulatedOffline(false);
     showToast(t.toasts.dataWiped);
   };
 
@@ -913,6 +941,7 @@ export default function App() {
                   onToggleFavorite={handleToggleFavorite}
                   onOpenTicketPass={(tk) => setActivePassTicket(tk)}
                   onGoToTickets={() => setActiveTab('tickets')}
+                  onStartCheckout={(ctx) => setCheckoutContext(ctx)}
                   onSaveTicketFromScreening={(prefill) => {
                     setEditingTicket(null);
                     setImportPrefill(prefill);
@@ -959,7 +988,6 @@ export default function App() {
                   isInstallable={isInstallable}
                   isInstalled={isInstalled}
                   isIOS={isIOS}
-                  simulatedOffline={simulatedOffline}
                   letterboxdCount={letterboxdEntries.length}
                   letterboxdLoading={letterboxdLoading}
                   letterboxdError={letterboxdError}
@@ -971,7 +999,6 @@ export default function App() {
                   onDisconnectLetterboxd={handleDisconnectLetterboxd}
                   onInstallApp={install}
                   onUpdatePrefs={updatePrefs}
-                  onToggleSimulatedOffline={() => setSimulatedOffline((v) => !v)}
                   onWipeAllData={handleWipeAllData}
                   onNotify={showToast}
                 />
@@ -1058,6 +1085,22 @@ export default function App() {
           pinHash={prefs.pinHash}
           pinSalt={prefs.pinSalt}
           onClose={() => setActivePassTicket(null)}
+        />
+
+        <InteractiveCheckoutModal
+          context={checkoutContext}
+          theaters={catalog.theaters}
+          lang={lang}
+          t={t}
+          hapticsMode={prefs.hapticsMode}
+          seatSoundEnabled={prefs.seatSoundEnabled}
+          onClose={() => setCheckoutContext(null)}
+          onImportPurchasedTicket={(prefill) => {
+            setEditingTicket(null);
+            setImportPrefill(prefill);
+            setImportMode('qr_image');
+            setImportModalOpen(true);
+          }}
         />
 
         {/* Animated Completion Toast */}

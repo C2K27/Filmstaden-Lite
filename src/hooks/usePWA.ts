@@ -58,7 +58,7 @@ export function usePWAInstall() {
   };
 }
 
-export function useOnlineStatus(simulatedOffline: boolean) {
+export function useOnlineStatus() {
   const [browserOnline, setBrowserOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
@@ -76,5 +76,5 @@ export function useOnlineStatus(simulatedOffline: boolean) {
     };
   }, []);
 
-  return browserOnline && !simulatedOffline;
+  return browserOnline;
 }

@@ -32,6 +32,8 @@ export interface TicketImportPrefill {
   theaterName?: string;
   cityLabel?: string;
   hall?: string;
+  row?: string;
+  seat?: string;
   dateISO?: string;
   time?: string;
 }
@@ -134,13 +136,13 @@ export function TicketImportModal({
       setQrImageDataUrl(editingTicket.qrImageDataUrl);
       setDetectedSource(editingTicket.source);
     } else {
-      setMode(prefill?.movieTitle ? 'manual' : initialMode);
+      setMode(initialMode);
       setMovieTitle(prefill?.movieTitle || '');
       setTheaterName(prefill?.theaterName || '');
       setCityLabel(prefill?.cityLabel || '');
       setHall(prefill?.hall || '1');
-      setRow('');
-      setSeat('');
+      setRow(prefill?.row || '');
+      setSeat(prefill?.seat || '');
       setDateISO(prefill?.dateISO || toLocalISODate(new Date()));
       setTime(prefill?.time || '19:00');
       setBookingRef('');

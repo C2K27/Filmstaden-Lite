@@ -4,6 +4,7 @@ export type ThemeSetting = 'dark' | 'light' | 'system';
 export type TrailerMode = 'click' | 'auto' | 'off';
 export type MovieViewMode = 'grid' | 'list';
 export type MovieCatalogTab = 'now_playing' | 'upcoming' | 'watchlist';
+export type HapticsMode = 'all' | 'seats' | 'off';
 
 export type CityId =
   | 'stockholm'
@@ -149,6 +150,8 @@ export interface UserPreferences {
   trailerMode: TrailerMode;
   trailerMuted: boolean;
   movieViewMode: MovieViewMode;
+  hapticsMode: HapticsMode;
+  seatSoundEnabled: boolean;
   letterboxdUsername?: string;
   pinSalt?: string;
   pinHash?: string;

@@ -4,6 +4,13 @@ import type {ResolvedLanguage} from '../types/cinema';
 interface AndroidCheckoutBridge {
   hasPrivateCheckout?: () => boolean;
   openPrivateCheckout?: (url: string, title: string, isDark: boolean, lang: string) => boolean;
+  openPrivateCheckoutWithTimer?: (
+    url: string,
+    title: string,
+    isDark: boolean,
+    lang: string,
+    remainingSeconds: number,
+  ) => boolean;
 }
 
 function getAndroidCheckoutBridge(): AndroidCheckoutBridge | null {
@@ -53,6 +60,7 @@ export interface OpenBookingOptions {
   title?: string;
   lang?: ResolvedLanguage;
   isDark?: boolean;
+  remainingSeconds?: number;
 }
 
 /**
@@ -75,8 +83,23 @@ export function openFilmstadenBooking(rawUrl: string, options?: OpenBookingOptio
         : true;
   const safeTitle = (options?.title || 'Filmstaden').trim().slice(0, 80);
   const safeLang: ResolvedLanguage = options?.lang === 'sv' ? 'sv' : 'en';
+  const clampedSeconds =
+    typeof options?.remainingSeconds === 'number' && Number.isFinite(options.remainingSeconds)
+      ? Math.max(1, Math.min(3600, Math.round(options.remainingSeconds)))
+      : 0;
 
   try {
+    if (clampedSeconds > 0 && typeof bridge.openPrivateCheckoutWithTimer === 'function') {
+      return Boolean(
+        bridge.openPrivateCheckoutWithTimer(
+          rawUrl.trim(),
+          safeTitle,
+          isDark,
+          safeLang,
+          clampedSeconds,
+        ),
+      );
+    }
     return Boolean(bridge.openPrivateCheckout(rawUrl.trim(), safeTitle, isDark, safeLang));
   } catch {
     return false;
@@ -93,6 +116,7 @@ export function handleFilmstadenLinkClick(
   rawUrl: string,
   title?: string,
   lang?: ResolvedLanguage,
+  remainingSeconds?: number,
 ): void {
   if (
     event.defaultPrevented ||
@@ -104,7 +128,7 @@ export function handleFilmstadenLinkClick(
   ) {
     return;
   }
-  if (openFilmstadenBooking(rawUrl, {title, lang})) {
+  if (openFilmstadenBooking(rawUrl, {title, lang, remainingSeconds})) {
     event.preventDefault();
   }
 }

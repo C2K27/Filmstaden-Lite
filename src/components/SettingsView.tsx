@@ -16,16 +16,19 @@ import {
   Smartphone,
   Sun,
   Trash2,
-  WifiOff,
+  Vibrate,
+  Volume2,
   X,
 } from 'lucide-react';
 import {AnimatePresence, motion} from 'motion/react';
 import {type FormEvent, useState} from 'react';
 import type {TranslationBundle} from '../i18n/translations';
+import {emitHaptic, playSeatSound} from '../services/feedback';
 import {buildLetterboxdProfileUrl} from '../services/letterboxd';
 import type {BrowserNotificationState} from '../services/reminders';
 import {generateSalt, hashPin} from '../services/vault';
 import type {
+  HapticsMode,
   LanguageSetting,
   ResolvedLanguage,
   ThemeSetting,
@@ -62,7 +65,6 @@ interface SettingsViewProps {
   isInstallable: boolean;
   isInstalled: boolean;
   isIOS: boolean;
-  simulatedOffline: boolean;
   letterboxdCount: number;
   letterboxdLoading: boolean;
   letterboxdError: string | null;
@@ -74,7 +76,6 @@ interface SettingsViewProps {
   onDisconnectLetterboxd: () => void;
   onInstallApp: () => Promise<boolean>;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
-  onToggleSimulatedOffline: () => void;
   onWipeAllData: () => void;
   onNotify: (msg: string) => void;
 }
@@ -88,7 +89,6 @@ export function SettingsView({
   isInstallable,
   isInstalled,
   isIOS,
-  simulatedOffline,
   letterboxdCount,
   letterboxdLoading,
   letterboxdError,
@@ -100,7 +100,6 @@ export function SettingsView({
   onDisconnectLetterboxd,
   onInstallApp,
   onUpdatePrefs,
-  onToggleSimulatedOffline,
   onWipeAllData,
   onNotify,
 }: SettingsViewProps) {
@@ -270,6 +269,116 @@ export function SettingsView({
                 </button>
               );
             })}
+          </div>
+        </motion.section>
+
+        {/* Haptics & Sound Feedback */}
+        <motion.section
+          initial={{opacity: 0, y: 10}}
+          animate={{opacity: 1, y: 0}}
+          transition={{...SETTINGS_CARD_SPRING, delay: 0.05}}
+          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.14] p-4 sm:p-5 space-y-4 transition-colors md:col-span-2"
+        >
+          <div className="flex items-start gap-3">
+            <Vibrate className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                {t.settings.feedbackTitle}
+              </h2>
+              <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] mt-0.5">
+                {t.settings.feedbackBody}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-[#52525B] dark:text-[#A1A1AA]">
+              {t.settings.hapticsLabel}
+            </p>
+            <div
+              role="group"
+              aria-label={t.settings.hapticsLabel}
+              className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]"
+            >
+              {(
+                [
+                  {id: 'all', label: t.settings.hapticsAll},
+                  {id: 'seats', label: t.settings.hapticsSeats},
+                  {id: 'off', label: t.settings.hapticsOff},
+                ] as {id: HapticsMode; label: string}[]
+              ).map((opt) => {
+                const active = prefs.hapticsMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-custom-haptic="true"
+                    aria-pressed={active}
+                    onClick={() => {
+                      onUpdatePrefs({hapticsMode: opt.id});
+                      if (opt.id !== 'off') {
+                        emitHaptic('select');
+                      }
+                    }}
+                    className={`relative min-h-[42px] px-2 rounded-lg text-xs font-medium whitespace-nowrap truncate transition-colors cursor-pointer ${
+                      active
+                        ? 'text-[#141417] dark:text-[#F5F5F7]'
+                        : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="settings-haptics-pill"
+                        transition={SETTINGS_PILL_SPRING}
+                        className="absolute inset-0 rounded-lg bg-white dark:bg-[#111113] ring-1 ring-black/10 dark:ring-white/10 shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-4">
+            <div className="flex items-start gap-2.5">
+              <Volume2 className="w-4 h-4 text-[#71717A] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-[#141417] dark:text-[#F5F5F7]">
+                  {t.settings.seatSoundLabel}
+                </p>
+                <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
+                  {t.settings.seatSoundDesc}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              data-custom-haptic="true"
+              aria-checked={prefs.seatSoundEnabled}
+              onClick={() => {
+                const next = !prefs.seatSoundEnabled;
+                onUpdatePrefs({seatSoundEnabled: next});
+                if (prefs.hapticsMode !== 'off') {
+                  emitHaptic('tap');
+                }
+                if (next) {
+                  playSeatSound(true, 'select');
+                }
+              }}
+              className={`w-12 h-7 shrink-0 rounded-full p-0.5 flex items-center transition-colors cursor-pointer ${
+                prefs.seatSoundEnabled
+                  ? 'bg-[#C81E2B] justify-end'
+                  : 'bg-zinc-300 dark:bg-zinc-700 justify-start'
+              }`}
+            >
+              <motion.span
+                layout
+                transition={SETTINGS_PILL_SPRING}
+                className="block w-6 h-6 rounded-full bg-white shadow-xs"
+              />
+            </button>
           </div>
         </motion.section>
 
@@ -497,38 +606,6 @@ export function SettingsView({
                 {t.settings.installAndroidHint}
               </p>
             )}
-          </div>
-
-          {/* Offline Resilience Simulator */}
-          <div className="pt-3 border-t border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-4">
-            <div className="flex items-start gap-2.5">
-              <WifiOff className="w-4 h-4 text-[#71717A] shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-[#141417] dark:text-[#F5F5F7]">
-                  {t.offline.simulateOffline}
-                </p>
-                <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
-                  {t.offline.simulateHint}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={simulatedOffline}
-              onClick={onToggleSimulatedOffline}
-              className={`w-12 h-7 shrink-0 rounded-full p-0.5 flex items-center transition-colors cursor-pointer ${
-                simulatedOffline
-                  ? 'bg-[#C81E2B] justify-end'
-                  : 'bg-zinc-300 dark:bg-zinc-700 justify-start'
-              }`}
-            >
-              <motion.span
-                layout
-                transition={SETTINGS_PILL_SPRING}
-                className="block w-6 h-6 rounded-full bg-white shadow-xs"
-              />
-            </button>
           </div>
         </section>
 

@@ -11,12 +11,14 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   language: 'system',
   theme: 'dark',
   selectedCity: 'stockholm',
-  selectedTheaterId: 'rigoletto',
-  favoriteTheaterIds: ['rigoletto', 'scandinavia'],
+  selectedTheaterId: 'all',
+  favoriteTheaterIds: [],
   privacyBlurDefault: false,
   trailerMode: 'click',
   trailerMuted: true,
   movieViewMode: 'grid',
+  hapticsMode: 'all',
+  seatSoundEnabled: true,
 };
 
 export function loadPreferences(): UserPreferences {
@@ -24,10 +26,21 @@ export function loadPreferences(): UserPreferences {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return DEFAULT_PREFERENCES;
     const parsed = JSON.parse(raw) as Partial<UserPreferences>;
+    const hapticsMode =
+      parsed.hapticsMode === 'all' ||
+      parsed.hapticsMode === 'seats' ||
+      parsed.hapticsMode === 'off'
+        ? parsed.hapticsMode
+        : DEFAULT_PREFERENCES.hapticsMode;
     return {
       ...DEFAULT_PREFERENCES,
       ...parsed,
       movieViewMode: parsed.movieViewMode === 'list' ? 'list' : 'grid',
+      hapticsMode,
+      seatSoundEnabled:
+        typeof parsed.seatSoundEnabled === 'boolean'
+          ? parsed.seatSoundEnabled
+          : DEFAULT_PREFERENCES.seatSoundEnabled,
       favoriteTheaterIds: Array.isArray(parsed.favoriteTheaterIds)
         ? parsed.favoriteTheaterIds
         : DEFAULT_PREFERENCES.favoriteTheaterIds,
