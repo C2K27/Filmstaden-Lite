@@ -412,24 +412,77 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
     .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
     .slice(0, 20);
 
-  const movies: LiveMovie[] = unique.map((item, idx) => ({
-    id: `upcoming:${item.dateISO}:${idx}:${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-    provider: 'upcoming',
-    title: item.title,
-    originalTitle: item.title,
-    synopsis: '',
-    runtimeMinutes: null,
-    genre: inferClientGenre(item.title, lang),
-    releaseYear: Number(item.dateISO.slice(0, 4)) || null,
-    releaseDateISO: item.dateISO,
-    isUpcoming: true,
-    director: item.director,
-    posterUrl: null,
-    officialSearchUrl: `https://www.filmstaden.se/sok/?q=${encodeURIComponent(item.title)}`,
-    previewVideoUrl: null,
-    youtubeKey: null,
-    hasTrailer: false,
-  }));
+  // Enrich with Wikipedia posters and short synopses directly (CORS-friendly with origin=*)
+  const metaByWikiTitle = new Map<string, {posterUrl: string | null; synopsis: string}>();
+  if (unique.length > 0) {
+    try {
+      const titlesParam = unique.map((item) => item.wikiTitle).join('|');
+      const infoRes = await fetch(
+        `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(titlesParam)}&prop=pageimages|extracts&piprop=thumbnail&pithumbsize=500&exintro=1&explaintext=1&exsentences=2&redirects=1&format=json&origin=*`,
+      );
+      if (infoRes.ok) {
+        const infoJson = (await infoRes.json()) as {
+          query?: {
+            normalized?: {from: string; to: string}[];
+            redirects?: {from: string; to: string}[];
+            pages?: Record<
+              string,
+              {title?: string; thumbnail?: {source?: string}; extract?: string}
+            >;
+          };
+        };
+        const pageByTitle = new Map<string, {posterUrl: string | null; synopsis: string}>();
+        for (const page of Object.values(infoJson.query?.pages || {})) {
+          if (!page.title) continue;
+          pageByTitle.set(page.title, {
+            posterUrl: sanitizeDirectPosterUrl(page.thumbnail?.source),
+            synopsis: (page.extract || '').trim(),
+          });
+        }
+        const normalizedMap = new Map<string, string>();
+        for (const n of infoJson.query?.normalized || []) {
+          normalizedMap.set(n.from, n.to);
+        }
+        const redirectMap = new Map<string, string>();
+        for (const r of infoJson.query?.redirects || []) {
+          redirectMap.set(r.from, r.to);
+        }
+        for (const item of unique) {
+          const step1 = normalizedMap.get(item.wikiTitle) || item.wikiTitle;
+          const finalTitle = redirectMap.get(step1) || step1;
+          const found = pageByTitle.get(finalTitle);
+          if (found) {
+            metaByWikiTitle.set(item.wikiTitle, found);
+          }
+        }
+      }
+    } catch {
+      // Keep base upcoming entries if enrichment fails
+    }
+  }
+
+  const movies: LiveMovie[] = unique.map((item, idx) => {
+    const meta = metaByWikiTitle.get(item.wikiTitle);
+    const synopsis = meta?.synopsis || '';
+    return {
+      id: `upcoming:${item.dateISO}:${idx}:${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      provider: 'upcoming',
+      title: item.title,
+      originalTitle: item.title,
+      synopsis,
+      runtimeMinutes: null,
+      genre: inferClientGenre(`${item.title} ${synopsis}`, lang),
+      releaseYear: Number(item.dateISO.slice(0, 4)) || null,
+      releaseDateISO: item.dateISO,
+      isUpcoming: true,
+      director: item.director,
+      posterUrl: meta?.posterUrl || null,
+      officialSearchUrl: `https://www.filmstaden.se/sok/?q=${encodeURIComponent(item.title)}`,
+      previewVideoUrl: null,
+      youtubeKey: null,
+      hasTrailer: false,
+    };
+  });
 
   return {
     provider: 'upcoming',

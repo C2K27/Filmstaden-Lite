@@ -1,6 +1,6 @@
 import type {ResolvedLanguage} from '../types/cinema';
 
-export const GITHUB_REPO = 'zhmurki/filmstaden-lite';
+export const GITHUB_REPO = 'C2K27/Filmstaden-Lite';
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const GITHUB_ACTIONS_URL = `https://github.com/${GITHUB_REPO}/actions`;
 

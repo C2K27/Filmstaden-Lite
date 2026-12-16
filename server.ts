@@ -419,7 +419,7 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
   const todayISO = now.toISOString().slice(0, 10);
   const headers = {
     Accept: 'application/json',
-    'User-Agent': 'FilmstadenLite/1.0 (https://github.com/zhmurki/filmstaden-lite)',
+    'User-Agent': 'FilmstadenLite/1.0 (https://github.com/C2K27/Filmstaden-Lite)',
   };
 
   const pagesToFetch = [
@@ -561,7 +561,7 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
   return entry;
 }
 
-const GITHUB_REPO = 'zhmurki/filmstaden-lite';
+const GITHUB_REPO = 'C2K27/Filmstaden-Lite';
 const GITHUB_RELEASES_WEB_URL = `https://github.com/${GITHUB_REPO}/releases`;
 const GITHUB_ACTIONS_WEB_URL = `https://github.com/${GITHUB_REPO}/actions`;
 const ALLOWED_GITHUB_HOST_RE =
@@ -940,7 +940,7 @@ async function startServer() {
       const rssRes = await fetch(`https://letterboxd.com/${encodeURIComponent(username)}/rss/`, {
         headers: {
           Accept: 'application/rss+xml, application/xml, text/xml',
-          'User-Agent': 'FilmstadenLite/1.0 (https://github.com/zhmurki/filmstaden-lite)',
+          'User-Agent': 'FilmstadenLite/1.0 (https://github.com/C2K27/Filmstaden-Lite)',
         },
         signal: AbortSignal.timeout(8000),
       });

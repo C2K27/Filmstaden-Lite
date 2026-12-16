@@ -85,7 +85,32 @@ export function createPremiereReminder(movie: LiveMovie): PremiereReminder | nul
   };
 }
 
+interface AndroidNotificationBridge {
+  getNotificationPermission?: () => string;
+  requestNotificationPermission?: () => void;
+  showPremiereNotification?: (tag: string, title: string, body: string) => boolean;
+}
+
+function getAndroidBridge(): AndroidNotificationBridge | null {
+  if (typeof window === 'undefined') return null;
+  const candidate = (window as Window & {FilmstadenAndroidBridge?: AndroidNotificationBridge})
+    .FilmstadenAndroidBridge;
+  return candidate && typeof candidate.getNotificationPermission === 'function' ? candidate : null;
+}
+
 export function getNotificationPermissionState(): BrowserNotificationState {
+  const androidBridge = getAndroidBridge();
+  if (androidBridge) {
+    try {
+      const state = androidBridge.getNotificationPermission?.();
+      if (state === 'granted' || state === 'denied' || state === 'default') {
+        return state;
+      }
+    } catch {
+      // Fall through to web Notification API
+    }
+  }
+
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }
@@ -97,6 +122,42 @@ export function getNotificationPermissionState(): BrowserNotificationState {
 }
 
 export async function requestBrowserNotificationPermission(): Promise<BrowserNotificationState> {
+  const androidBridge = getAndroidBridge();
+  if (androidBridge && typeof androidBridge.requestNotificationPermission === 'function') {
+    const current = getNotificationPermissionState();
+    if (current === 'granted') {
+      return 'granted';
+    }
+    return new Promise<BrowserNotificationState>((resolve) => {
+      let settled = false;
+      const finish = (state: BrowserNotificationState) => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener('fslite:android-notification-permission', onResult);
+        window.clearTimeout(timer);
+        resolve(state);
+      };
+      const onResult = (ev: Event) => {
+        const detail = (ev as CustomEvent<{state?: string}>).detail;
+        const next = detail?.state;
+        if (next === 'granted' || next === 'denied' || next === 'default') {
+          finish(next);
+        } else {
+          finish(getNotificationPermissionState());
+        }
+      };
+      const timer = window.setTimeout(() => {
+        finish(getNotificationPermissionState());
+      }, 15000);
+      window.addEventListener('fslite:android-notification-permission', onResult);
+      try {
+        androidBridge.requestNotificationPermission?.();
+      } catch {
+        finish('unsupported');
+      }
+    });
+  }
+
   const current = getNotificationPermissionState();
   if (current !== 'default') {
     return current;
@@ -139,11 +200,22 @@ export async function sendLocalPremiereNotification(
         ? 'Biopremiär imorgon. Öppna Filmstaden Lite för att kolla tider.'
         : 'Opens in cinemas tomorrow. Open Filmstaden Lite to check showtimes.';
 
+  const tag = `fslite-premiere-${reminder.movieId}-${stage}`;
+
+  const androidBridge = getAndroidBridge();
+  if (androidBridge && typeof androidBridge.showPremiereNotification === 'function') {
+    try {
+      return Boolean(androidBridge.showPremiereNotification(tag, title, body));
+    } catch {
+      return false;
+    }
+  }
+
   const options: NotificationOptions = {
     body,
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
-    tag: `fslite-premiere-${reminder.movieId}-${stage}`,
+    tag,
   };
 
   try {
