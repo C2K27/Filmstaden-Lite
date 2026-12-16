@@ -131,7 +131,7 @@ export default function App() {
     return () => media.removeEventListener('change', onChange);
   }, []);
 
-  // Apply Dark / Light mode cleanly across <html>, color-scheme, and PWA theme-color
+  // Apply Dark / Light mode cleanly across <html>, color-scheme, PWA theme-color, and Android system bars
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', isDark);
@@ -141,7 +141,57 @@ export default function App() {
     if (themeMeta) {
       themeMeta.setAttribute('content', isDark ? '#111113' : '#F6F6F8');
     }
+    try {
+      const bridge = (
+        window as Window & {
+          FilmstadenAndroidBridge?: {setSystemBarTheme?: (dark: boolean) => void};
+        }
+      ).FilmstadenAndroidBridge;
+      bridge?.setSystemBarTheme?.(isDark);
+    } catch {
+      // Ignore outside Android APK
+    }
   }, [isDark]);
+
+  // Sync native Android safe-area insets on mount & orientation changes
+  useEffect(() => {
+    const syncNativeInsets = () => {
+      try {
+        const bridge = (
+          window as Window & {
+            FilmstadenAndroidBridge?: {getSafeAreaInsetsJson?: () => string};
+          }
+        ).FilmstadenAndroidBridge;
+        if (!bridge?.getSafeAreaInsetsJson) return;
+        const parsed = JSON.parse(bridge.getSafeAreaInsetsJson()) as {
+          top?: number;
+          bottom?: number;
+          left?: number;
+          right?: number;
+        };
+        const style = document.documentElement.style;
+        if (typeof parsed.top === 'number') style.setProperty('--native-safe-top', `${parsed.top}px`);
+        if (typeof parsed.bottom === 'number') {
+          style.setProperty('--native-safe-bottom', `${parsed.bottom}px`);
+        }
+        if (typeof parsed.left === 'number') {
+          style.setProperty('--native-safe-left', `${parsed.left}px`);
+        }
+        if (typeof parsed.right === 'number') {
+          style.setProperty('--native-safe-right', `${parsed.right}px`);
+        }
+      } catch {
+        // Ignore outside Android APK
+      }
+    };
+    syncNativeInsets();
+    window.addEventListener('resize', syncNativeInsets);
+    window.addEventListener('orientationchange', syncNativeInsets);
+    return () => {
+      window.removeEventListener('resize', syncNativeInsets);
+      window.removeEventListener('orientationchange', syncNativeInsets);
+    };
+  }, []);
 
   // Persist preferences, tickets, and watchlist locally
   useEffect(() => {
@@ -495,7 +545,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[#F6F6F8] dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] transition-colors duration-200">
+      <div className="min-h-[100dvh] bg-[#F6F6F8] dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] transition-colors duration-200">
         {/* Desktop Top Bar (3-Zone Contract) */}
         <header className="hidden md:block sticky top-0 z-30 bg-[#F6F6F8]/90 dark:bg-[#111113]/90 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
           <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
@@ -578,41 +628,43 @@ export default function App() {
           </div>
         </header>
 
-        {/* Mobile Compact Top Header (52px) */}
-        <header className="md:hidden sticky top-0 z-30 h-[52px] px-4 flex items-center justify-between bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
-          <button
-            type="button"
-            onClick={() => setActiveTab('showtimes')}
-            className="flex items-center gap-2 text-base font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <img
-              src="/pwa-192x192.png"
-              alt="Filmstaden Lite"
-              className="w-7 h-7 rounded-lg object-cover shrink-0"
-            />
-            <span>{t.appName}</span>
-          </button>
-
-          <div className="flex items-center gap-0.5">
-            <motion.button
-              type="button"
-              whileTap={{scale: 0.9}}
-              onClick={handleQuickToggleTheme}
-              aria-label={isDark ? t.nav.switchToLight : t.nav.switchToDark}
-              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
-            >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </motion.button>
-
+        {/* Mobile Compact Top Header (theme-matched safe padding below status bar + 48px bar) */}
+        <header className="md:hidden sticky top-0 z-30 pt-safe px-safe bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
+          <div className="h-[48px] px-3.5 flex items-center justify-between">
             <button
               type="button"
-              onClick={handleQuickToggleLanguage}
-              aria-label={t.settings.languageTitle}
-              className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+              onClick={() => setActiveTab('showtimes')}
+              className="flex items-center gap-2 text-[15px] font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Languages className="w-4 h-4" />
-              <span className="uppercase">{lang}</span>
+              <img
+                src="/pwa-192x192.png"
+                alt="Filmstaden Lite"
+                className="w-6 h-6 rounded-md object-cover shrink-0"
+              />
+              <span>{t.appName}</span>
             </button>
+
+            <div className="flex items-center gap-0.5">
+              <motion.button
+                type="button"
+                whileTap={{scale: 0.9}}
+                onClick={handleQuickToggleTheme}
+                aria-label={isDark ? t.nav.switchToLight : t.nav.switchToDark}
+                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+              >
+                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </motion.button>
+
+              <button
+                type="button"
+                onClick={handleQuickToggleLanguage}
+                aria-label={t.settings.languageTitle}
+                className="min-h-[44px] min-w-[44px] px-2 rounded-xl flex items-center justify-center gap-1 text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+              >
+                <Languages className="w-4 h-4" />
+                <span className="uppercase">{lang}</span>
+              </button>
+            </div>
           </div>
         </header>
 
@@ -638,7 +690,7 @@ export default function App() {
         </AnimatePresence>
 
         {/* Main Content Container with Smooth Tab Transitions */}
-        <main className="max-w-6xl mx-auto px-4 md:px-6 pt-5 pb-24 md:py-8">
+        <main className="max-w-6xl mx-auto px-3.5 sm:px-4 md:px-6 pt-3 main-pb-safe md:py-8 md:pb-8">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
@@ -744,12 +796,12 @@ export default function App() {
           </AnimatePresence>
         </main>
 
-        {/* Mobile Bottom Tab Bar (Thumb Zone, 58px height) */}
+        {/* Mobile Bottom Tab Bar (Thumb Zone, 56px height + safe-area clearance) */}
         <nav
           aria-label="Mobile navigation"
-          className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-t border-black/[0.08] dark:border-white/[0.08] pb-safe transition-colors duration-200"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-t border-black/[0.08] dark:border-white/[0.08] pb-safe px-safe transition-colors duration-200"
         >
-          <div className="grid grid-cols-4 h-[58px]">
+          <div className="grid grid-cols-4 h-[56px]">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -834,7 +886,7 @@ export default function App() {
               animate={{opacity: 1, y: 0, scale: 1}}
               exit={{opacity: 0, y: 12, scale: 0.96}}
               transition={{duration: 0.18, ease: 'easeOut'}}
-              className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#141417] dark:bg-[#F5F5F7] text-white dark:text-[#111113] text-xs font-medium shadow-lg whitespace-nowrap"
+              className="fixed toast-bottom-safe md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#141417] dark:bg-[#F5F5F7] text-white dark:text-[#111113] text-xs font-medium shadow-lg whitespace-nowrap"
             >
               {toast}
             </motion.div>

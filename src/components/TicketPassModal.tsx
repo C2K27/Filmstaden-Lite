@@ -151,7 +151,7 @@ export function TicketPassModal({
         role="dialog"
         aria-modal="true"
         aria-label={t.tickets.gateModeBtn}
-        className="fixed inset-0 z-50 bg-black text-white flex flex-col justify-between p-5 sm:p-8 overflow-y-auto"
+        className="fixed inset-0 z-50 bg-black text-white flex flex-col justify-between px-4 sm:px-8 pt-[calc(1rem+var(--app-safe-top))] pb-[calc(1rem+var(--app-safe-bottom))] sm:py-8 overflow-y-auto"
       >
         <div className="max-w-md w-full mx-auto flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -172,7 +172,7 @@ export function TicketPassModal({
           </button>
         </div>
 
-        <div className="max-w-md w-full mx-auto my-auto py-6 flex flex-col items-center gap-6 text-center">
+        <div className="max-w-md w-full mx-auto my-auto py-4 sm:py-6 flex flex-col items-center gap-4 sm:gap-6 text-center">
           {/* Oversized Tabular Hall · Row · Seat Banner */}
           <div className="w-full grid grid-cols-3 gap-3 py-4 border-y border-white/15">
             <div>
@@ -221,7 +221,7 @@ export function TicketPassModal({
           </div>
         </div>
 
-        <div className="max-w-md w-full mx-auto flex items-center justify-center gap-3 text-xs text-zinc-400 pb-safe">
+        <div className="max-w-md w-full mx-auto flex items-center justify-center gap-3 text-xs text-zinc-400">
           {wakeActive && (
             <span className="inline-flex items-center gap-1.5 text-amber-300">
               <Sun className="w-3.5 h-3.5 shrink-0" />
@@ -236,7 +236,7 @@ export function TicketPassModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-3.5 sm:px-4 pt-[calc(0.75rem+var(--app-safe-top))] pb-[calc(0.75rem+var(--app-safe-bottom))]"
       onClick={onClose}
     >
       <div
@@ -244,10 +244,10 @@ export function TicketPassModal({
         aria-modal="true"
         aria-label={t.tickets.passTitle}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 overflow-hidden shadow-2xl"
+        className="w-full max-w-sm max-h-[88dvh] flex flex-col rounded-3xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 overflow-hidden shadow-2xl"
       >
         {/* Top Crimson Header Strip */}
-        <div className="px-5 py-4 bg-[#C81E2B] text-white flex items-center justify-between gap-2">
+        <div className="px-5 py-3.5 sm:py-4 bg-[#C81E2B] text-white flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <p className="text-xs font-medium opacity-85">{t.tickets.passTitle}</p>
             <h2 className="text-base font-bold truncate">{ticket.movieTitle}</h2>
@@ -262,7 +262,7 @@ export function TicketPassModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="p-5 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto">
           {!unlocked ? (
             <form onSubmit={handlePinSubmit} className="space-y-4 text-center py-4">
               <div className="w-12 h-12 rounded-2xl bg-[#C81E2B]/12 text-[#C81E2B] dark:text-[#FF7A85] flex items-center justify-center mx-auto">

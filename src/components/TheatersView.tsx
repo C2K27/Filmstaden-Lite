@@ -59,12 +59,12 @@ export function TheatersView({
   }, [theaters, favoriteTheaterIds, favoritesOnly, cityFilter, lang]);
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
+    <div className="space-y-4 md:space-y-6">
+      <div className="space-y-0.5 sm:space-y-1">
+        <h1 className="text-xl md:text-3xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
           {t.theaters.heading}
         </h1>
-        <p className="text-sm text-[#52525B] dark:text-[#A1A1AA]">{t.theaters.subtitle}</p>
+        <p className="text-xs sm:text-sm text-[#52525B] dark:text-[#A1A1AA]">{t.theaters.subtitle}</p>
       </div>
 
       {/* Filters */}
@@ -143,7 +143,7 @@ export function TheatersView({
           <p className="text-sm text-[#52525B] dark:text-[#A1A1AA]">{t.theaters.noFavoritesBody}</p>
         </motion.div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
           <AnimatePresence mode="popLayout" initial={false}>
             {visibleTheaters.map((theater, idx) => {
               const isFav = favoriteTheaterIds.includes(theater.id);
@@ -156,7 +156,7 @@ export function TheatersView({
                   exit={{opacity: 0, scale: 0.96, transition: {duration: 0.12}}}
                   transition={{...THEATER_CARD_SPRING, delay: Math.min(idx * 0.025, 0.18)}}
                   whileHover={{y: -3, transition: THEATER_HOVER_SPRING}}
-                  className="group rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/45 dark:hover:border-[#FF7A85]/40 hover:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_14px_32px_-12px_rgba(0,0,0,0.68)] p-5 flex flex-col justify-between gap-4 transition-[border-color,box-shadow] duration-200"
+                  className="group rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/45 dark:hover:border-[#FF7A85]/40 hover:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_14px_32px_-12px_rgba(0,0,0,0.68)] p-4 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 transition-[border-color,box-shadow] duration-200"
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-3">

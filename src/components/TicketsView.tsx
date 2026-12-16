@@ -130,7 +130,7 @@ export function TicketsView({
         exit={{opacity: 0, scale: 0.96, y: -6, transition: {duration: 0.14}}}
         transition={{...TICKET_CARD_SPRING, delay: Math.min(idx * 0.035, 0.2)}}
         whileHover={{y: -3, transition: TICKET_HOVER_SPRING}}
-        className="group rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/45 dark:hover:border-[#FF7A85]/40 hover:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_14px_32px_-12px_rgba(0,0,0,0.68)] p-5 flex flex-col justify-between gap-4 transition-[border-color,box-shadow] duration-200"
+        className="group rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/45 dark:hover:border-[#FF7A85]/40 hover:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_14px_32px_-12px_rgba(0,0,0,0.68)] p-4 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 transition-[border-color,box-shadow] duration-200"
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 space-y-2">
@@ -347,13 +347,13 @@ export function TicketsView({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
+        <div className="space-y-0.5 sm:space-y-1">
+          <h1 className="text-xl md:text-3xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
             {t.tickets.heading}
           </h1>
-          <p className="text-sm text-[#52525B] dark:text-[#A1A1AA] flex items-center gap-1.5">
+          <p className="text-xs sm:text-sm text-[#52525B] dark:text-[#A1A1AA] flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>{t.tickets.subtitle}</span>
           </p>
@@ -400,7 +400,7 @@ export function TicketsView({
           initial={{opacity: 0, y: 12, scale: 0.985}}
           animate={{opacity: 1, y: 0, scale: 1}}
           transition={TICKET_CARD_SPRING}
-          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-8 sm:p-10 text-center space-y-4"
+          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-6 sm:p-10 text-center space-y-4"
         >
           <div className="w-12 h-12 rounded-2xl bg-[#C81E2B]/12 text-[#C81E2B] dark:text-[#FF7A85] flex items-center justify-center mx-auto">
             <QrCode className="w-6 h-6" />
@@ -437,13 +437,13 @@ export function TicketsView({
           </div>
         </motion.div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4 md:space-y-6">
           {upcoming.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-2.5 sm:space-y-3">
               <h2 className="text-sm font-semibold text-[#52525B] dark:text-[#A1A1AA]">
                 {t.tickets.upcomingHeading} ({upcoming.length})
               </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                 <AnimatePresence mode="popLayout">
                   {upcoming.map((tk, idx) => renderTicketCard(tk, false, idx))}
                 </AnimatePresence>
@@ -481,7 +481,7 @@ export function TicketsView({
                     transition={{type: 'spring', stiffness: 360, damping: 34}}
                     className="overflow-hidden"
                   >
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 pb-2">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 pt-1 pb-2">
                       <AnimatePresence mode="popLayout">
                         {past.map((tk, idx) => renderTicketCard(tk, true, idx))}
                       </AnimatePresence>

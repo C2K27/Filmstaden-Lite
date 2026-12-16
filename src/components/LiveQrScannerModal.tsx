@@ -376,7 +376,7 @@ export function LiveQrScannerModal({
         aria-modal="true"
         aria-label={t.tickets.liveScannerTitle}
         onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-xl max-h-[94vh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-5 sm:p-6 space-y-4"
+        className="w-full md:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-3.5 sm:space-y-4"
       >
         <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto md:hidden" />
 

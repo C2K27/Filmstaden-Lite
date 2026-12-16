@@ -10,11 +10,16 @@
 @layer base {
   :root,
   html {
+    --app-safe-top: max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px));
+    --app-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px));
+    --app-safe-left: max(env(safe-area-inset-left, 0px), var(--native-safe-left, 0px));
+    --app-safe-right: max(env(safe-area-inset-right, 0px), var(--native-safe-right, 0px));
     color-scheme: light;
     background-color: #F6F6F8;
     color: #141417;
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
   }
 
   html.dark {
@@ -48,8 +53,29 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pt-safe {
+  padding-top: var(--app-safe-top);
+}
+
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--app-safe-bottom);
+}
+
+.px-safe {
+  padding-left: var(--app-safe-left);
+  padding-right: var(--app-safe-right);
+}
+
+.sheet-pb-safe {
+  padding-bottom: calc(1.25rem + var(--app-safe-bottom));
+}
+
+.main-pb-safe {
+  padding-bottom: calc(5rem + var(--app-safe-bottom));
+}
+
+.toast-bottom-safe {
+  bottom: calc(4.75rem + var(--app-safe-bottom));
 }
 
 .no-scrollbar::-webkit-scrollbar {

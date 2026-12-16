@@ -107,7 +107,7 @@ if (missingManifestLines.length > 0) {
   fs.writeFileSync(manifestPath, manifestXml, 'utf8');
 }
 
-// 3. Configure MainActivity.java with strict local-origin WebView camera bridge and native premiere notifications
+// 3. Configure MainActivity.java with strict local-origin camera bridge, native notifications, and edge-to-edge safe-area insets
 fs.mkdirSync(path.dirname(mainActivityPath), {recursive: true});
 const mainActivityJava = `package se.filmstaden.lite;
 
@@ -122,6 +122,9 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebView;
@@ -129,6 +132,11 @@ import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 
@@ -138,15 +146,22 @@ public class MainActivity extends BridgeActivity {
     private static final String PREMIERE_CHANNEL_ID = "filmstaden_premieres";
     private PermissionRequest pendingCameraRequest = null;
 
+    private volatile int safeTopDp = 0;
+    private volatile int safeBottomDp = 0;
+    private volatile int safeLeftDp = 0;
+    private volatile int safeRightDp = 0;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        configureEdgeToEdgeWindow();
         createPremiereNotificationChannel();
+        attachSafeAreaInsetsListener();
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
             webView.setBackgroundColor(Color.parseColor("#111113"));
-            webView.addJavascriptInterface(new AndroidNotificationBridge(), "FilmstadenAndroidBridge");
+            webView.addJavascriptInterface(new AndroidAppBridge(), "FilmstadenAndroidBridge");
             webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
@@ -198,6 +213,93 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void configureEdgeToEdgeWindow() {
+        Window window = getWindow();
+        if (window == null) {
+            return;
+        }
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(lp);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setNavigationBarContrastEnforced(false);
+        }
+        applySystemBarAppearance(true);
+    }
+
+    private void applySystemBarAppearance(final boolean isDark) {
+        runOnUiThread(() -> {
+            Window window = getWindow();
+            if (window == null) {
+                return;
+            }
+            WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(window, window.getDecorView());
+            if (controller != null) {
+                controller.setAppearanceLightStatusBars(!isDark);
+                controller.setAppearanceLightNavigationBars(!isDark);
+            }
+            if (this.bridge != null && this.bridge.getWebView() != null) {
+                this.bridge.getWebView().setBackgroundColor(
+                    Color.parseColor(isDark ? "#111113" : "#F6F6F8")
+                );
+            }
+        });
+    }
+
+    private void attachSafeAreaInsetsListener() {
+        View rootView = findViewById(android.R.id.content);
+        if (rootView == null) {
+            return;
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(rootView, (view, windowInsets) -> {
+            Insets safe = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+            );
+            float density = getResources().getDisplayMetrics().density;
+            if (density <= 0f) {
+                density = 1f;
+            }
+            safeTopDp = Math.max(0, Math.round(safe.top / density));
+            safeBottomDp = Math.max(0, Math.round(safe.bottom / density));
+            safeLeftDp = Math.max(0, Math.round(safe.left / density));
+            safeRightDp = Math.max(0, Math.round(safe.right / density));
+            pushSafeAreaInsetsToWebView();
+            return windowInsets;
+        });
+        ViewCompat.requestApplyInsets(rootView);
+    }
+
+    private void pushSafeAreaInsetsToWebView() {
+        if (this.bridge == null || this.bridge.getWebView() == null) {
+            return;
+        }
+        final int top = safeTopDp;
+        final int bottom = safeBottomDp;
+        final int left = safeLeftDp;
+        final int right = safeRightDp;
+        runOnUiThread(() -> {
+            WebView webView = this.bridge.getWebView();
+            if (webView != null) {
+                String js =
+                    "(function(){var s=document.documentElement&&document.documentElement.style;" +
+                    "if(!s)return;" +
+                    "s.setProperty('--native-safe-top','" + top + "px');" +
+                    "s.setProperty('--native-safe-bottom','" + bottom + "px');" +
+                    "s.setProperty('--native-safe-left','" + left + "px');" +
+                    "s.setProperty('--native-safe-right','" + right + "px');" +
+                    "})();";
+                webView.evaluateJavascript(js, null);
+            }
+        });
+    }
+
     private void createPremiereNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
@@ -239,7 +341,20 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    private final class AndroidNotificationBridge {
+    private final class AndroidAppBridge {
+        @JavascriptInterface
+        public String getSafeAreaInsetsJson() {
+            return "{\\"top\\":" + safeTopDp +
+                ",\\"bottom\\":" + safeBottomDp +
+                ",\\"left\\":" + safeLeftDp +
+                ",\\"right\\":" + safeRightDp + "}";
+        }
+
+        @JavascriptInterface
+        public void setSystemBarTheme(boolean isDark) {
+            applySystemBarAppearance(isDark);
+        }
+
         @JavascriptInterface
         public String getNotificationPermission() {
             return hasNotificationPermission() ? "granted" : "default";
@@ -328,4 +443,4 @@ public class MainActivity extends BridgeActivity {
 `;
 fs.writeFileSync(mainActivityPath, mainActivityJava, 'utf8');
 
-console.log('Configured Android adaptive icons, manifest permissions, camera bridge, and native premiere notifications.');
+console.log('Configured Android adaptive icons, manifest permissions, camera bridge, native premiere notifications, and edge-to-edge safe areas.');

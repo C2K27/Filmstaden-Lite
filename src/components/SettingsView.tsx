@@ -148,21 +148,21 @@ export function SettingsView({
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div className="space-y-1">
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
+    <div className="space-y-4 md:space-y-6 max-w-4xl">
+      <div className="space-y-0.5 sm:space-y-1">
+        <h1 className="text-xl md:text-3xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
           {t.settings.heading}
         </h1>
-        <p className="text-sm text-[#52525B] dark:text-[#A1A1AA]">{t.settings.subtitle}</p>
+        <p className="text-xs sm:text-sm text-[#52525B] dark:text-[#A1A1AA]">{t.settings.subtitle}</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
         {/* Language Section */}
         <motion.section
           initial={{opacity: 0, y: 10}}
           animate={{opacity: 1, y: 0}}
           transition={SETTINGS_CARD_SPRING}
-          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.14] p-5 space-y-4 transition-colors"
+          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.14] p-4 sm:p-5 space-y-3.5 sm:space-y-4 transition-colors"
         >
           <div className="flex items-start gap-3">
             <Globe className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
@@ -216,7 +216,7 @@ export function SettingsView({
           initial={{opacity: 0, y: 10}}
           animate={{opacity: 1, y: 0}}
           transition={{...SETTINGS_CARD_SPRING, delay: 0.03}}
-          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.14] p-5 space-y-4 transition-colors"
+          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.14] p-4 sm:p-5 space-y-3.5 sm:space-y-4 transition-colors"
         >
           <div className="flex items-start gap-3">
             {isDark ? (
@@ -274,7 +274,7 @@ export function SettingsView({
         </motion.section>
 
         {/* Letterboxd Sync (Compact, Optional, Zero-Login RSS + CSV Export) */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-4 md:col-span-2">
+        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
           <div className="flex items-start gap-3">
             <Clapperboard className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
             <div className="space-y-0.5 min-w-0">
@@ -356,7 +356,7 @@ export function SettingsView({
         </section>
 
         {/* Trailers & Playback Preferences */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-4 md:col-span-2">
+        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
           <div className="flex items-start gap-3">
             <Film className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
             <div>
@@ -435,7 +435,7 @@ export function SettingsView({
         </section>
 
         {/* Install Phone / Desktop PWA */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-4 md:col-span-2">
+        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
           <div className="flex items-start gap-3">
             <Smartphone className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
             <div className="space-y-1">
@@ -533,7 +533,7 @@ export function SettingsView({
         </section>
 
         {/* Privacy & Ticket Protection */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-5">
+        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4 sm:space-y-5">
           <div className="flex items-start gap-3">
             <Shield className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
             <div>
@@ -617,7 +617,7 @@ export function SettingsView({
         </section>
 
         {/* Local Storage & Premiere Reminders */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 flex flex-col justify-between gap-5">
+        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 flex flex-col justify-between gap-4 sm:gap-5">
           <div className="space-y-4">
             <div>
               <h2 className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
@@ -694,7 +694,7 @@ export function SettingsView({
         </section>
 
         {/* Transparency & API Limitations */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-3 md:col-span-2">
+        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-2.5 sm:space-y-3 md:col-span-2">
           <div className="flex items-center gap-2">
             <Info className="w-5 h-5 text-[#C81E2B] shrink-0" />
             <h2 className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
@@ -709,7 +709,7 @@ export function SettingsView({
         </section>
 
         {/* Optional Support (Quiet, Non-Intrusive) */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
           <div className="flex items-start gap-3">
             <Coffee className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
@@ -754,7 +754,7 @@ export function SettingsView({
               exit={{opacity: 0, y: 10, scale: 0.96}}
               transition={SETTINGS_CARD_SPRING}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 p-6 space-y-4"
+              className="w-full max-w-sm max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 p-5 sm:p-6 space-y-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-bold text-[#141417] dark:text-[#F5F5F7]">

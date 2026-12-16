@@ -16,6 +16,7 @@ import {
   Play,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Star,
   Ticket,
   X,
@@ -215,6 +216,7 @@ export function ShowtimesView({
   const [catalogSearchQueryDone, setCatalogSearchQueryDone] = useState('');
   const [isSearchingCatalog, setIsSearchingCatalog] = useState(false);
   const [catalogSearchError, setCatalogSearchError] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const hasImportedSchedule = catalog.movies.length > 0 && catalog.screenings.length > 0;
   const trimmedSearch = searchQuery.trim();
@@ -753,8 +755,15 @@ export function ShowtimesView({
     return () => controller.abort();
   }, [activeLiveMovie, isOnline]);
 
+  const activeMobileFilterCount =
+    (movieTab !== 'upcoming' && onlyWithTrailers ? 1 : 0) +
+    (hideSeen ? 1 : 0) +
+    (formatFilter !== 'ALL' ? 1 : 0) +
+    (genreFilter !== 'ALL' ? 1 : 0) +
+    (movieTab === 'upcoming' && monthFilter !== 'ALL' ? 1 : 0);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-3.5 md:space-y-6">
       {/* In-App Upcoming Premiere Reminder Banner (Day Before & Premiere Morning) */}
       <AnimatePresence initial={false}>
         {activePremiereAlerts.length > 0 && (
@@ -835,31 +844,37 @@ export function ShowtimesView({
         )}
       </AnimatePresence>
 
-      {/* Top Controls Strip: City, Theater & Search */}
-      <section aria-label={t.showtimes.headingToday} className="space-y-4">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
+      {/* Top Controls Strip: Compact on Mobile, Expanded Inline on Desktop */}
+      <section aria-label={t.showtimes.headingToday} className="space-y-2.5 md:space-y-4">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-2.5 md:gap-4">
+          <div className="space-y-0.5 md:space-y-1">
+            <h1 className="text-xl md:text-3xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
               {hasImportedSchedule && dayOffset > 0
                 ? `${t.showtimes.headingForDate} · ${formatShortDayLabel(dayOffset, lang).top}`
                 : t.showtimes.headingToday}
             </h1>
-            <p className="text-sm text-[#52525B] dark:text-[#A1A1AA] flex items-center gap-1.5 flex-wrap">
-              <MapPin className="w-4 h-4 text-[#C81E2B] shrink-0" />
-              <span>
-                {activeTheater
-                  ? `${activeTheater.name}, ${activeTheater.cityName[lang]}`
-                  : `${t.showtimes.allTheatersInCity} ${currentCityLabel}`}
-              </span>
+            <div className="text-xs md:text-sm text-[#52525B] dark:text-[#A1A1AA] flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-left md:pointer-events-none cursor-pointer md:cursor-default hover:text-[#141417] dark:hover:text-[#F5F5F7] transition-colors"
+              >
+                <MapPin className="w-3.5 h-3.5 md:w-4 md:h-4 text-[#C81E2B] shrink-0" />
+                <span>
+                  {activeTheater
+                    ? `${activeTheater.name}, ${activeTheater.cityName[lang]}`
+                    : `${t.showtimes.allTheatersInCity} ${currentCityLabel}`}
+                </span>
+              </button>
               {activeTheater && (
                 <button
                   type="button"
                   onClick={() => onToggleFavorite(activeTheater.id)}
                   aria-label={t.showtimes.favoriteStar}
-                  className="ml-1 inline-flex items-center justify-center p-1.5 rounded-md hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  className="ml-0.5 inline-flex items-center justify-center p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <Star
-                    className={`w-4 h-4 ${
+                    className={`w-3.5 h-3.5 md:w-4 md:h-4 ${
                       favoriteTheaterIds.includes(activeTheater.id)
                         ? 'fill-amber-400 text-amber-400'
                         : 'text-[#52525B] dark:text-[#A1A1AA]'
@@ -867,7 +882,7 @@ export function ShowtimesView({
                   />
                 </button>
               )}
-            </p>
+            </div>
           </div>
 
           <form
@@ -904,12 +919,34 @@ export function ShowtimesView({
                 </button>
               )}
             </div>
+
+            {/* Mobile Collapsible Filters Toggle */}
+            <motion.button
+              type="button"
+              whileTap={{scale: 0.95, transition: MOVIE_PRESS_SPRING}}
+              aria-expanded={mobileFiltersOpen}
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              className={`md:hidden min-h-[44px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                mobileFiltersOpen || activeMobileFilterCount > 0
+                  ? 'bg-[#C81E2B] border-[#C81E2B] text-white'
+                  : 'bg-white dark:bg-[#1B1B1F] border-black/10 dark:border-white/10 text-[#141417] dark:text-[#F5F5F7]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.showtimes.mobileFiltersBtn}</span>
+              {activeMobileFilterCount > 0 && (
+                <span className="font-mono tabular-nums text-[11px] opacity-90">
+                  {activeMobileFilterCount}
+                </span>
+              )}
+            </motion.button>
+
             {!hasImportedSchedule && (
               <a
                 href={getOfficialFilmstadenSearchUrl(searchQuery)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="hidden sm:inline-flex min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7] text-xs font-medium items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <span>{t.showtimes.searchActionBtn}</span>
                 <ExternalLink className="w-3.5 h-3.5 text-[#C81E2B]" />
@@ -918,8 +955,224 @@ export function ShowtimesView({
           </form>
         </div>
 
-        {/* 10-City Scroller + Theater Selector Row */}
-        <div className="flex flex-col sm:flex-row gap-3">
+        {/* Mobile Active-Filter Quiet Summary Strip when Tray is Collapsed */}
+        {!mobileFiltersOpen && activeMobileFilterCount > 0 && (
+          <div className="md:hidden flex items-center justify-between gap-2 text-xs text-[#52525B] dark:text-[#A1A1AA] px-0.5">
+            <span className="truncate">
+              {[
+                movieTab !== 'upcoming' && onlyWithTrailers ? t.showtimes.filterHasTrailer : null,
+                hideSeen ? t.showtimes.filterHideSeen : null,
+                formatFilter !== 'ALL' ? formatFilter : null,
+                movieTab === 'upcoming' && monthFilter !== 'ALL'
+                  ? formatMonthBucketLabel(monthFilter, lang)
+                  : null,
+                genreFilter !== 'ALL' ? genreFilter : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="text-[#C81E2B] dark:text-[#FF7A85] font-medium whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.showtimes.resetFilters}
+            </button>
+          </div>
+        )}
+
+        {/* Mobile Collapsible Location & Filter Tray */}
+        <AnimatePresence initial={false}>
+          {mobileFiltersOpen && (
+            <motion.div
+              key="mobile-filter-tray"
+              initial={{opacity: 0, height: 0}}
+              animate={{opacity: 1, height: 'auto'}}
+              exit={{opacity: 0, height: 0}}
+              transition={{duration: 0.2, ease: 'easeOut'}}
+              className="md:hidden overflow-hidden"
+            >
+              <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-3 space-y-2.5">
+                {/* 10-City Scroller */}
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#242429] overflow-x-auto no-scrollbar">
+                  {CITIES.map((city) => {
+                    const active = city.id === selectedCity;
+                    return (
+                      <button
+                        key={city.id}
+                        type="button"
+                        onClick={() => onSelectCity(city.id)}
+                        className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#C81E2B] text-white'
+                            : 'text-[#52525B] dark:text-[#A1A1AA]'
+                        }`}
+                      >
+                        {city.label[lang]}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Theater Dropdown */}
+                <select
+                  aria-label={t.showtimes.theaterFilterLabel}
+                  value={selectedTheaterId}
+                  onChange={(e) => onSelectTheater(e.target.value)}
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer"
+                >
+                  <option value="all">
+                    {t.showtimes.allTheatersInCity} {currentCityLabel}
+                  </option>
+                  {cityTheaters.map((th) => (
+                    <option key={th.id} value={th.id}>
+                      {favoriteTheaterIds.includes(th.id) ? '★ ' : ''}
+                      {th.name}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Trailer / Hide Seen / Formats */}
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {movieTab !== 'upcoming' && (
+                    <button
+                      type="button"
+                      aria-pressed={onlyWithTrailers}
+                      onClick={() => setOnlyWithTrailers((v) => !v)}
+                      className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        onlyWithTrailers
+                          ? 'bg-[#C81E2B] border-[#C81E2B] text-white'
+                          : 'bg-[#F6F6F8] dark:bg-[#242429] border-black/10 dark:border-white/10 text-[#141417] dark:text-[#F5F5F7]'
+                      }`}
+                    >
+                      <Play
+                        className={`w-3 h-3 ${onlyWithTrailers ? 'fill-current' : 'text-[#C81E2B]'}`}
+                      />
+                      <span>{t.showtimes.filterHasTrailer}</span>
+                    </button>
+                  )}
+
+                  {hasAnySeenSources && (
+                    <button
+                      type="button"
+                      aria-pressed={hideSeen}
+                      onClick={() => setHideSeen((v) => !v)}
+                      className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                        hideSeen
+                          ? 'bg-[#141417] border-[#141417] text-white dark:bg-[#F5F5F7] dark:border-[#F5F5F7] dark:text-[#111113]'
+                          : 'bg-[#F6F6F8] dark:bg-[#242429] border-black/10 dark:border-white/10 text-[#141417] dark:text-[#F5F5F7]'
+                      }`}
+                    >
+                      <EyeOff className="w-3 h-3 shrink-0" />
+                      <span>{t.showtimes.filterHideSeen}</span>
+                    </button>
+                  )}
+
+                  {FORMAT_OPTIONS.map((fmt) => {
+                    const active = formatFilter === fmt;
+                    return (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => setFormatFilter(fmt)}
+                        className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#C81E2B]/12 border-[#C81E2B] text-[#B71C1C] dark:text-[#FF7A85]'
+                            : 'bg-transparent border-black/10 dark:border-white/10 text-[#52525B] dark:text-[#A1A1AA]'
+                        }`}
+                      >
+                        {fmt === 'ALL' ? t.showtimes.allFormats : fmt}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Premiere Month Rail (Upcoming) */}
+                {movieTab === 'upcoming' && availableMonths.length > 1 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    <button
+                      type="button"
+                      onClick={() => setMonthFilter('ALL')}
+                      className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                        monthFilter === 'ALL'
+                          ? 'bg-[#141417] text-white border-[#141417] dark:bg-[#F5F5F7] dark:text-[#111113] dark:border-[#F5F5F7]'
+                          : 'bg-[#F6F6F8] dark:bg-[#242429] border-black/10 dark:border-white/10 text-[#52525B] dark:text-[#A1A1AA]'
+                      }`}
+                    >
+                      {t.showtimes.allMonths}
+                    </button>
+                    {availableMonths.map((ym) => {
+                      const active = monthFilter === ym;
+                      return (
+                        <button
+                          key={ym}
+                          type="button"
+                          onClick={() => setMonthFilter(active ? 'ALL' : ym)}
+                          className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border tabular-nums transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#C81E2B] border-[#C81E2B] text-white'
+                              : 'bg-[#F6F6F8] dark:bg-[#242429] border-black/10 dark:border-white/10 text-[#52525B] dark:text-[#A1A1AA]'
+                          }`}
+                        >
+                          {formatMonthBucketLabel(ym, lang)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Genre Rail */}
+                {availableGenres.length > 1 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    <button
+                      type="button"
+                      onClick={() => setGenreFilter('ALL')}
+                      className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                        genreFilter === 'ALL'
+                          ? 'bg-[#C81E2B]/12 border-[#C81E2B] text-[#B71C1C] dark:text-[#FF7A85]'
+                          : 'bg-transparent border-black/10 dark:border-white/10 text-[#52525B] dark:text-[#A1A1AA]'
+                      }`}
+                    >
+                      {t.showtimes.allGenres}
+                    </button>
+                    {availableGenres.map((genre) => {
+                      const active = genreFilter === genre;
+                      return (
+                        <button
+                          key={genre}
+                          type="button"
+                          onClick={() => setGenreFilter(active ? 'ALL' : genre)}
+                          className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#C81E2B]/12 border-[#C81E2B] text-[#B71C1C] dark:text-[#FF7A85]'
+                              : 'bg-transparent border-black/10 dark:border-white/10 text-[#52525B] dark:text-[#A1A1AA]'
+                          }`}
+                        >
+                          {genre}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {activeMobileFilterCount > 0 && (
+                  <div className="flex justify-end pt-0.5">
+                    <button
+                      type="button"
+                      onClick={resetAllFilters}
+                      className="text-xs font-medium text-[#C81E2B] dark:text-[#FF7A85] cursor-pointer"
+                    >
+                      {t.showtimes.resetFilters}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Desktop Expanded 10-City Scroller + Theater Selector Row */}
+        <div className="hidden md:flex flex-row gap-3">
           <div className="flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.07] dark:border-white/[0.07] overflow-x-auto no-scrollbar">
             {CITIES.map((city) => {
               const active = city.id === selectedCity;
@@ -996,8 +1249,8 @@ export function ShowtimesView({
           </div>
         )}
 
-        {/* Format Filters + Quick "With trailer" & "Hide seen" Filter Buttons */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+        {/* Desktop Expanded Format Filters + Quick "With trailer" & "Hide seen" */}
+        <div className="hidden md:flex items-center gap-2 overflow-x-auto no-scrollbar">
           {movieTab !== 'upcoming' && (
             <motion.button
               type="button"
@@ -1080,8 +1333,8 @@ export function ShowtimesView({
       </section>
 
       {/* Main Content Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_330px] gap-6 items-start">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_330px] gap-4 md:gap-6 items-start">
+        <div className="space-y-4 md:space-y-6">
           {hasImportedSchedule ? (
             groupedMovies.length === 0 ? (
               <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-8 text-center space-y-3">
@@ -1205,13 +1458,13 @@ export function ShowtimesView({
           ) : (
             <>
               {/* Movies Hub: Now Playing | Upcoming | Watchlist */}
-              <section className="space-y-3.5">
-                {/* Segmented Catalog Tab Bar + Layout Toggle */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              <section className="space-y-2.5 md:space-y-3.5">
+                {/* Single-Row Segmented Catalog Tab Bar + Compact Layout Toggle */}
+                <div className="flex items-center justify-between gap-2">
                   <div
                     role="tablist"
                     aria-label={t.showtimes.nowPlayingHeading}
-                    className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] overflow-x-auto no-scrollbar max-w-full"
+                    className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] overflow-x-auto no-scrollbar min-w-0"
                   >
                     {catalogTabs.map((tab) => {
                       const active = movieTab === tab.id;
@@ -1222,7 +1475,7 @@ export function ShowtimesView({
                           role="tab"
                           aria-selected={active}
                           onClick={() => handleSelectMovieTab(tab.id)}
-                          className={`relative min-h-[40px] px-3.5 rounded-lg text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                          className={`relative min-h-[38px] md:min-h-[40px] px-2.5 sm:px-3.5 rounded-lg text-xs sm:text-sm font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                             active
                               ? 'text-[#141417] dark:text-[#F5F5F7]'
                               : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
@@ -1250,7 +1503,7 @@ export function ShowtimesView({
                     })}
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     {/* Grid / List View Segmented Toggle */}
                     <div
                       role="group"
@@ -1262,7 +1515,7 @@ export function ShowtimesView({
                         aria-pressed={movieViewMode === 'grid'}
                         onClick={() => onChangeMovieViewMode('grid')}
                         title={t.showtimes.viewGridLabel}
-                        className={`relative min-h-[36px] min-w-[38px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                        className={`relative min-h-[36px] min-w-[36px] px-2 sm:px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                           movieViewMode === 'grid'
                             ? 'text-[#141417] dark:text-[#F5F5F7]'
                             : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
@@ -1285,7 +1538,7 @@ export function ShowtimesView({
                         aria-pressed={movieViewMode === 'list'}
                         onClick={() => onChangeMovieViewMode('list')}
                         title={t.showtimes.viewListLabel}
-                        className={`relative min-h-[36px] min-w-[38px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                        className={`relative min-h-[36px] min-w-[36px] px-2 sm:px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                           movieViewMode === 'list'
                             ? 'text-[#141417] dark:text-[#F5F5F7]'
                             : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
@@ -1312,7 +1565,8 @@ export function ShowtimesView({
                           movieTab === 'upcoming' ? loadUpcoming(true) : loadMovies(true)
                         }
                         disabled={movieTab === 'upcoming' ? upcomingLoading : moviesLoading}
-                        className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                        aria-label={t.showtimes.refreshMovies}
+                        className="min-h-[40px] md:min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
                       >
                         <RefreshCw
                           className={`w-3.5 h-3.5 ${
@@ -1327,8 +1581,8 @@ export function ShowtimesView({
                   </div>
                 </div>
 
-                {/* Section Context Subtitle */}
-                <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                {/* Section Context Subtitle (compact on mobile, full on desktop) */}
+                <div className="hidden md:flex items-baseline justify-between gap-2 flex-wrap">
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
                       <h2 className="text-base sm:text-lg font-bold text-[#141417] dark:text-[#F5F5F7]">
@@ -1388,9 +1642,9 @@ export function ShowtimesView({
                   </div>
                 </div>
 
-                {/* Quick Genre & Premiere Month Filter Rails */}
+                {/* Desktop Inline Genre & Premiere Month Filter Rails */}
                 {(availableGenres.length > 1 || availableMonths.length > 1) && (
-                  <div className="space-y-2">
+                  <div className="hidden md:block space-y-2">
                     {movieTab === 'upcoming' && availableMonths.length > 1 && (
                       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                         <button
@@ -1474,7 +1728,7 @@ export function ShowtimesView({
                       ))}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3.5">
                       {Array.from({length: 6}, (_, idx) => (
                         <div
                           key={idx}
@@ -1773,7 +2027,7 @@ export function ShowtimesView({
                     </AnimatePresence>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3.5">
                     <AnimatePresence mode="popLayout" initial={false}>
                       {filteredLiveMovies.map((movie, idx) => {
                         const isSaved = watchlistIds.has(movie.id);
@@ -2231,7 +2485,7 @@ export function ShowtimesView({
               exit={{opacity: 0, y: 14, scale: 0.98}}
               transition={{duration: 0.2, ease: 'easeOut'}}
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-h-[94vh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-5 sm:p-6 space-y-5 transition-[max-width] duration-200 ${
+              className={`w-full max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5 transition-[max-width] duration-200 ${
                 isTheaterMode ? 'md:max-w-5xl' : 'md:max-w-2xl'
               }`}
             >
@@ -2506,7 +2760,7 @@ export function ShowtimesView({
             aria-modal="true"
             aria-label={activeImportedMovie.title[lang]}
             onClick={(e) => e.stopPropagation()}
-            className="w-full md:max-w-xl max-h-[90vh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-5 sm:p-6 space-y-5"
+            className="w-full md:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5"
           >
             <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto md:hidden" />
 
@@ -2609,7 +2863,7 @@ export function ShowtimesView({
             aria-modal="true"
             aria-label={t.showtimes.screeningSheetTitle}
             onClick={(e) => e.stopPropagation()}
-            className="w-full md:max-w-md rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-5 sm:p-6 space-y-5"
+            className="w-full md:max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5"
           >
             <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto md:hidden" />
 
