@@ -32,6 +32,7 @@ import {
   toLocalISODate,
   type TranslationBundle,
 } from '../i18n/translations';
+import {handleFilmstadenLinkClick} from '../services/checkout';
 import {
   formatMonthBucketLabel,
   formatPremiereCountdown,
@@ -820,6 +821,9 @@ export function ShowtimesView({
                             href={reminder.officialSearchUrl}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={(e) =>
+                              handleFilmstadenLinkClick(e, reminder.officialSearchUrl, reminder.title, lang)
+                            }
                             className="min-h-[38px] px-3 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                           >
                             <span>filmstaden.se</span>
@@ -913,6 +917,14 @@ export function ShowtimesView({
                 href={getOfficialFilmstadenSearchUrl(searchQuery)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(e) =>
+                  handleFilmstadenLinkClick(
+                    e,
+                    getOfficialFilmstadenSearchUrl(searchQuery),
+                    trimmedSearch || 'Filmstaden',
+                    lang,
+                  )
+                }
                 className="hidden md:inline-flex min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7] text-xs font-medium items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <span>{t.showtimes.searchActionBtn}</span>
@@ -951,6 +963,14 @@ export function ShowtimesView({
                       href={getOfficialFilmstadenSearchUrl(trimmedSearch)}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={(e) =>
+                        handleFilmstadenLinkClick(
+                          e,
+                          getOfficialFilmstadenSearchUrl(trimmedSearch),
+                          trimmedSearch,
+                          lang,
+                        )
+                      }
                       className="md:hidden text-[#52525B] dark:text-[#A1A1AA] hover:text-[#C81E2B] dark:hover:text-[#FF7A85] inline-flex items-center gap-1 font-medium whitespace-nowrap"
                     >
                       <span>{t.showtimes.searchActionBtn}</span>
@@ -1788,6 +1808,14 @@ export function ShowtimesView({
                         href={OFFICIAL_LINKS.movies}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={(e) =>
+                          handleFilmstadenLinkClick(
+                            e,
+                            OFFICIAL_LINKS.movies,
+                            t.showtimes.openAllMoviesOfficial,
+                            lang,
+                          )
+                        }
                         className="min-h-[42px] px-4 rounded-xl bg-[#C81E2B] text-white text-xs font-medium inline-flex items-center gap-1.5"
                       >
                         <span>{t.showtimes.openAllMoviesOfficial}</span>
@@ -1860,6 +1888,14 @@ export function ShowtimesView({
                           href={getOfficialFilmstadenSearchUrl(trimmedSearch)}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={(e) =>
+                            handleFilmstadenLinkClick(
+                              e,
+                              getOfficialFilmstadenSearchUrl(trimmedSearch),
+                              trimmedSearch,
+                              lang,
+                            )
+                          }
                           className="min-h-[42px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-[#141417] dark:text-[#F5F5F7] text-xs font-medium inline-flex items-center gap-1.5"
                         >
                           <span>{t.showtimes.searchActionBtn}</span>
@@ -2270,6 +2306,9 @@ export function ShowtimesView({
                               href={theater.officialUrl}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={(e) =>
+                                handleFilmstadenLinkClick(e, theater.officialUrl, theater.name, lang)
+                              }
                               className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors"
                             >
                               <span>{t.showtimes.bookOfficial}</span>
@@ -2310,6 +2349,14 @@ export function ShowtimesView({
                     href={OFFICIAL_LINKS.movies}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) =>
+                      handleFilmstadenLinkClick(
+                        e,
+                        OFFICIAL_LINKS.movies,
+                        t.showtimes.openAllMoviesOfficial,
+                        lang,
+                      )
+                    }
                     className="min-h-[44px] px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-between gap-2 transition-colors"
                   >
                     <span>{t.showtimes.openAllMoviesOfficial}</span>
@@ -2319,6 +2366,14 @@ export function ShowtimesView({
                     href={OFFICIAL_LINKS.showtimes}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) =>
+                      handleFilmstadenLinkClick(
+                        e,
+                        OFFICIAL_LINKS.showtimes,
+                        t.showtimes.openAllShowtimesOfficial,
+                        lang,
+                      )
+                    }
                     className="min-h-[44px] px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-between gap-2 transition-colors"
                   >
                     <span>{t.showtimes.openAllShowtimesOfficial}</span>
@@ -2328,6 +2383,14 @@ export function ShowtimesView({
                     href={OFFICIAL_LINKS.theaters}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) =>
+                      handleFilmstadenLinkClick(
+                        e,
+                        OFFICIAL_LINKS.theaters,
+                        t.showtimes.openAllTheatersOfficial,
+                        lang,
+                      )
+                    }
                     className="min-h-[44px] px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-between gap-2 transition-colors"
                   >
                     <span>{t.showtimes.openAllTheatersOfficial}</span>
@@ -2692,6 +2755,14 @@ export function ShowtimesView({
                   href={activeLiveMovie.officialSearchUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(e) =>
+                    handleFilmstadenLinkClick(
+                      e,
+                      activeLiveMovie.officialSearchUrl,
+                      activeLiveMovie.title,
+                      lang,
+                    )
+                  }
                   className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
                 >
                   <span>{t.showtimes.bookOfficial}</span>
@@ -2855,6 +2926,14 @@ export function ShowtimesView({
                 href={getOfficialFilmstadenSearchUrl(activeImportedMovie.officialSearchQuery)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(e) =>
+                  handleFilmstadenLinkClick(
+                    e,
+                    getOfficialFilmstadenSearchUrl(activeImportedMovie.officialSearchQuery),
+                    activeImportedMovie.title[lang],
+                    lang,
+                  )
+                }
                 className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
               >
                 <span>{t.showtimes.bookOfficial}</span>
@@ -2940,6 +3019,14 @@ export function ShowtimesView({
                 href={activeScreening.screening.officialBookingUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(e) =>
+                  handleFilmstadenLinkClick(
+                    e,
+                    activeScreening.screening.officialBookingUrl,
+                    activeScreening.movie.title[lang],
+                    lang,
+                  )
+                }
                 className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
               >
                 <span>{t.showtimes.bookOfficial}</span>

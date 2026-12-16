@@ -432,6 +432,7 @@ export const translations = {
       apiTransparencyItems: [
         'Filmstaden tillhandahåller inget öppet, publikt utvecklar-API. Appen kringgår inte inloggning, betalning eller biljettvalidering och visar inga påhittade filmer.',
         'Alla 17 biografer i 10 svenska städer länkar direkt till officiella filmstaden.se för aktuella föreställningstider och biljettköp.',
+        'I Android-appen öppnas platsval och biljettköp i en isolerad privat kassa som blockerar spårningsskript, stöder Swish och BankID samt rensar kassans cookies automatiskt när du stänger.',
         'Biljetter från .pkpass, QR-skärmbild, kamera eller manuell inmatning lagras enbart lokalt på din enhet utan spårning eller tredjepartsanalys.',
       ],
       supportTitle: 'Stöd projektet (valfritt)',
@@ -807,6 +808,7 @@ export const translations = {
       apiTransparencyItems: [
         'Filmstaden does not publish an open third-party developer API. This app never bypasses login, payment, or ticket validation and contains zero fake movies.',
         'All 17 verified cinemas across 10 Swedish cities link directly to official filmstaden.se pages for live showtimes and booking.',
+        'In the Android APK, seat selection and checkout open inside an isolated private browser that blocks third-party trackers, supports Swish and BankID handoffs, and clears checkout cookies automatically on close.',
         'Tickets added via .pkpass, QR screenshot, camera scan, or manual entry stay strictly on-device with zero analytics SDKs or tracking.',
       ],
       supportTitle: 'Support the project (optional)',

@@ -3,6 +3,7 @@ import {AnimatePresence, motion} from 'motion/react';
 import {useMemo, useState} from 'react';
 import {CITIES} from '../data/catalog';
 import type {TranslationBundle} from '../i18n/translations';
+import {handleFilmstadenLinkClick} from '../services/checkout';
 import type {CityId, ResolvedLanguage, Theater} from '../types/cinema';
 
 const THEATER_CARD_SPRING = {
@@ -211,6 +212,7 @@ export function TheatersView({
                       href={theater.officialUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={(e) => handleFilmstadenLinkClick(e, theater.officialUrl, theater.name, lang)}
                       className="min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#C81E2B] dark:hover:text-[#FF7A85] inline-flex items-center gap-1.5 transition-colors"
                     >
                       <span>{t.theaters.officialSite}</span>
