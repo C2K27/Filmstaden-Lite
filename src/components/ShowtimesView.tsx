@@ -1500,12 +1500,12 @@ export function ShowtimesView({
             <>
               {/* Movies Hub: Now Playing | Upcoming | Watchlist */}
               <section className="space-y-2.5 md:space-y-3.5">
-                {/* Single-Row Segmented Catalog Tab Bar + Compact Layout Toggle */}
-                <div className="flex items-center justify-between gap-2">
+                {/* Spacious Segmented Catalog Tab Bar + Separated Layout Controls on Mobile */}
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-4">
                   <div
                     role="tablist"
                     aria-label={t.showtimes.nowPlayingHeading}
-                    className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] overflow-x-auto no-scrollbar min-w-0"
+                    className="grid grid-cols-3 md:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] w-full md:w-auto"
                   >
                     {catalogTabs.map((tab) => {
                       const active = movieTab === tab.id;
@@ -1516,7 +1516,7 @@ export function ShowtimesView({
                           role="tab"
                           aria-selected={active}
                           onClick={() => handleSelectMovieTab(tab.id)}
-                          className={`relative min-h-[38px] md:min-h-[40px] px-2.5 sm:px-3.5 rounded-lg text-xs sm:text-sm font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                          className={`relative min-h-[44px] md:min-h-[42px] px-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                             active
                               ? 'text-[#141417] dark:text-[#F5F5F7]'
                               : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
@@ -1526,13 +1526,13 @@ export function ShowtimesView({
                             <motion.span
                               layoutId="movie-catalog-tab"
                               transition={{type: 'spring', stiffness: 430, damping: 34}}
-                              className="absolute inset-0 rounded-lg bg-white dark:bg-[#2A2A31] ring-1 ring-black/[0.07] dark:ring-white/[0.08] shadow-xs"
+                              className="absolute inset-0 rounded-xl bg-white dark:bg-[#2A2A31] ring-1 ring-black/[0.07] dark:ring-white/[0.08] shadow-xs"
                             />
                           )}
-                          <span className="relative z-10">{tab.label}</span>
+                          <span className="relative z-10 truncate">{tab.label}</span>
                           {tab.count > 0 && (
                             <span
-                              className={`relative z-10 text-[11px] font-mono tabular-nums ${
+                              className={`relative z-10 text-[11px] font-mono tabular-nums shrink-0 ${
                                 active ? 'text-[#C81E2B] dark:text-[#FF7A85]' : 'text-[#71717A]'
                               }`}
                             >
@@ -1544,81 +1544,99 @@ export function ShowtimesView({
                     })}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {/* Grid / List View Segmented Toggle */}
-                    <div
-                      role="group"
-                      aria-label={t.showtimes.viewLayoutLabel}
-                      className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08]"
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={movieViewMode === 'grid'}
-                        onClick={() => onChangeMovieViewMode('grid')}
-                        title={t.showtimes.viewGridLabel}
-                        className={`relative min-h-[36px] min-w-[36px] px-2 sm:px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                          movieViewMode === 'grid'
-                            ? 'text-[#141417] dark:text-[#F5F5F7]'
-                            : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
-                        }`}
-                      >
-                        {movieViewMode === 'grid' && (
-                          <motion.span
-                            layoutId="movie-view-mode-pill"
-                            transition={{type: 'spring', stiffness: 460, damping: 34}}
-                            className="absolute inset-0 rounded-lg bg-white dark:bg-[#2A2A31] shadow-xs ring-1 ring-black/[0.06] dark:ring-white/[0.06]"
-                          />
-                        )}
-                        <LayoutGrid className="relative z-10 w-3.5 h-3.5" />
-                        <span className="relative z-10 hidden sm:inline">
-                          {t.showtimes.viewGridLabel}
+                  <div className="flex items-center justify-between md:justify-end gap-2 shrink-0">
+                    {/* Compact Mobile Active Heading (unboxed metadata) */}
+                    <p className="md:hidden text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] truncate pl-0.5">
+                      {isCatalogSearchActive
+                        ? `${t.showtimes.searchResultsHeading}: "${trimmedSearch}"`
+                        : movieTab === 'upcoming'
+                          ? t.showtimes.upcomingHeading
+                          : movieTab === 'watchlist'
+                            ? t.showtimes.watchlistHeading
+                            : t.showtimes.nowPlayingHeading}
+                      {filteredLiveMovies.length > 0 && (
+                        <span className="ml-1.5 font-mono tabular-nums text-[#71717A]">
+                          · {filteredLiveMovies.length}
                         </span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={movieViewMode === 'list'}
-                        onClick={() => onChangeMovieViewMode('list')}
-                        title={t.showtimes.viewListLabel}
-                        className={`relative min-h-[36px] min-w-[36px] px-2 sm:px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                          movieViewMode === 'list'
-                            ? 'text-[#141417] dark:text-[#F5F5F7]'
-                            : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
-                        }`}
-                      >
-                        {movieViewMode === 'list' && (
-                          <motion.span
-                            layoutId="movie-view-mode-pill"
-                            transition={{type: 'spring', stiffness: 460, damping: 34}}
-                            className="absolute inset-0 rounded-lg bg-white dark:bg-[#2A2A31] shadow-xs ring-1 ring-black/[0.06] dark:ring-white/[0.06]"
-                          />
-                        )}
-                        <List className="relative z-10 w-3.5 h-3.5" />
-                        <span className="relative z-10 hidden sm:inline">
-                          {t.showtimes.viewListLabel}
-                        </span>
-                      </button>
-                    </div>
+                      )}
+                    </p>
 
-                    {isOnline && !isCatalogSearchActive && movieTab !== 'watchlist' && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          movieTab === 'upcoming' ? loadUpcoming(true) : loadMovies(true)
-                        }
-                        disabled={movieTab === 'upcoming' ? upcomingLoading : moviesLoading}
-                        aria-label={t.showtimes.refreshMovies}
-                        className="min-h-[40px] md:min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                    <div className="flex items-center gap-2 shrink-0">
+                      {/* Grid / List View Segmented Toggle */}
+                      <div
+                        role="group"
+                        aria-label={t.showtimes.viewLayoutLabel}
+                        className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08]"
                       >
-                        <RefreshCw
-                          className={`w-3.5 h-3.5 ${
-                            (movieTab === 'upcoming' ? upcomingLoading : moviesLoading)
-                              ? 'animate-spin'
-                              : ''
+                        <button
+                          type="button"
+                          aria-pressed={movieViewMode === 'grid'}
+                          onClick={() => onChangeMovieViewMode('grid')}
+                          title={t.showtimes.viewGridLabel}
+                          className={`relative min-h-[38px] min-w-[38px] px-2.5 sm:px-3 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                            movieViewMode === 'grid'
+                              ? 'text-[#141417] dark:text-[#F5F5F7]'
+                              : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
                           }`}
-                        />
-                        <span className="hidden sm:inline">{t.showtimes.refreshMovies}</span>
-                      </button>
-                    )}
+                        >
+                          {movieViewMode === 'grid' && (
+                            <motion.span
+                              layoutId="movie-view-mode-pill"
+                              transition={{type: 'spring', stiffness: 460, damping: 34}}
+                              className="absolute inset-0 rounded-lg bg-white dark:bg-[#2A2A31] shadow-xs ring-1 ring-black/[0.06] dark:ring-white/[0.06]"
+                            />
+                          )}
+                          <LayoutGrid className="relative z-10 w-3.5 h-3.5" />
+                          <span className="relative z-10 hidden sm:inline">
+                            {t.showtimes.viewGridLabel}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={movieViewMode === 'list'}
+                          onClick={() => onChangeMovieViewMode('list')}
+                          title={t.showtimes.viewListLabel}
+                          className={`relative min-h-[38px] min-w-[38px] px-2.5 sm:px-3 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                            movieViewMode === 'list'
+                              ? 'text-[#141417] dark:text-[#F5F5F7]'
+                              : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                          }`}
+                        >
+                          {movieViewMode === 'list' && (
+                            <motion.span
+                              layoutId="movie-view-mode-pill"
+                              transition={{type: 'spring', stiffness: 460, damping: 34}}
+                              className="absolute inset-0 rounded-lg bg-white dark:bg-[#2A2A31] shadow-xs ring-1 ring-black/[0.06] dark:ring-white/[0.06]"
+                            />
+                          )}
+                          <List className="relative z-10 w-3.5 h-3.5" />
+                          <span className="relative z-10 hidden sm:inline">
+                            {t.showtimes.viewListLabel}
+                          </span>
+                        </button>
+                      </div>
+
+                      {isOnline && !isCatalogSearchActive && movieTab !== 'watchlist' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            movieTab === 'upcoming' ? loadUpcoming(true) : loadMovies(true)
+                          }
+                          disabled={movieTab === 'upcoming' ? upcomingLoading : moviesLoading}
+                          aria-label={t.showtimes.refreshMovies}
+                          className="min-h-[42px] md:min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${
+                              (movieTab === 'upcoming' ? upcomingLoading : moviesLoading)
+                                ? 'animate-spin'
+                                : ''
+                            }`}
+                          />
+                          <span className="hidden sm:inline">{t.showtimes.refreshMovies}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 

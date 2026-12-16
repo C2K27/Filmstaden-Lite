@@ -113,12 +113,13 @@ const adaptiveIconXml = `<?xml version="1.0" encoding="utf-8"?>
 fs.writeFileSync(path.join(anyDpiDir, 'ic_launcher.xml'), adaptiveIconXml, 'utf8');
 fs.writeFileSync(path.join(anyDpiDir, 'ic_launcher_round.xml'), adaptiveIconXml, 'utf8');
 
-// 2. Ensure AndroidManifest.xml declares camera, flashlight, notifications, and optional hardware features
+// 2. Ensure AndroidManifest.xml declares camera, flashlight, notifications, vibration, and optional hardware features
 let manifestXml = fs.readFileSync(manifestPath, 'utf8');
 const requiredManifestLines = [
   '    <uses-permission android:name="android.permission.CAMERA" />',
   '    <uses-permission android:name="android.permission.FLASHLIGHT" />',
   '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
+  '    <uses-permission android:name="android.permission.VIBRATE" />',
   '    <uses-feature android:name="android.hardware.camera" android:required="false" />',
   '    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />',
   '    <uses-feature android:name="android.hardware.camera.flash" android:required="false" />',
@@ -142,7 +143,7 @@ if (missingManifestLines.length > 0) {
   manifestChanged = true;
 }
 
-// Ensure Android 11+ package visibility for Swedish payment apps (Swish & BankID)
+// Ensure Android 11+ package visibility for Swedish payment apps (Swish & BankID schemes + App Links)
 if (!manifestXml.includes('se.bankgirot.swish')) {
   const paymentQueriesXml = `    <queries>
         <intent>
@@ -152,6 +153,18 @@ if (!manifestXml.includes('se.bankgirot.swish')) {
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="bankid" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" android:host="app.bankid.com" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" android:host="mpc.getswish.net" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" android:host="app.swish.nu" />
         </intent>
         <package android:name="se.bankgirot.swish" />
         <package android:name="com.bankid.bus" />
@@ -184,6 +197,7 @@ import android.Manifest;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -191,10 +205,14 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebView;
@@ -228,7 +246,20 @@ public class MainActivity extends BridgeActivity {
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
             webView.setBackgroundColor(Color.parseColor("#111113"));
+            webView.setHapticFeedbackEnabled(true);
             webView.addJavascriptInterface(new AndroidAppBridge(), "FilmstadenAndroidBridge");
+            webView.setDownloadListener(new DownloadListener() {
+                @Override
+                public void onDownloadStart(
+                    String url,
+                    String userAgent,
+                    String contentDisposition,
+                    String mimetype,
+                    long contentLength
+                ) {
+                    openAllowedExternalDownload(url);
+                }
+            });
             webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
@@ -449,6 +480,150 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    @SuppressWarnings("deprecation")
+    private Vibrator getHardwareVibrator() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager manager = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (manager != null) {
+                    return manager.getDefaultVibrator();
+                }
+            }
+            return (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void performHardwareHaptic(String kind, String strength) {
+        final String safeKind = kind == null ? "tap" : kind;
+        final String safeStrength =
+            "light".equals(strength) || "strong".equals(strength) ? strength : "medium";
+
+        final boolean isLight = "light".equals(safeStrength);
+        final boolean isStrong = "strong".equals(safeStrength);
+
+        final Vibrator vibrator = getHardwareVibrator();
+        if (vibrator != null && vibrator.hasVibrator()) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if ("deselect".equals(safeKind)) {
+                        long[] timings = isLight
+                            ? new long[]{0, 10, 20, 8}
+                            : isStrong
+                                ? new long[]{0, 24, 30, 18}
+                                : new long[]{0, 16, 26, 12};
+                        int amp1 = isLight ? 85 : isStrong ? 225 : 155;
+                        int amp2 = isLight ? 60 : isStrong ? 175 : 115;
+                        vibrator.vibrate(VibrationEffect.createWaveform(timings, new int[]{0, amp1, 0, amp2}, -1));
+                        return;
+                    }
+                    if ("confirm".equals(safeKind)) {
+                        long[] timings = isLight
+                            ? new long[]{0, 14, 26, 18}
+                            : isStrong
+                                ? new long[]{0, 32, 36, 44}
+                                : new long[]{0, 22, 32, 30};
+                        int amp1 = isLight ? 105 : isStrong ? 235 : 170;
+                        int amp2 = isLight ? 130 : isStrong ? 255 : 210;
+                        vibrator.vibrate(VibrationEffect.createWaveform(timings, new int[]{0, amp1, 0, amp2}, -1));
+                        return;
+                    }
+                    if ("warning".equals(safeKind)) {
+                        long[] timings = isLight
+                            ? new long[]{0, 22, 34, 22}
+                            : isStrong
+                                ? new long[]{0, 48, 46, 48}
+                                : new long[]{0, 34, 40, 34};
+                        int amp = isLight ? 130 : isStrong ? 255 : 205;
+                        vibrator.vibrate(VibrationEffect.createWaveform(timings, new int[]{0, amp, 0, amp}, -1));
+                        return;
+                    }
+                    if ("select".equals(safeKind)) {
+                        long duration = isLight ? 16L : isStrong ? 38L : 26L;
+                        int amp = isLight ? 105 : isStrong ? 245 : 185;
+                        vibrator.vibrate(VibrationEffect.createOneShot(duration, amp));
+                        return;
+                    }
+                    // Default UI tap
+                    long duration = isLight ? 11L : isStrong ? 28L : 18L;
+                    int amp = isLight ? 85 : isStrong ? 220 : 150;
+                    vibrator.vibrate(VibrationEffect.createOneShot(duration, amp));
+                    return;
+                } else {
+                    long duration = "warning".equals(safeKind)
+                        ? (isStrong ? 50L : 34L)
+                        : "select".equals(safeKind) || "confirm".equals(safeKind)
+                            ? (isLight ? 16L : isStrong ? 38L : 26L)
+                            : (isLight ? 12L : isStrong ? 28L : 18L);
+                    vibrator.vibrate(duration);
+                    return;
+                }
+            } catch (Exception ignored) {
+                // Fall back to view haptic feedback
+            }
+        }
+
+        final int constant;
+        if ("confirm".equals(safeKind) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            constant = HapticFeedbackConstants.CONFIRM;
+        } else if ("warning".equals(safeKind) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            constant = HapticFeedbackConstants.REJECT;
+        } else if ("select".equals(safeKind)) {
+            constant = HapticFeedbackConstants.KEYBOARD_TAP;
+        } else {
+            constant = HapticFeedbackConstants.VIRTUAL_KEY;
+        }
+        runOnUiThread(() -> {
+            View target =
+                (MainActivity.this.bridge != null && MainActivity.this.bridge.getWebView() != null)
+                    ? MainActivity.this.bridge.getWebView()
+                    : findViewById(android.R.id.content);
+            if (target != null) {
+                target.performHapticFeedback(
+                    constant,
+                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+                );
+            }
+        });
+    }
+
+    private boolean isAllowedDownloadHost(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        String lower = host.toLowerCase(java.util.Locale.ROOT);
+        return "github.com".equals(lower)
+            || "objects.githubusercontent.com".equals(lower)
+            || "release-assets.githubusercontent.com".equals(lower);
+    }
+
+    private boolean openAllowedExternalDownload(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            Uri uri = Uri.parse(rawUrl.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || !isAllowedDownloadHost(uri.getHost())) {
+                return false;
+            }
+            runOnUiThread(() -> {
+                try {
+                    Intent downloadIntent = new Intent(Intent.ACTION_VIEW, uri);
+                    downloadIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+                    downloadIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(downloadIntent);
+                } catch (ActivityNotFoundException ignored) {
+                    // No external browser/downloader installed
+                }
+            });
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private final class AndroidAppBridge {
         @JavascriptInterface
         public String getSafeAreaInsetsJson() {
@@ -462,27 +637,17 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void triggerHaptic(String kind) {
-            final int constant;
-            if ("confirm".equals(kind) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                constant = HapticFeedbackConstants.CONFIRM;
-            } else if ("warning".equals(kind) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                constant = HapticFeedbackConstants.REJECT;
-            } else if ("select".equals(kind)) {
-                constant = HapticFeedbackConstants.CONTEXT_CLICK;
-            } else if ("deselect".equals(kind)) {
-                constant = HapticFeedbackConstants.CLOCK_TICK;
-            } else {
-                constant = HapticFeedbackConstants.CLOCK_TICK;
-            }
-            runOnUiThread(() -> {
-                View target =
-                    (MainActivity.this.bridge != null && MainActivity.this.bridge.getWebView() != null)
-                        ? MainActivity.this.bridge.getWebView()
-                        : findViewById(android.R.id.content);
-                if (target != null) {
-                    target.performHapticFeedback(constant);
-                }
-            });
+            performHardwareHaptic(kind, "medium");
+        }
+
+        @JavascriptInterface
+        public void triggerHapticWithStrength(String kind, String strength) {
+            performHardwareHaptic(kind, strength);
+        }
+
+        @JavascriptInterface
+        public boolean openExternalDownload(String url) {
+            return openAllowedExternalDownload(url);
         }
 
         @JavascriptInterface
@@ -649,6 +814,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Message;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -1255,8 +1421,8 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
         settings.setAllowFileAccessFromFileURLs(false);
         settings.setAllowUniversalAccessFromFileURLs(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setSupportMultipleWindows(false);
-        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setSupportMultipleWindows(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSaveFormData(false);
         settings.setGeolocationEnabled(false);
         settings.setMediaPlaybackRequiresUserGesture(true);
@@ -1284,6 +1450,28 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
                     titleView.setText(title.trim());
                 }
             }
+
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+                if (resultMsg == null || !(resultMsg.obj instanceof WebView.WebViewTransport)) {
+                    return false;
+                }
+                final WebView popupBridge = new WebView(PrivateCheckoutActivity.this);
+                popupBridge.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView popup, WebResourceRequest request) {
+                        if (request != null && request.getUrl() != null) {
+                            handleNavigationUri(request.getUrl(), true);
+                        }
+                        popup.destroy();
+                        return true;
+                    }
+                });
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(popupBridge);
+                resultMsg.sendToTarget();
+                return true;
+            }
         });
 
         webView.setWebViewClient(new WebViewClient() {
@@ -1310,31 +1498,7 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
                 if (request == null || request.getUrl() == null) {
                     return true;
                 }
-                Uri uri = request.getUrl();
-                String scheme = uri.getScheme();
-                if (scheme == null) {
-                    return true;
-                }
-                String lowerScheme = scheme.toLowerCase(Locale.ROOT);
-
-                if ("https".equals(lowerScheme)) {
-                    hideErrorBanner();
-                    return false;
-                }
-
-                // Allow verified Swedish payment app handoffs (Swish & BankID)
-                if ("swish".equals(lowerScheme) || "bankid".equals(lowerScheme)) {
-                    launchPaymentUri(uri);
-                    return true;
-                }
-
-                if ("intent".equals(lowerScheme)) {
-                    handlePaymentIntentUrl(uri.toString());
-                    return true;
-                }
-
-                // Block http://, file://, content://, javascript:, data:, and arbitrary schemes
-                return true;
+                return handleNavigationUri(request.getUrl(), false);
             }
 
             @Override
@@ -1352,6 +1516,59 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
                 }
             }
         });
+    }
+
+    private String getPaymentPackageForHttpsUri(Uri uri) {
+        if (uri == null || uri.getHost() == null) {
+            return null;
+        }
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        if ("app.bankid.com".equals(host)) {
+            return "com.bankid.bus";
+        }
+        if ("mpc.getswish.net".equals(host) || "app.swish.nu".equals(host)) {
+            return "se.bankgirot.swish";
+        }
+        return null;
+    }
+
+    private boolean handleNavigationUri(Uri uri, boolean fromPopup) {
+        if (uri == null) {
+            return true;
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null) {
+            return true;
+        }
+        String lowerScheme = scheme.toLowerCase(Locale.ROOT);
+
+        // Allow verified Swedish payment app handoffs (Swish & BankID custom schemes)
+        if ("swish".equals(lowerScheme) || "bankid".equals(lowerScheme)) {
+            launchPaymentUri(uri, "swish".equals(lowerScheme) ? "se.bankgirot.swish" : "com.bankid.bus");
+            return true;
+        }
+
+        if ("intent".equals(lowerScheme)) {
+            handlePaymentIntentUrl(uri.toString());
+            return true;
+        }
+
+        if ("https".equals(lowerScheme)) {
+            // Intercept modern HTTPS App Links for Swish & BankID and launch the native app directly
+            String paymentPkg = getPaymentPackageForHttpsUri(uri);
+            if (paymentPkg != null && launchPaymentUri(uri, paymentPkg)) {
+                return true;
+            }
+            hideErrorBanner();
+            if (fromPopup && webView != null) {
+                webView.loadUrl(uri.toString());
+                return true;
+            }
+            return false;
+        }
+
+        // Block http://, file://, content://, javascript:, data:, and arbitrary schemes
+        return true;
     }
 
     private boolean isBlockedTrackerHost(String host) {
@@ -1422,14 +1639,32 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
         );
     }
 
-    private void launchPaymentUri(Uri uri) {
+    private boolean launchPaymentUri(Uri uri, String preferredPackage) {
+        if (preferredPackage != null && !preferredPackage.isEmpty()) {
+            try {
+                Intent directIntent = new Intent(Intent.ACTION_VIEW, uri);
+                directIntent.setPackage(preferredPackage);
+                directIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+                directIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(directIntent);
+                return true;
+            } catch (ActivityNotFoundException ignored) {
+                // Fall back to generic custom-scheme resolution below if non-https
+            }
+        }
+        String scheme = uri != null && uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
+        if ("https".equals(scheme)) {
+            // Do not bounce HTTPS payment App Links to Chrome when the native payment app is not installed
+            return false;
+        }
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             intent.addCategory(Intent.CATEGORY_BROWSABLE);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
+            return true;
         } catch (ActivityNotFoundException ignored) {
-            // Payment app not installed on device
+            return false;
         }
     }
 

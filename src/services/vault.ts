@@ -18,6 +18,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   trailerMuted: true,
   movieViewMode: 'grid',
   hapticsMode: 'all',
+  hapticsStrength: 'medium',
   seatSoundEnabled: true,
 };
 
@@ -32,11 +33,18 @@ export function loadPreferences(): UserPreferences {
       parsed.hapticsMode === 'off'
         ? parsed.hapticsMode
         : DEFAULT_PREFERENCES.hapticsMode;
+    const hapticsStrength =
+      parsed.hapticsStrength === 'light' ||
+      parsed.hapticsStrength === 'medium' ||
+      parsed.hapticsStrength === 'strong'
+        ? parsed.hapticsStrength
+        : DEFAULT_PREFERENCES.hapticsStrength;
     return {
       ...DEFAULT_PREFERENCES,
       ...parsed,
       movieViewMode: parsed.movieViewMode === 'list' ? 'list' : 'grid',
       hapticsMode,
+      hapticsStrength,
       seatSoundEnabled:
         typeof parsed.seatSoundEnabled === 'boolean'
           ? parsed.seatSoundEnabled
@@ -109,6 +117,7 @@ export function eraseAllLocalData(): void {
   localStorage.removeItem('fslite_upcoming_movies_v1_sv');
   localStorage.removeItem('fslite_upcoming_movies_v1_en');
   localStorage.removeItem('fslite_android_release_v1');
+  localStorage.removeItem('fslite_android_release_v2');
 }
 
 export function isTicketUpcoming(ticket: StoredTicket): boolean {

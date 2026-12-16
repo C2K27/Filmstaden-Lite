@@ -1,9 +1,10 @@
-import type {HapticsMode} from '../types/cinema';
+import type {HapticsMode, HapticsStrength} from '../types/cinema';
 
 export type HapticCue = 'tap' | 'select' | 'deselect' | 'confirm' | 'warning';
 
 interface AndroidHapticBridge {
   triggerHaptic?: (kind: string) => void;
+  triggerHapticWithStrength?: (kind: string, strength: string) => void;
 }
 
 let sharedAudioCtx: AudioContext | null = null;
@@ -14,10 +15,21 @@ function getAndroidHapticBridge(): AndroidHapticBridge | null {
   }
   const bridge = (window as Window & {FilmstadenAndroidBridge?: AndroidHapticBridge})
     .FilmstadenAndroidBridge;
-  if (!bridge || typeof bridge.triggerHaptic !== 'function') {
+  if (
+    !bridge ||
+    (typeof bridge.triggerHapticWithStrength !== 'function' &&
+      typeof bridge.triggerHaptic !== 'function')
+  ) {
     return null;
   }
   return bridge;
+}
+
+export function isHardwareVibrationSupported(): boolean {
+  if (getAndroidHapticBridge()) {
+    return true;
+  }
+  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 }
 
 function getAudioContext(): AudioContext | null {
@@ -43,20 +55,44 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
-const WEB_VIBRATE_PATTERNS: Record<HapticCue, number | number[]> = {
-  tap: 7,
-  select: 12,
-  deselect: [7, 22, 5],
-  confirm: [12, 28, 16],
-  warning: [20, 35, 20],
+const WEB_VIBRATE_PATTERNS: Record<HapticsStrength, Record<HapticCue, number | number[]>> = {
+  light: {
+    tap: 12,
+    select: 18,
+    deselect: [10, 22, 8],
+    confirm: [16, 26, 20],
+    warning: [24, 34, 24],
+  },
+  medium: {
+    tap: 20,
+    select: 28,
+    deselect: [16, 26, 12],
+    confirm: [24, 32, 32],
+    warning: [36, 42, 36],
+  },
+  strong: {
+    tap: 32,
+    select: 42,
+    deselect: [24, 30, 18],
+    confirm: [34, 38, 48],
+    warning: [50, 46, 50],
+  },
 };
 
 /**
- * Emits a subtle haptic cue using Android's native precision HapticFeedbackConstants bridge
- * when inside the APK, falling back gracefully to short Web Vibration API pulses on browsers.
+ * Emits a tactile haptic cue using Android's native Vibrator / VibrationEffect bridge
+ * when inside the APK, falling back cleanly to Web Vibration API pulses on Android browsers.
  */
-export function emitHaptic(cue: HapticCue): void {
+export function emitHaptic(cue: HapticCue, strength: HapticsStrength = 'medium'): void {
   const androidBridge = getAndroidHapticBridge();
+  if (androidBridge?.triggerHapticWithStrength) {
+    try {
+      androidBridge.triggerHapticWithStrength(cue, strength);
+      return;
+    } catch {
+      // Fall through to legacy bridge / web vibrate fallback
+    }
+  }
   if (androidBridge?.triggerHaptic) {
     try {
       androidBridge.triggerHaptic(cue);
@@ -68,7 +104,7 @@ export function emitHaptic(cue: HapticCue): void {
 
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     try {
-      navigator.vibrate(WEB_VIBRATE_PATTERNS[cue]);
+      navigator.vibrate(WEB_VIBRATE_PATTERNS[strength][cue]);
     } catch {
       // Silently ignore when browser blocks vibration
     }
@@ -76,23 +112,30 @@ export function emitHaptic(cue: HapticCue): void {
 }
 
 /**
- * Emits a subtle UI tap haptic only when hapticsMode is set to 'all'.
+ * Emits a tactile UI tap haptic only when hapticsMode is set to 'all'.
  */
-export function triggerUiTapHaptic(mode: HapticsMode): void {
+export function triggerUiTapHaptic(
+  mode: HapticsMode,
+  strength: HapticsStrength = 'medium',
+): void {
   if (mode !== 'all') {
     return;
   }
-  emitHaptic('tap');
+  emitHaptic('tap', strength);
 }
 
 /**
  * Emits a tactile haptic cue for checkout/seat actions when hapticsMode is 'all' or 'seats'.
  */
-export function triggerSeatHaptic(mode: HapticsMode, cue: HapticCue): void {
+export function triggerSeatHaptic(
+  mode: HapticsMode,
+  cue: HapticCue,
+  strength: HapticsStrength = 'medium',
+): void {
   if (mode === 'off') {
     return;
   }
-  emitHaptic(cue);
+  emitHaptic(cue, strength);
 }
 
 /**

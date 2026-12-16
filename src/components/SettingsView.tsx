@@ -25,10 +25,12 @@ import {type FormEvent, useState} from 'react';
 import type {TranslationBundle} from '../i18n/translations';
 import {emitHaptic, playSeatSound} from '../services/feedback';
 import {buildLetterboxdProfileUrl} from '../services/letterboxd';
+import {GITHUB_LATEST_APK_URL, handleApkDownloadClick} from '../services/releases';
 import type {BrowserNotificationState} from '../services/reminders';
 import {generateSalt, hashPin} from '../services/vault';
 import type {
   HapticsMode,
+  HapticsStrength,
   LanguageSetting,
   ResolvedLanguage,
   ThemeSetting,
@@ -317,7 +319,7 @@ export function SettingsView({
                     onClick={() => {
                       onUpdatePrefs({hapticsMode: opt.id});
                       if (opt.id !== 'off') {
-                        emitHaptic('select');
+                        emitHaptic('select', prefs.hapticsStrength);
                       }
                     }}
                     className={`relative min-h-[42px] px-2 rounded-lg text-xs font-medium whitespace-nowrap truncate transition-colors cursor-pointer ${
@@ -339,6 +341,69 @@ export function SettingsView({
               })}
             </div>
           </div>
+
+          {prefs.hapticsMode !== 'off' && (
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-[#52525B] dark:text-[#A1A1AA]">
+                  {t.settings.hapticsStrengthLabel}
+                </p>
+                <button
+                  type="button"
+                  data-custom-haptic="true"
+                  onClick={() => emitHaptic('confirm', prefs.hapticsStrength)}
+                  className="min-h-[34px] px-3 rounded-lg bg-black/[0.05] dark:bg-white/[0.07] hover:bg-black/[0.09] dark:hover:bg-white/[0.12] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                >
+                  <Vibrate className="w-3.5 h-3.5 text-[#C81E2B]" />
+                  <span>{t.settings.hapticsTestBtn}</span>
+                </button>
+              </div>
+              <div
+                role="group"
+                aria-label={t.settings.hapticsStrengthLabel}
+                className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]"
+              >
+                {(
+                  [
+                    {id: 'light', label: t.settings.hapticsLight},
+                    {id: 'medium', label: t.settings.hapticsMedium},
+                    {id: 'strong', label: t.settings.hapticsStrong},
+                  ] as {id: HapticsStrength; label: string}[]
+                ).map((opt) => {
+                  const active = prefs.hapticsStrength === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-custom-haptic="true"
+                      aria-pressed={active}
+                      onClick={() => {
+                        onUpdatePrefs({hapticsStrength: opt.id});
+                        emitHaptic('select', opt.id);
+                      }}
+                      className={`relative min-h-[42px] px-2 rounded-lg text-xs font-medium whitespace-nowrap truncate transition-colors cursor-pointer ${
+                        active
+                          ? 'text-[#141417] dark:text-[#F5F5F7]'
+                          : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="settings-haptics-strength-pill"
+                          transition={SETTINGS_PILL_SPRING}
+                          className="absolute inset-0 rounded-lg bg-white dark:bg-[#111113] ring-1 ring-black/10 dark:ring-white/10 shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] leading-relaxed text-[#71717A] dark:text-[#8E8E98]">
+                {t.settings.hapticsPlatformHint}
+              </p>
+            </div>
+          )}
 
           <div className="pt-3 border-t border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-4">
             <div className="flex items-start gap-2.5">
@@ -589,6 +654,20 @@ export function SettingsView({
                 <Smartphone className="w-4 h-4 shrink-0" />
                 <span>{t.settings.downloadApkBtn}</span>
               </button>
+
+              {!isIOS && (
+                <a
+                  href={GITHUB_LATEST_APK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download="Filmstaden-Lite.apk"
+                  onClick={(e) => handleApkDownloadClick(e, GITHUB_LATEST_APK_URL)}
+                  className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+                >
+                  <Download className="w-4 h-4 text-[#C81E2B] shrink-0" />
+                  <span>{t.settings.directApkShortcutBtn}</span>
+                </a>
+              )}
 
               {!isInstalled && isIOS && (
                 <button

@@ -21,6 +21,7 @@ import {
   GITHUB_LATEST_APK_URL,
   GITHUB_RELEASES_URL,
   GITHUB_REPO,
+  handleApkDownloadClick,
   loadCachedAndroidRelease,
   type LatestReleaseResponse,
 } from '../services/releases';
@@ -176,7 +177,10 @@ export function AndroidReleaseModal({
 
                 <a
                   href={latestApkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   download="Filmstaden-Lite.apk"
+                  onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
                   className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <Download className="w-4 h-4 shrink-0" />
@@ -200,7 +204,10 @@ export function AndroidReleaseModal({
                 {/* Resilient direct APK download even when GitHub REST API is rate-limited */}
                 <motion.a
                   href={latestApkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   download="Filmstaden-Lite.apk"
+                  onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
                   whileTap={{scale: 0.98}}
                   className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                 >
@@ -242,25 +249,39 @@ export function AndroidReleaseModal({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <a
-                    href={releasesUrl}
+                <div className="space-y-2.5">
+                  <motion.a
+                    href={latestApkUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                    download="Filmstaden-Lite.apk"
+                    onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
+                    whileTap={{scale: 0.98}}
+                    className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                   >
-                    <span>{t.settings.releaseOpenGithub}</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                  <a
-                    href={actionsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-                  >
-                    <span>{t.settings.releaseOpenActions}</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-[#71717A]" />
-                  </a>
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{t.settings.releaseDirectFallbackBtn}</span>
+                  </motion.a>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={releasesUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                    >
+                      <span>{t.settings.releaseOpenGithub}</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-[#71717A]" />
+                    </a>
+                    <a
+                      href={actionsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                    >
+                      <span>{t.settings.releaseOpenActions}</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-[#71717A]" />
+                    </a>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -317,7 +338,10 @@ export function AndroidReleaseModal({
                   <div className="space-y-3">
                     <motion.a
                       href={primaryApk.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       download={primaryApk.name}
+                      onClick={(e) => handleApkDownloadClick(e, primaryApk.downloadUrl)}
                       whileTap={{scale: 0.98}}
                       className="w-full min-h-[50px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
                     >
@@ -371,7 +395,10 @@ export function AndroidReleaseModal({
 
                           <a
                             href={asset.downloadUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             download={asset.name}
+                            onClick={(e) => handleApkDownloadClick(e, asset.downloadUrl)}
                             className="min-h-[44px] px-3.5 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B]"
                           >
                             <Download className="w-3.5 h-3.5 shrink-0" />

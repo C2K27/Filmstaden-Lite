@@ -561,7 +561,9 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
   return entry;
 }
 
-const GITHUB_REPO = 'C2K27/Filmstaden-Lite';
+const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const RAW_ENV_REPO = (process.env.GITHUB_REPO || '').trim();
+const GITHUB_REPO = GITHUB_REPO_RE.test(RAW_ENV_REPO) ? RAW_ENV_REPO : 'C2K27/Filmstaden-Lite';
 const GITHUB_RELEASES_WEB_URL = `https://github.com/${GITHUB_REPO}/releases`;
 const GITHUB_ACTIONS_WEB_URL = `https://github.com/${GITHUB_REPO}/actions`;
 const GITHUB_LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk`;

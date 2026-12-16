@@ -18,10 +18,12 @@ import {
   handleFilmstadenLinkClick,
   isAllowedFilmstadenUrl,
   isAndroidPrivateCheckoutAvailable,
+  openFilmstadenBooking,
 } from '../services/checkout';
 import {playSeatSound, triggerSeatHaptic} from '../services/feedback';
 import type {
   HapticsMode,
+  HapticsStrength,
   ResolvedLanguage,
   ScreeningFormat,
   Theater,
@@ -45,6 +47,7 @@ interface InteractiveCheckoutModalProps {
   lang: ResolvedLanguage;
   t: TranslationBundle;
   hapticsMode: HapticsMode;
+  hapticsStrength: HapticsStrength;
   seatSoundEnabled: boolean;
   onClose: () => void;
   onImportPurchasedTicket: (prefill: TicketImportPrefill) => void;
@@ -176,6 +179,7 @@ export function InteractiveCheckoutModal({
   lang,
   t,
   hapticsMode,
+  hapticsStrength,
   seatSoundEnabled,
   onClose,
   onImportPurchasedTicket,
@@ -326,7 +330,7 @@ export function InteractiveCheckoutModal({
   const handleToggleSeat = (seat: SeatNode) => {
     if (isExpired) return;
     if (seat.occupied) {
-      triggerSeatHaptic(hapticsMode, 'warning');
+      triggerSeatHaptic(hapticsMode, 'warning', hapticsStrength);
       playSeatSound(seatSoundEnabled, 'warning');
       return;
     }
@@ -335,21 +339,21 @@ export function InteractiveCheckoutModal({
     if (alreadySelected) {
       setMaxSeatsNotice(false);
       setSelectedSeatIds((prev) => prev.filter((id) => id !== seat.id));
-      triggerSeatHaptic(hapticsMode, 'deselect');
+      triggerSeatHaptic(hapticsMode, 'deselect', hapticsStrength);
       playSeatSound(seatSoundEnabled, 'deselect');
       return;
     }
 
     if (selectedSeatIds.length >= MAX_SEATS) {
       setMaxSeatsNotice(true);
-      triggerSeatHaptic(hapticsMode, 'warning');
+      triggerSeatHaptic(hapticsMode, 'warning', hapticsStrength);
       playSeatSound(seatSoundEnabled, 'warning');
       return;
     }
 
     setMaxSeatsNotice(false);
     setSelectedSeatIds((prev) => [...prev, seat.id]);
-    triggerSeatHaptic(hapticsMode, 'select');
+    triggerSeatHaptic(hapticsMode, 'select', hapticsStrength);
     playSeatSound(seatSoundEnabled, 'select');
   };
 
@@ -362,7 +366,7 @@ export function InteractiveCheckoutModal({
   };
 
   const handleRestartSession = () => {
-    triggerSeatHaptic(hapticsMode, 'confirm');
+    triggerSeatHaptic(hapticsMode, 'confirm', hapticsStrength);
     setRemainingSeconds(SESSION_DURATION_SECONDS);
     setSelectedSeatIds([]);
     setMaxSeatsNotice(false);
@@ -372,14 +376,14 @@ export function InteractiveCheckoutModal({
 
   const goToReview = () => {
     if (selectedSeats.length === 0 || isExpired) return;
-    triggerSeatHaptic(hapticsMode, 'confirm');
+    triggerSeatHaptic(hapticsMode, 'confirm', hapticsStrength);
     playSeatSound(seatSoundEnabled, 'confirm');
     setDirection(1);
     setStep('review');
   };
 
   const goBackToSeats = () => {
-    triggerSeatHaptic(hapticsMode, 'deselect');
+    triggerSeatHaptic(hapticsMode, 'deselect', hapticsStrength);
     setDirection(-1);
     setStep('seats');
   };
@@ -389,7 +393,7 @@ export function InteractiveCheckoutModal({
       e.preventDefault();
       return;
     }
-    triggerSeatHaptic(hapticsMode, 'confirm');
+    triggerSeatHaptic(hapticsMode, 'confirm', hapticsStrength);
     handleFilmstadenLinkClick(
       e,
       safeOfficialUrl,
@@ -397,6 +401,16 @@ export function InteractiveCheckoutModal({
       lang,
       remainingSeconds,
     );
+  };
+
+  const handlePayAndroidPrivateClick = () => {
+    if (isExpired) return;
+    triggerSeatHaptic(hapticsMode, 'confirm', hapticsStrength);
+    openFilmstadenBooking(safeOfficialUrl, {
+      title: context?.movieTitle || activeTheater?.name || 'Filmstaden',
+      lang,
+      remainingSeconds,
+    });
   };
 
   const handleImportRealTicket = () => {
@@ -938,18 +952,31 @@ export function InteractiveCheckoutModal({
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    <motion.a
-                      href={safeOfficialUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-custom-haptic="true"
-                      whileTap={{scale: 0.98, transition: SEAT_TAP_SPRING}}
-                      onClick={handlePayOfficialClick}
-                      className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-                    >
-                      <span>{t.checkout.payOfficialBtn}</span>
-                      <ExternalLink className="w-4 h-4 shrink-0" />
-                    </motion.a>
+                    {isAndroidApk ? (
+                      <motion.button
+                        type="button"
+                        data-custom-haptic="true"
+                        whileTap={{scale: 0.98, transition: SEAT_TAP_SPRING}}
+                        onClick={handlePayAndroidPrivateClick}
+                        className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <ShieldCheck className="w-4 h-4 shrink-0" />
+                        <span>{t.checkout.payOfficialBtn}</span>
+                      </motion.button>
+                    ) : (
+                      <motion.a
+                        href={safeOfficialUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-custom-haptic="true"
+                        whileTap={{scale: 0.98, transition: SEAT_TAP_SPRING}}
+                        onClick={handlePayOfficialClick}
+                        className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                      >
+                        <span>{t.checkout.payOfficialBtn}</span>
+                        <ExternalLink className="w-4 h-4 shrink-0" />
+                      </motion.a>
+                    )}
                     <motion.button
                       type="button"
                       whileTap={{scale: 0.98, transition: SEAT_TAP_SPRING}}

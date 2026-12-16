@@ -133,11 +133,11 @@ export default function App() {
     [activeTab],
   );
 
-  // Global subtle haptic feedback for interactive taps when enabled in Settings
+  // Global tactile haptic feedback for interactive clicks when enabled in Settings
+  // Uses 'click' (user-activation compliant on Android Chrome & WebView)
   useEffect(() => {
     if (prefs.hapticsMode !== 'all') return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0 && event.pointerType === 'mouse') return;
+    const onInteractiveClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
       if (!target) return;
       if (target.closest('[data-custom-haptic="true"]')) return;
@@ -151,11 +151,11 @@ export default function App() {
       ) {
         return;
       }
-      triggerUiTapHaptic(prefs.hapticsMode);
+      triggerUiTapHaptic(prefs.hapticsMode, prefs.hapticsStrength);
     };
-    document.addEventListener('pointerdown', onPointerDown, {passive: true});
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [prefs.hapticsMode]);
+    document.addEventListener('click', onInteractiveClick, {passive: true, capture: true});
+    return () => document.removeEventListener('click', onInteractiveClick, {capture: true});
+  }, [prefs.hapticsMode, prefs.hapticsStrength]);
 
   // Auto-focus mobile search input when expanded
   useEffect(() => {
@@ -1093,6 +1093,7 @@ export default function App() {
           lang={lang}
           t={t}
           hapticsMode={prefs.hapticsMode}
+          hapticsStrength={prefs.hapticsStrength}
           seatSoundEnabled={prefs.seatSoundEnabled}
           onClose={() => setCheckoutContext(null)}
           onImportPurchasedTicket={(prefill) => {

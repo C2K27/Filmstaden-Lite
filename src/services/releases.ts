@@ -1,13 +1,64 @@
+import type {MouseEvent} from 'react';
 import type {ResolvedLanguage} from '../types/cinema';
 
-export const GITHUB_REPO = 'C2K27/Filmstaden-Lite';
+const REPO_SLUG_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const ENV_GITHUB_REPO =
+  typeof import.meta !== 'undefined' &&
+  typeof (import.meta as ImportMeta & {env?: Record<string, string | undefined>}).env
+    ?.VITE_GITHUB_REPO === 'string'
+    ? (import.meta as ImportMeta & {env?: Record<string, string | undefined>}).env!.VITE_GITHUB_REPO!.trim()
+    : '';
+
+export const GITHUB_REPO = REPO_SLUG_RE.test(ENV_GITHUB_REPO)
+  ? ENV_GITHUB_REPO
+  : 'C2K27/Filmstaden-Lite';
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const GITHUB_ACTIONS_URL = `https://github.com/${GITHUB_REPO}/actions`;
 export const GITHUB_LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk`;
-const RELEASE_CLIENT_CACHE_KEY = 'fslite_android_release_v1';
+const RELEASE_CLIENT_CACHE_KEY = 'fslite_android_release_v2';
 
 const ALLOWED_GITHUB_HOST_RE =
   /^(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)$/i;
+
+interface AndroidDownloadBridge {
+  openExternalDownload?: (url: string) => boolean;
+}
+
+export function openApkDownloadUrl(rawUrl: string): boolean {
+  const safeUrl = sanitizeGithubUrl(rawUrl);
+  if (!safeUrl || typeof window === 'undefined') {
+    return false;
+  }
+  const bridge = (window as Window & {FilmstadenAndroidBridge?: AndroidDownloadBridge})
+    .FilmstadenAndroidBridge;
+  if (bridge && typeof bridge.openExternalDownload === 'function') {
+    try {
+      return Boolean(bridge.openExternalDownload(safeUrl));
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export function handleApkDownloadClick(
+  event: MouseEvent<HTMLAnchorElement>,
+  rawUrl: string,
+): void {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+  if (openApkDownloadUrl(rawUrl)) {
+    event.preventDefault();
+  }
+}
 
 export interface ReleaseAsset {
   id: number;

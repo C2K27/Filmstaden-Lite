@@ -5,6 +5,7 @@ export type TrailerMode = 'click' | 'auto' | 'off';
 export type MovieViewMode = 'grid' | 'list';
 export type MovieCatalogTab = 'now_playing' | 'upcoming' | 'watchlist';
 export type HapticsMode = 'all' | 'seats' | 'off';
+export type HapticsStrength = 'light' | 'medium' | 'strong';
 
 export type CityId =
   | 'stockholm'
@@ -151,6 +152,7 @@ export interface UserPreferences {
   trailerMuted: boolean;
   movieViewMode: MovieViewMode;
   hapticsMode: HapticsMode;
+  hapticsStrength: HapticsStrength;
   seatSoundEnabled: boolean;
   letterboxdUsername?: string;
   pinSalt?: string;
