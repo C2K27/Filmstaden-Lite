@@ -26,6 +26,32 @@ if (!fs.existsSync(androidMainDir)) {
   throw new Error('Android project not found. Run "npx cap add android" first.');
 }
 
+// 0. Sync Android app versionName and monotonically increasing versionCode from package.json
+const pkgPath = path.join(rootDir, 'package.json');
+const buildGradlePath = path.join(rootDir, 'android', 'app', 'build.gradle');
+let configuredVersionName = '1.4.0';
+let configuredVersionCode = 10400;
+if (fs.existsSync(pkgPath)) {
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  const rawVer = typeof pkg.version === 'string' && pkg.version.trim() && pkg.version.trim() !== '0.0.0'
+    ? pkg.version.trim()
+    : '1.4.0';
+  configuredVersionName = rawVer;
+  const parts = rawVer.split('.').map((p) => Number.parseInt(p, 10));
+  const major = Number.isFinite(parts[0]) ? parts[0] : 1;
+  const minor = Number.isFinite(parts[1]) ? parts[1] : 4;
+  const patch = Number.isFinite(parts[2]) ? parts[2] : 0;
+  const runNum = Number.parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10);
+  const runOffset = Number.isFinite(runNum) && runNum > 0 ? runNum : 0;
+  configuredVersionCode = major * 10000 + minor * 100 + patch + runOffset;
+}
+if (fs.existsSync(buildGradlePath)) {
+  let gradle = fs.readFileSync(buildGradlePath, 'utf8');
+  gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${configuredVersionCode}`);
+  gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${configuredVersionName}"`);
+  fs.writeFileSync(buildGradlePath, gradle, 'utf8');
+}
+
 // 1. Configure Filmstaden Lite adaptive & legacy launcher icons
 const standardIconSrc = path.join(rootDir, 'public', 'pwa-512x512.png');
 const maskableIconSrc = fs.existsSync(path.join(rootDir, 'public', 'pwa-maskable-512x512.png'))

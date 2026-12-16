@@ -34,6 +34,12 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Read app version
+        run: |
+          APP_VERSION=$(node -p "require('./package.json').version")
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+          echo "Building Filmstaden Lite v${APP_VERSION}"
+
       - name: Install dependencies and build web bundle
         run: |
           npm install --legacy-peer-deps
@@ -81,17 +87,29 @@ jobs:
           generate_release_notes: true
           make_latest: true
 
+      - name: Move rolling latest tag to current commit
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        run: |
+          git tag -f latest "${{ github.sha }}"
+          git push origin refs/tags/latest --force
+
       - name: Auto-publish latest Android APK release (on main or manual run)
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           target_commitish: ${{ github.sha }}
-          name: Filmstaden Lite (Latest Android APK)
+          name: Filmstaden Lite v${{ env.APP_VERSION }} (Latest Android APK)
           body: |
-            Automated Android APK build for **Filmstaden Lite** from commit `${{ github.sha }}`.
+            Automated Android APK build for **Filmstaden Lite v${{ env.APP_VERSION }}** from commit `${{ github.sha }}`.
 
-            ### Install on Android
+            ### What's included
+            - Privacy-hardened in-app Filmstaden checkout with tracker blocking, automatic cookie wipe on close, and direct Swish & BankID handoff
+            - Interactive auditorium seat planner with animated checkout flow and 10-minute session timer
+            - Subtle haptic feedback and seat selection sounds (configurable in Settings)
+            - Clean first-launch favorites and full offline QR / `.pkpass` ticket vault
+
+            ### Install or upgrade on Android
             1. Download **Filmstaden-Lite.apk** below.
             2. Open the downloaded file on your Android phone and approve installing apps from your browser when prompted.
           files: Filmstaden-Lite.apk
