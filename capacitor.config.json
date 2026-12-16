@@ -5,7 +5,8 @@
   "backgroundColor": "#111113",
   "android": {
     "allowMixedContent": false,
-    "backgroundColor": "#111113"
+    "backgroundColor": "#111113",
+    "adjustMarginsForEdgeToEdge": "disable"
   },
   "server": {
     "androidScheme": "https",

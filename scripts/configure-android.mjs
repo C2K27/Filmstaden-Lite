@@ -146,17 +146,14 @@ public class MainActivity extends BridgeActivity {
     private static final String PREMIERE_CHANNEL_ID = "filmstaden_premieres";
     private PermissionRequest pendingCameraRequest = null;
 
-    private volatile int safeTopDp = 0;
-    private volatile int safeBottomDp = 0;
-    private volatile int safeLeftDp = 0;
-    private volatile int safeRightDp = 0;
+    private volatile boolean currentIsDark = true;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         configureEdgeToEdgeWindow();
         createPremiereNotificationChannel();
-        attachSafeAreaInsetsListener();
+        attachNativeSafeAreaPadding();
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
@@ -213,11 +210,39 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        requestInsetRefresh();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            requestInsetRefresh();
+            applySystemBarAppearance(currentIsDark);
+        }
+    }
+
+    private int getFallbackStatusBarHeightPx() {
+        int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (resId > 0) {
+            int px = getResources().getDimensionPixelSize(resId);
+            if (px > 0) {
+                return px;
+            }
+        }
+        float density = getResources().getDisplayMetrics().density;
+        return Math.round(32f * (density > 0f ? density : 1f));
+    }
+
     private void configureEdgeToEdgeWindow() {
         Window window = getWindow();
         if (window == null) {
             return;
         }
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         WindowCompat.setDecorFitsSystemWindows(window, false);
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
@@ -230,72 +255,85 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.setNavigationBarContrastEnforced(false);
         }
-        applySystemBarAppearance(true);
+        applySystemBarAppearance(currentIsDark);
     }
 
     private void applySystemBarAppearance(final boolean isDark) {
+        currentIsDark = isDark;
         runOnUiThread(() -> {
             Window window = getWindow();
-            if (window == null) {
-                return;
+            int bgColor = Color.parseColor(isDark ? "#111113" : "#F6F6F8");
+            if (window != null) {
+                View decor = window.getDecorView();
+                if (decor != null) {
+                    decor.setBackgroundColor(bgColor);
+                    WindowInsetsControllerCompat controller =
+                        WindowCompat.getInsetsController(window, decor);
+                    if (controller != null) {
+                        controller.setAppearanceLightStatusBars(!isDark);
+                        controller.setAppearanceLightNavigationBars(!isDark);
+                    }
+                }
             }
-            WindowInsetsControllerCompat controller =
-                WindowCompat.getInsetsController(window, window.getDecorView());
-            if (controller != null) {
-                controller.setAppearanceLightStatusBars(!isDark);
-                controller.setAppearanceLightNavigationBars(!isDark);
+            View rootView = findViewById(android.R.id.content);
+            if (rootView != null) {
+                rootView.setBackgroundColor(bgColor);
             }
             if (this.bridge != null && this.bridge.getWebView() != null) {
-                this.bridge.getWebView().setBackgroundColor(
-                    Color.parseColor(isDark ? "#111113" : "#F6F6F8")
-                );
+                this.bridge.getWebView().setBackgroundColor(bgColor);
             }
         });
     }
 
-    private void attachSafeAreaInsetsListener() {
+    private void attachNativeSafeAreaPadding() {
         View rootView = findViewById(android.R.id.content);
         if (rootView == null) {
             return;
         }
+        int bgColor = Color.parseColor(currentIsDark ? "#111113" : "#F6F6F8");
+        rootView.setBackgroundColor(bgColor);
+        // Apply immediate frame-0 status bar clearance before first WindowInsets pass completes
+        rootView.setPadding(0, getFallbackStatusBarHeightPx(), 0, 0);
+
         ViewCompat.setOnApplyWindowInsetsListener(rootView, (view, windowInsets) -> {
-            Insets safe = windowInsets.getInsets(
+            Insets systemAndCutout = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
             );
-            float density = getResources().getDisplayMetrics().density;
-            if (density <= 0f) {
-                density = 1f;
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+
+            int top = systemAndCutout.top;
+            if (top <= 0 && windowInsets.isVisible(WindowInsetsCompat.Type.statusBars())) {
+                top = getFallbackStatusBarHeightPx();
             }
-            safeTopDp = Math.max(0, Math.round(safe.top / density));
-            safeBottomDp = Math.max(0, Math.round(safe.bottom / density));
-            safeLeftDp = Math.max(0, Math.round(safe.left / density));
-            safeRightDp = Math.max(0, Math.round(safe.right / density));
-            pushSafeAreaInsetsToWebView();
-            return windowInsets;
+            int bottom = Math.max(systemAndCutout.bottom, ime.bottom);
+            int left = Math.max(0, systemAndCutout.left);
+            int right = Math.max(0, systemAndCutout.right);
+
+            view.setPadding(left, top, right, bottom);
+            markWebViewNativeInsetActive();
+            return WindowInsetsCompat.CONSUMED;
         });
         ViewCompat.requestApplyInsets(rootView);
     }
 
-    private void pushSafeAreaInsetsToWebView() {
+    private void requestInsetRefresh() {
+        View rootView = findViewById(android.R.id.content);
+        if (rootView != null) {
+            ViewCompat.requestApplyInsets(rootView);
+        }
+    }
+
+    private void markWebViewNativeInsetActive() {
         if (this.bridge == null || this.bridge.getWebView() == null) {
             return;
         }
-        final int top = safeTopDp;
-        final int bottom = safeBottomDp;
-        final int left = safeLeftDp;
-        final int right = safeRightDp;
         runOnUiThread(() -> {
             WebView webView = this.bridge.getWebView();
             if (webView != null) {
-                String js =
-                    "(function(){var s=document.documentElement&&document.documentElement.style;" +
-                    "if(!s)return;" +
-                    "s.setProperty('--native-safe-top','" + top + "px');" +
-                    "s.setProperty('--native-safe-bottom','" + bottom + "px');" +
-                    "s.setProperty('--native-safe-left','" + left + "px');" +
-                    "s.setProperty('--native-safe-right','" + right + "px');" +
-                    "})();";
-                webView.evaluateJavascript(js, null);
+                webView.evaluateJavascript(
+                    "(function(){var el=document.documentElement;if(el)el.classList.add('android-native-inset');})();",
+                    null
+                );
             }
         });
     }
@@ -344,10 +382,7 @@ public class MainActivity extends BridgeActivity {
     private final class AndroidAppBridge {
         @JavascriptInterface
         public String getSafeAreaInsetsJson() {
-            return "{\\"top\\":" + safeTopDp +
-                ",\\"bottom\\":" + safeBottomDp +
-                ",\\"left\\":" + safeLeftDp +
-                ",\\"right\\":" + safeRightDp + "}";
+            return "{\\"top\\":0,\\"bottom\\":0,\\"left\\":0,\\"right\\":0,\\"nativeInset\\":true}";
         }
 
         @JavascriptInterface

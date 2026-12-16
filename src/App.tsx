@@ -4,13 +4,15 @@ import {
   Languages,
   Moon,
   Plus,
+  Search,
   Settings,
   Sun,
   Ticket,
   WifiOff,
+  X,
 } from 'lucide-react';
 import {AnimatePresence, motion, MotionConfig} from 'motion/react';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {LiveQrScannerModal} from './components/LiveQrScannerModal';
 import {SettingsView} from './components/SettingsView';
 import {ShowtimesView} from './components/ShowtimesView';
@@ -97,6 +99,10 @@ export default function App() {
   const [editingTicket, setEditingTicket] = useState<StoredTicket | null>(null);
   const [activePassTicket, setActivePassTicket] = useState<StoredTicket | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [movieSearchQuery, setMovieSearchQuery] = useState('');
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const desktopSearchRef = useRef<HTMLInputElement | null>(null);
+  const mobileSearchRef = useRef<HTMLInputElement | null>(null);
 
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
   const isOnline = useOnlineStatus(simulatedOffline);
@@ -109,6 +115,57 @@ export default function App() {
 
   const showToast = useCallback((message: string) => {
     setToast(message);
+  }, []);
+
+  const handleHeaderSearchChange = useCallback(
+    (nextValue: string) => {
+      setMovieSearchQuery(nextValue);
+      if (nextValue.trim().length > 0 && activeTab !== 'showtimes') {
+        setActiveTab('showtimes');
+        window.scrollTo({top: 0, behavior: 'smooth'});
+      }
+    },
+    [activeTab],
+  );
+
+  // Auto-focus mobile search input when expanded
+  useEffect(() => {
+    if (!mobileSearchOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      mobileSearchRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [mobileSearchOpen]);
+
+  // Global quick-search keyboard shortcut ('/' or Cmd/Ctrl + K)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (window.innerWidth >= 768) {
+          desktopSearchRef.current?.focus();
+          desktopSearchRef.current?.select();
+        } else {
+          setMobileSearchOpen(true);
+        }
+        return;
+      }
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+          return;
+        }
+        e.preventDefault();
+        if (window.innerWidth >= 768) {
+          desktopSearchRef.current?.focus();
+        } else {
+          setMobileSearchOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   useEffect(() => {
@@ -153,45 +210,31 @@ export default function App() {
     }
   }, [isDark]);
 
-  // Sync native Android safe-area insets on mount & orientation changes
+  // Sync native Android inset mode (prevents CSS double-padding when Android handles safe areas natively)
   useEffect(() => {
-    const syncNativeInsets = () => {
+    const syncNativeMode = () => {
       try {
         const bridge = (
           window as Window & {
-            FilmstadenAndroidBridge?: {getSafeAreaInsetsJson?: () => string};
+            FilmstadenAndroidBridge?: {
+              getSafeAreaInsetsJson?: () => string;
+              setSystemBarTheme?: (dark: boolean) => void;
+            };
           }
         ).FilmstadenAndroidBridge;
-        if (!bridge?.getSafeAreaInsetsJson) return;
-        const parsed = JSON.parse(bridge.getSafeAreaInsetsJson()) as {
-          top?: number;
-          bottom?: number;
-          left?: number;
-          right?: number;
-        };
-        const style = document.documentElement.style;
-        if (typeof parsed.top === 'number') style.setProperty('--native-safe-top', `${parsed.top}px`);
-        if (typeof parsed.bottom === 'number') {
-          style.setProperty('--native-safe-bottom', `${parsed.bottom}px`);
-        }
-        if (typeof parsed.left === 'number') {
-          style.setProperty('--native-safe-left', `${parsed.left}px`);
-        }
-        if (typeof parsed.right === 'number') {
-          style.setProperty('--native-safe-right', `${parsed.right}px`);
-        }
+        if (!bridge) return;
+        document.documentElement.classList.add('android-native-inset');
+        bridge.setSystemBarTheme?.(isDark);
       } catch {
         // Ignore outside Android APK
       }
     };
-    syncNativeInsets();
-    window.addEventListener('resize', syncNativeInsets);
-    window.addEventListener('orientationchange', syncNativeInsets);
+    syncNativeMode();
+    window.addEventListener('focus', syncNativeMode);
     return () => {
-      window.removeEventListener('resize', syncNativeInsets);
-      window.removeEventListener('orientationchange', syncNativeInsets);
+      window.removeEventListener('focus', syncNativeMode);
     };
-  }, []);
+  }, [isDark]);
 
   // Persist preferences, tickets, and watchlist locally
   useEffect(() => {
@@ -591,8 +634,48 @@ export default function App() {
               })}
             </nav>
 
-            {/* Zone 3: Quick Theme Toggle + Primary Action */}
+            {/* Zone 3: Quick-Access Movie Search + Theme Toggle + Primary Action */}
             <div className="flex items-center gap-2 shrink-0">
+              <div className="relative w-48 lg:w-64">
+                <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  ref={desktopSearchRef}
+                  type="search"
+                  value={movieSearchQuery}
+                  onChange={(e) => handleHeaderSearchChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      if (movieSearchQuery) {
+                        e.preventDefault();
+                        setMovieSearchQuery('');
+                      } else {
+                        desktopSearchRef.current?.blur();
+                      }
+                    }
+                  }}
+                  placeholder={t.nav.searchPlaceholder}
+                  aria-label={t.nav.openSearch}
+                  className="w-full h-10 pl-9 pr-8 rounded-xl bg-black/[0.045] dark:bg-white/[0.06] border border-transparent hover:border-black/10 dark:hover:border-white/10 focus:bg-white dark:focus:bg-[#1B1B1F] focus:border-[#C81E2B] text-sm text-[#141417] dark:text-[#F5F5F7] placeholder:text-[#71717A] focus:outline-none transition-colors"
+                />
+                {movieSearchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setMovieSearchQuery('')}
+                    aria-label={t.showtimes.clearSearch}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-[#71717A] hover:text-[#141417] dark:hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <kbd
+                    aria-hidden="true"
+                    className="hidden lg:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded border border-black/10 dark:border-white/10 text-[10px] font-mono text-[#71717A] pointer-events-none"
+                  >
+                    /
+                  </kbd>
+                )}
+              </div>
+
               <motion.button
                 type="button"
                 whileTap={{scale: 0.92}}
@@ -628,43 +711,135 @@ export default function App() {
           </div>
         </header>
 
-        {/* Mobile Compact Top Header (theme-matched safe padding below status bar + 48px bar) */}
-        <header className="md:hidden sticky top-0 z-30 pt-safe px-safe bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
-          <div className="h-[48px] px-3.5 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => setActiveTab('showtimes')}
-              className="flex items-center gap-2 text-[15px] font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <img
-                src="/pwa-192x192.png"
-                alt="Filmstaden Lite"
-                className="w-6 h-6 rounded-md object-cover shrink-0"
-              />
-              <span>{t.appName}</span>
-            </button>
+        {/* Mobile Compact Top Header (8px breathing cushion below status bar + 50px bar + expandable search) */}
+        <header className="md:hidden sticky top-0 z-30 mobile-header-top px-safe bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
+          <div className="h-[50px] px-3.5 flex items-center justify-between">
+            <AnimatePresence mode="wait" initial={false}>
+              {mobileSearchOpen ? (
+                <motion.form
+                  key="mobile-header-search"
+                  initial={{opacity: 0, x: 10}}
+                  animate={{opacity: 1, x: 0}}
+                  exit={{opacity: 0, x: 10}}
+                  transition={{duration: 0.16, ease: 'easeOut'}}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    mobileSearchRef.current?.blur();
+                  }}
+                  className="flex items-center gap-1.5 w-full"
+                >
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-[#C81E2B] dark:text-[#FF7A85] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      ref={mobileSearchRef}
+                      type="search"
+                      enterKeyHint="search"
+                      value={movieSearchQuery}
+                      onChange={(e) => handleHeaderSearchChange(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          if (movieSearchQuery) {
+                            setMovieSearchQuery('');
+                          } else {
+                            setMobileSearchOpen(false);
+                          }
+                        }
+                      }}
+                      placeholder={t.nav.searchPlaceholder}
+                      aria-label={t.nav.openSearch}
+                      className="w-full h-10 pl-9 pr-9 rounded-xl bg-white dark:bg-[#1B1B1F] border border-[#C81E2B]/55 dark:border-[#FF7A85]/50 text-sm text-[#141417] dark:text-[#F5F5F7] placeholder:text-[#71717A] focus:outline-none focus:border-[#C81E2B]"
+                    />
+                    {movieSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMovieSearchQuery('');
+                          mobileSearchRef.current?.focus();
+                        }}
+                        aria-label={t.showtimes.clearSearch}
+                        className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-[#71717A] hover:text-[#141417] dark:hover:text-white cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                  <motion.button
+                    type="button"
+                    whileTap={{scale: 0.9}}
+                    onClick={() => setMobileSearchOpen(false)}
+                    aria-label={t.nav.closeSearch}
+                    className="min-h-[44px] px-2.5 rounded-xl flex items-center justify-center text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] shrink-0 cursor-pointer"
+                  >
+                    {t.settings.closeBtn}
+                  </motion.button>
+                </motion.form>
+              ) : (
+                <motion.div
+                  key="mobile-header-default"
+                  initial={{opacity: 0, x: -8}}
+                  animate={{opacity: 1, x: 0}}
+                  exit={{opacity: 0, x: -8}}
+                  transition={{duration: 0.14, ease: 'easeOut'}}
+                  className="flex items-center justify-between w-full gap-2"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('showtimes')}
+                    className="flex items-center gap-2 text-[15px] font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <img
+                      src="/pwa-192x192.png"
+                      alt="Filmstaden Lite"
+                      className="w-6 h-6 rounded-md object-cover shrink-0"
+                    />
+                    <span>{t.appName}</span>
+                  </button>
 
-            <div className="flex items-center gap-0.5">
-              <motion.button
-                type="button"
-                whileTap={{scale: 0.9}}
-                onClick={handleQuickToggleTheme}
-                aria-label={isDark ? t.nav.switchToLight : t.nav.switchToDark}
-                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
-              >
-                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </motion.button>
+                  <div className="flex items-center gap-0.5">
+                    <motion.button
+                      type="button"
+                      whileTap={{scale: 0.9}}
+                      onClick={() => setMobileSearchOpen(true)}
+                      aria-label={t.nav.openSearch}
+                      className={`relative min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                        movieSearchQuery.trim()
+                          ? 'text-[#C81E2B] dark:text-[#FF7A85]'
+                          : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                      }`}
+                    >
+                      <Search className="w-4 h-4" />
+                      {movieSearchQuery.trim() && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[#C81E2B] dark:bg-[#FF7A85]"
+                        />
+                      )}
+                    </motion.button>
 
-              <button
-                type="button"
-                onClick={handleQuickToggleLanguage}
-                aria-label={t.settings.languageTitle}
-                className="min-h-[44px] min-w-[44px] px-2 rounded-xl flex items-center justify-center gap-1 text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
-              >
-                <Languages className="w-4 h-4" />
-                <span className="uppercase">{lang}</span>
-              </button>
-            </div>
+                    <motion.button
+                      type="button"
+                      whileTap={{scale: 0.9}}
+                      onClick={handleQuickToggleTheme}
+                      aria-label={isDark ? t.nav.switchToLight : t.nav.switchToDark}
+                      className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+                    >
+                      {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                    </motion.button>
+
+                    <button
+                      type="button"
+                      onClick={handleQuickToggleLanguage}
+                      aria-label={t.settings.languageTitle}
+                      className="min-h-[44px] min-w-[44px] px-2 rounded-xl flex items-center justify-center gap-1 text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+                    >
+                      <Languages className="w-4 h-4" />
+                      <span className="uppercase">{lang}</span>
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </header>
 
@@ -705,6 +880,15 @@ export default function App() {
                   lang={lang}
                   t={t}
                   isOnline={isOnline}
+                  searchQuery={movieSearchQuery}
+                  onSearchQueryChange={handleHeaderSearchChange}
+                  onFocusHeaderSearch={() => {
+                    if (window.innerWidth >= 768) {
+                      desktopSearchRef.current?.focus();
+                    } else {
+                      setMobileSearchOpen(true);
+                    }
+                  }}
                   selectedCity={prefs.selectedCity}
                   selectedTheaterId={prefs.selectedTheaterId}
                   favoriteTheaterIds={prefs.favoriteTheaterIds}

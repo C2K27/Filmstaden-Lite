@@ -104,6 +104,9 @@ export const translations = {
       addTicket: 'Lägg till biljett',
       switchToLight: 'Byt till ljust läge',
       switchToDark: 'Byt till mörkt läge',
+      searchPlaceholder: 'Sök filmer...',
+      openSearch: 'Sök filmer',
+      closeSearch: 'Stäng sök',
     },
     offline: {
       bannerTitle: 'Offline-läge aktivt',
@@ -476,6 +479,9 @@ export const translations = {
       addTicket: 'Add Ticket',
       switchToLight: 'Switch to light mode',
       switchToDark: 'Switch to dark mode',
+      searchPlaceholder: 'Search movies...',
+      openSearch: 'Search movies',
+      closeSearch: 'Close search',
     },
     offline: {
       bannerTitle: 'Offline mode active',

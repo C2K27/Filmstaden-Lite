@@ -156,7 +156,8 @@ export function TheatersView({
                   exit={{opacity: 0, scale: 0.96, transition: {duration: 0.12}}}
                   transition={{...THEATER_CARD_SPRING, delay: Math.min(idx * 0.025, 0.18)}}
                   whileHover={{y: -3, transition: THEATER_HOVER_SPRING}}
-                  className="group rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/45 dark:hover:border-[#FF7A85]/40 hover:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_14px_32px_-12px_rgba(0,0,0,0.68)] p-4 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 transition-[border-color,box-shadow] duration-200"
+                  whileTap={{scale: 0.975, transition: THEATER_PRESS_SPRING}}
+                  className="group rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/45 dark:hover:border-[#FF7A85]/40 active:border-[#C81E2B]/65 dark:active:border-[#FF7A85]/55 active:bg-[#C81E2B]/[0.025] dark:active:bg-white/[0.035] hover:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_14px_32px_-12px_rgba(0,0,0,0.68)] p-4 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 transition-[border-color,box-shadow,background-color] duration-200"
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-3">

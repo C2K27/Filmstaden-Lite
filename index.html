@@ -45,16 +45,9 @@
           if (meta) meta.setAttribute('content', useDark ? '#111113' : '#F6F6F8');
           var bridge = window.FilmstadenAndroidBridge;
           if (bridge) {
+            document.documentElement.classList.add('android-native-inset');
             if (typeof bridge.setSystemBarTheme === 'function') {
               bridge.setSystemBarTheme(useDark);
-            }
-            if (typeof bridge.getSafeAreaInsetsJson === 'function') {
-              var insets = JSON.parse(bridge.getSafeAreaInsetsJson());
-              var s = document.documentElement.style;
-              if (typeof insets.top === 'number') s.setProperty('--native-safe-top', insets.top + 'px');
-              if (typeof insets.bottom === 'number') s.setProperty('--native-safe-bottom', insets.bottom + 'px');
-              if (typeof insets.left === 'number') s.setProperty('--native-safe-left', insets.left + 'px');
-              if (typeof insets.right === 'number') s.setProperty('--native-safe-right', insets.right + 'px');
             }
           }
         } catch (e) {

@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import {AnimatePresence, motion} from 'motion/react';
-import {type FormEvent, useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {CITIES, getOfficialFilmstadenSearchUrl, OFFICIAL_LINKS} from '../data/catalog';
 import {
   formatFullDate,
@@ -100,6 +100,9 @@ interface ShowtimesViewProps {
   lang: ResolvedLanguage;
   t: TranslationBundle;
   isOnline: boolean;
+  searchQuery: string;
+  onSearchQueryChange: (query: string) => void;
+  onFocusHeaderSearch: () => void;
   selectedCity: CityId;
   selectedTheaterId: string | 'all';
   favoriteTheaterIds: string[];
@@ -148,6 +151,9 @@ export function ShowtimesView({
   lang,
   t,
   isOnline,
+  searchQuery,
+  onSearchQueryChange,
+  onFocusHeaderSearch,
   selectedCity,
   selectedTheaterId,
   favoriteTheaterIds,
@@ -181,7 +187,6 @@ export function ShowtimesView({
   const [monthFilter, setMonthFilter] = useState<string>('ALL');
   const [onlyWithTrailers, setOnlyWithTrailers] = useState(false);
   const [hideSeen, setHideSeen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
   const [activeImportedMovie, setActiveImportedMovie] = useState<Movie | null>(null);
   const [activeLiveMovie, setActiveLiveMovie] = useState<LiveMovie | null>(null);
   const [activeImdbLookup, setActiveImdbLookup] = useState<ImdbLookupResult | null>(null);
@@ -694,17 +699,13 @@ export function ShowtimesView({
     );
   }, [upcomingTicket, lang, nowTick]);
 
-  const handleOfficialSearchSubmit = (e: FormEvent) => {
-    e.preventDefault();
-  };
-
   const resetAllFilters = () => {
     setFormatFilter('ALL');
     setGenreFilter('ALL');
     setMonthFilter('ALL');
     setOnlyWithTrailers(false);
     setHideSeen(false);
-    setSearchQuery('');
+    onSearchQueryChange('');
     setDayOffset(0);
     onSelectTheater('all');
   };
@@ -846,8 +847,8 @@ export function ShowtimesView({
 
       {/* Top Controls Strip: Compact on Mobile, Expanded Inline on Desktop */}
       <section aria-label={t.showtimes.headingToday} className="space-y-2.5 md:space-y-4">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-2.5 md:gap-4">
-          <div className="space-y-0.5 md:space-y-1">
+        <div className="flex items-start md:items-end justify-between gap-2.5 md:gap-4">
+          <div className="min-w-0 space-y-0.5 md:space-y-1">
             <h1 className="text-xl md:text-3xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
               {hasImportedSchedule && dayOffset > 0
                 ? `${t.showtimes.headingForDate} · ${formatShortDayLabel(dayOffset, lang).top}`
@@ -885,41 +886,7 @@ export function ShowtimesView({
             </div>
           </div>
 
-          <form
-            onSubmit={handleOfficialSearchSubmit}
-            className="flex items-center gap-2 w-full md:w-auto"
-          >
-            <div className="relative flex-1 md:w-80">
-              {isSearchingCatalog ? (
-                <Loader2 className="w-4 h-4 text-[#C81E2B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none animate-spin" />
-              ) : (
-                <Search className="w-4 h-4 text-[#71717A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              )}
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && searchQuery) {
-                    e.preventDefault();
-                    setSearchQuery('');
-                  }
-                }}
-                placeholder={t.showtimes.searchPlaceholder}
-                className="w-full h-11 pl-10 pr-10 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-sm text-[#141417] dark:text-[#F5F5F7] placeholder:text-[#71717A] focus:outline-none focus:border-[#C81E2B] transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label={t.showtimes.clearSearch}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-[#71717A] hover:text-[#141417] dark:hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
+          <div className="flex items-center gap-2 shrink-0">
             {/* Mobile Collapsible Filters Toggle */}
             <motion.button
               type="button"
@@ -946,14 +913,64 @@ export function ShowtimesView({
                 href={getOfficialFilmstadenSearchUrl(searchQuery)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden sm:inline-flex min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7] text-xs font-medium items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="hidden md:inline-flex min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7] text-xs font-medium items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
                 <span>{t.showtimes.searchActionBtn}</span>
                 <ExternalLink className="w-3.5 h-3.5 text-[#C81E2B]" />
               </a>
             )}
-          </form>
+          </div>
         </div>
+
+        {/* Active Header Search Indicator Bar */}
+        <AnimatePresence initial={false}>
+          {trimmedSearch && (
+            <motion.div
+              initial={{opacity: 0, height: 0}}
+              animate={{opacity: 1, height: 'auto'}}
+              exit={{opacity: 0, height: 0}}
+              transition={{duration: 0.16, ease: 'easeOut'}}
+              className="overflow-hidden"
+            >
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-[#1B1B1F] border border-[#C81E2B]/30 dark:border-[#FF7A85]/30 text-xs">
+                <button
+                  type="button"
+                  onClick={onFocusHeaderSearch}
+                  className="min-w-0 flex items-center gap-2 text-left text-[#141417] dark:text-[#F5F5F7] cursor-pointer"
+                >
+                  {isSearchingCatalog ? (
+                    <Loader2 className="w-3.5 h-3.5 text-[#C81E2B] shrink-0 animate-spin" />
+                  ) : (
+                    <Search className="w-3.5 h-3.5 text-[#C81E2B] dark:text-[#FF7A85] shrink-0" />
+                  )}
+                  <span className="truncate font-medium">&ldquo;{trimmedSearch}&rdquo;</span>
+                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {!hasImportedSchedule && (
+                    <a
+                      href={getOfficialFilmstadenSearchUrl(trimmedSearch)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="md:hidden text-[#52525B] dark:text-[#A1A1AA] hover:text-[#C81E2B] dark:hover:text-[#FF7A85] inline-flex items-center gap-1 font-medium whitespace-nowrap"
+                    >
+                      <span>{t.showtimes.searchActionBtn}</span>
+                      <ExternalLink className="w-3 h-3 text-[#C81E2B]" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onSearchQueryChange('')}
+                    aria-label={t.showtimes.clearSearch}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-black/[0.05] dark:bg-white/[0.08] text-[#141417] dark:text-[#F5F5F7] hover:bg-black/10 dark:hover:bg-white/15 font-medium cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>{t.showtimes.clearSearch}</span>
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Mobile Active-Filter Quiet Summary Strip when Tray is Collapsed */}
         {!mobileFiltersOpen && activeMobileFilterCount > 0 && (
@@ -1368,7 +1385,8 @@ export function ShowtimesView({
                       initial={{opacity: 0, y: 10}}
                       animate={{opacity: 1, y: 0}}
                       transition={{...MOVIE_CARD_SPRING, delay: Math.min(idx * 0.03, 0.18)}}
-                      className="p-4 sm:p-5 flex gap-4 hover:bg-black/[0.02] dark:hover:bg-white/[0.025] transition-colors"
+                      whileTap={{scale: 0.99, transition: MOVIE_PRESS_SPRING}}
+                      className="p-4 sm:p-5 flex gap-4 hover:bg-black/[0.02] dark:hover:bg-white/[0.025] active:bg-[#C81E2B]/[0.035] dark:active:bg-white/[0.045] transition-colors"
                     >
                       <button
                         type="button"
@@ -1831,7 +1849,7 @@ export function ShowtimesView({
                           setHideSeen(false);
                           setGenreFilter('ALL');
                           setMonthFilter('ALL');
-                          setSearchQuery('');
+                          onSearchQueryChange('');
                         }}
                         className="min-h-[42px] px-4 rounded-xl bg-[#C81E2B] text-white text-xs font-medium cursor-pointer"
                       >
@@ -1874,7 +1892,8 @@ export function ShowtimesView({
                               ...MOVIE_CARD_SPRING,
                               delay: Math.min(idx * 0.02, 0.16),
                             }}
-                            className="group flex items-center gap-3 p-3 sm:px-4 hover:bg-black/[0.025] dark:hover:bg-white/[0.035] transition-colors duration-200"
+                            whileTap={{scale: 0.985, transition: MOVIE_PRESS_SPRING}}
+                            className="group flex items-center gap-3 p-3 sm:px-4 hover:bg-black/[0.025] dark:hover:bg-white/[0.035] active:bg-[#C81E2B]/[0.045] dark:active:bg-white/[0.06] transition-colors duration-200"
                           >
                             <button
                               type="button"
@@ -2051,7 +2070,8 @@ export function ShowtimesView({
                               delay: Math.min(idx * 0.025, 0.2),
                             }}
                             whileHover={{y: -4, transition: MOVIE_HOVER_SPRING}}
-                            className="group relative rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/55 dark:hover:border-[#FF7A85]/45 hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_16px_34px_-12px_rgba(0,0,0,0.72)] p-3 flex flex-col gap-2.5 transition-[border-color,box-shadow] duration-200"
+                            whileTap={{scale: 0.975, transition: MOVIE_PRESS_SPRING}}
+                            className="group relative rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/55 dark:hover:border-[#FF7A85]/45 active:border-[#C81E2B]/65 dark:active:border-[#FF7A85]/55 active:bg-[#C81E2B]/[0.025] dark:active:bg-white/[0.04] hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_16px_34px_-12px_rgba(0,0,0,0.72)] p-3 flex flex-col gap-2.5 transition-[border-color,box-shadow,background-color] duration-200"
                           >
                             <div className="relative w-full">
                               <button
