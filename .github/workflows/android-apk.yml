@@ -2,12 +2,18 @@ name: Build Android APK
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-android-apk:
@@ -33,40 +39,32 @@ jobs:
           npm install
           npm run build
 
-      - name: Generate Capacitor Android project
+      - name: Generate and configure Capacitor Android project
         run: |
           npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
           npx cap add android
-
-      - name: Apply Filmstaden Lite launcher icon and camera permission
-        run: |
-          for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
-            mkdir -p "android/app/src/main/res/${dir}"
-            cp public/pwa-512x512.png "android/app/src/main/res/${dir}/ic_launcher.png"
-            cp public/pwa-512x512.png "android/app/src/main/res/${dir}/ic_launcher_round.png"
-            cp public/pwa-512x512.png "android/app/src/main/res/${dir}/ic_launcher_foreground.png"
-          done
-
-          node -e '
-            const fs = require("node:fs");
-            const manifestPath = "android/app/src/main/AndroidManifest.xml";
-            let xml = fs.readFileSync(manifestPath, "utf8");
-            if (!xml.includes("android.permission.CAMERA")) {
-              xml = xml.replace(
-                "<uses-permission android:name=\"android.permission.INTERNET\" />",
-                "<uses-permission android:name=\"android.permission.INTERNET\" />\n    <uses-permission android:name=\"android.permission.CAMERA\" />\n    <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />"
-              );
-              fs.writeFileSync(manifestPath, xml, "utf8");
-            }
-          '
+          node scripts/configure-android.mjs
           npx cap sync android
 
       - name: Build Android APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../Filmstaden-Lite.apk
+
+      - name: Verify compiled Android APK
+        run: |
+          test -s Filmstaden-Lite.apk
+          APK_SIZE=$(stat -c%s Filmstaden-Lite.apk)
+          echo "Built Filmstaden-Lite.apk (${APK_SIZE} bytes)"
+          test "$APK_SIZE" -gt 1000000
+          unzip -l Filmstaden-Lite.apk | grep -q "AndroidManifest.xml"
+          unzip -l Filmstaden-Lite.apk | grep -q "assets/public/index.html"
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose Filmstaden-Lite.apk
+          fi
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
@@ -74,9 +72,26 @@ jobs:
           name: Filmstaden-Lite-APK
           path: Filmstaden-Lite.apk
 
-      - name: Attach APK to GitHub Release (on version tags)
+      - name: Publish tagged GitHub Release (on v* tags)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: Filmstaden-Lite.apk
           generate_release_notes: true
+          make_latest: true
+
+      - name: Auto-publish latest Android APK release (on main or manual run)
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Filmstaden Lite (Latest Android APK)
+          body: |
+            Automated Android APK build for **Filmstaden Lite** from commit `${{ github.sha }}`.
+
+            ### Install on Android
+            1. Download **Filmstaden-Lite.apk** below.
+            2. Open the downloaded file on your Android phone and approve installing apps from your browser when prompted.
+          files: Filmstaden-Lite.apk
+          make_latest: true
+          overwrite_files: true

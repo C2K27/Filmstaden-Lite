@@ -1,6 +1,7 @@
-import {CalendarPlus, CheckCircle2, Lock, Sun, X} from 'lucide-react';
-import {type FormEvent, useEffect, useRef, useState} from 'react';
+import {CheckCircle2, Clock, Lock, Maximize2, Minimize2, Sun, X} from 'lucide-react';
+import {type FormEvent, useCallback, useEffect, useRef, useState} from 'react';
 import {formatFullDate, type TranslationBundle} from '../i18n/translations';
+import {formatTicketShowtimeCountdown} from '../services/countdown';
 import {hashPin} from '../services/vault';
 import type {ResolvedLanguage, StoredTicket} from '../types/cinema';
 import {QrCodeView} from './QrCodeView';
@@ -12,7 +13,6 @@ interface TicketPassModalProps {
   privacyBlurDefault: boolean;
   pinHash?: string;
   pinSalt?: string;
-  onExportCalendar: (ticket: StoredTicket) => void;
   onClose: () => void;
 }
 
@@ -27,7 +27,6 @@ export function TicketPassModal({
   privacyBlurDefault,
   pinHash,
   pinSalt,
-  onExportCalendar,
   onClose,
 }: TicketPassModalProps) {
   const [pinInput, setPinInput] = useState('');
@@ -35,16 +34,40 @@ export function TicketPassModal({
   const [unlocked, setUnlocked] = useState(false);
   const [revealed, setRevealed] = useState(!privacyBlurDefault);
   const [wakeActive, setWakeActive] = useState(false);
+  const [gateMode, setGateMode] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
 
   const requiresPin = Boolean(pinHash && pinSalt);
+
+  const releaseWakeLock = useCallback(async () => {
+    if (wakeLockRef.current) {
+      await wakeLockRef.current.release().catch(() => {});
+      wakeLockRef.current = null;
+    }
+    setWakeActive(false);
+  }, []);
+
+  const requestWakeLock = useCallback(async () => {
+    const nav = navigator as unknown as {
+      wakeLock?: {request: (type: 'screen') => Promise<WakeLockSentinelLike>};
+    };
+    if (!nav.wakeLock || wakeLockRef.current) return;
+    try {
+      wakeLockRef.current = await nav.wakeLock.request('screen');
+      setWakeActive(true);
+    } catch {
+      setWakeActive(false);
+    }
+  }, []);
 
   useEffect(() => {
     setPinInput('');
     setPinError(false);
     setUnlocked(!requiresPin);
     setRevealed(!privacyBlurDefault);
-    setWakeActive(false);
+    setGateMode(false);
+    releaseWakeLock();
 
     return () => {
       if (wakeLockRef.current) {
@@ -52,28 +75,60 @@ export function TicketPassModal({
         wakeLockRef.current = null;
       }
     };
-  }, [ticket, requiresPin, privacyBlurDefault]);
+  }, [ticket, requiresPin, privacyBlurDefault, releaseWakeLock]);
+
+  // Refresh live showtime countdown every 30s while open
+  useEffect(() => {
+    if (!ticket) return;
+    setNowTick(Date.now());
+    const id = window.setInterval(() => setNowTick(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, [ticket]);
+
+  // Escape exits Gate Mode first, then closes pass
+  useEffect(() => {
+    if (!ticket) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (gateMode) {
+          setGateMode(false);
+          releaseWakeLock();
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [ticket, gateMode, onClose, releaseWakeLock]);
 
   if (!ticket) return null;
 
+  const countdown = formatTicketShowtimeCountdown(
+    ticket.dateISO,
+    ticket.time,
+    lang,
+    new Date(nowTick),
+  );
+
   const toggleWakeLock = async () => {
-    const nav = navigator as unknown as {
-      wakeLock?: {request: (type: 'screen') => Promise<WakeLockSentinelLike>};
-    };
-    if (wakeActive && wakeLockRef.current) {
-      await wakeLockRef.current.release().catch(() => {});
-      wakeLockRef.current = null;
-      setWakeActive(false);
-      return;
+    if (wakeActive) {
+      await releaseWakeLock();
+    } else {
+      await requestWakeLock();
     }
-    if (nav.wakeLock) {
-      try {
-        wakeLockRef.current = await nav.wakeLock.request('screen');
-        setWakeActive(true);
-      } catch {
-        setWakeActive(false);
-      }
-    }
+  };
+
+  const enterGateMode = async () => {
+    setRevealed(true);
+    setGateMode(true);
+    await requestWakeLock();
+  };
+
+  const exitGateMode = async () => {
+    setGateMode(false);
+    await releaseWakeLock();
   };
 
   const handlePinSubmit = async (e: FormEvent) => {
@@ -88,6 +143,96 @@ export function TicketPassModal({
       setPinError(true);
     }
   };
+
+  // Pure-Black AMOLED Cinema Gate Mode (full-screen, zero glare, max QR contrast)
+  if (gateMode && unlocked) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.tickets.gateModeBtn}
+        className="fixed inset-0 z-50 bg-black text-white flex flex-col justify-between p-5 sm:p-8 overflow-y-auto"
+      >
+        <div className="max-w-md w-full mx-auto flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-zinc-400 truncate">
+              {ticket.theaterName}
+              {ticket.cityLabel ? `, ${ticket.cityLabel}` : ''}
+            </p>
+            <h2 className="text-lg font-bold text-white truncate">{ticket.movieTitle}</h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={exitGateMode}
+            className="min-h-[44px] px-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-xs font-medium text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Minimize2 className="w-4 h-4 shrink-0" />
+            <span>{t.tickets.gateModeExit}</span>
+          </button>
+        </div>
+
+        <div className="max-w-md w-full mx-auto my-auto py-6 flex flex-col items-center gap-6 text-center">
+          {/* Oversized Tabular Hall · Row · Seat Banner */}
+          <div className="w-full grid grid-cols-3 gap-3 py-4 border-y border-white/15">
+            <div>
+              <p className="text-xs text-zinc-400">{t.tickets.hallLabel}</p>
+              <p className="text-2xl sm:text-3xl font-mono tabular-nums font-bold text-white mt-0.5">
+                {ticket.hall}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-zinc-400">{t.tickets.rowLabel}</p>
+              <p className="text-2xl sm:text-3xl font-mono tabular-nums font-bold text-white mt-0.5">
+                {ticket.row}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-zinc-400">{t.tickets.seatLabel}</p>
+              <p className="text-2xl sm:text-3xl font-mono tabular-nums font-bold text-white mt-0.5">
+                {ticket.seat}
+              </p>
+            </div>
+          </div>
+
+          {/* High-Contrast Crisp White QR Frame */}
+          <div className="p-4 rounded-3xl bg-white">
+            <QrCodeView
+              payload={ticket.qrPayload}
+              fallbackImageUrl={ticket.qrImageDataUrl}
+              size={270}
+              masked={false}
+              alt={ticket.movieTitle}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-sm font-mono tabular-nums text-zinc-200">
+              {formatFullDate(ticket.dateISO, lang)} · {ticket.time}
+            </p>
+            {countdown && (
+              <p className="text-xs font-mono tabular-nums font-semibold text-emerald-400">
+                {countdown.label}
+              </p>
+            )}
+            <p className="text-xs font-mono tabular-nums text-zinc-400">
+              {t.tickets.bookingRefLabel}: {ticket.bookingRef}
+            </p>
+          </div>
+        </div>
+
+        <div className="max-w-md w-full mx-auto flex items-center justify-center gap-3 text-xs text-zinc-400 pb-safe">
+          {wakeActive && (
+            <span className="inline-flex items-center gap-1.5 text-amber-300">
+              <Sun className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.tickets.wakeLockOn}</span>
+            </span>
+          )}
+          <span className="text-zinc-500">{t.tickets.brightnessTip}</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -111,7 +256,7 @@ export function TicketPassModal({
             type="button"
             onClick={onClose}
             aria-label={t.settings.closeBtn}
-            className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center bg-white/15 hover:bg-white/25 transition-colors cursor-pointer"
+            className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center bg-white/15 hover:bg-white/25 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -202,39 +347,52 @@ export function TicketPassModal({
                 <p className="text-xs font-mono tabular-nums text-[#52525B] dark:text-[#A1A1AA]">
                   {formatFullDate(ticket.dateISO, lang)} · {ticket.time}
                 </p>
-                <p className="pt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 inline-flex items-center justify-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{t.offline.readyLabel}</span>
-                </p>
+                <div className="pt-1 flex items-center justify-center flex-wrap gap-x-2.5 gap-y-1 text-xs">
+                  {countdown && (
+                    <span
+                      className={`inline-flex items-center gap-1 font-mono tabular-nums font-semibold ${
+                        countdown.isImminent
+                          ? 'text-[#C81E2B] dark:text-[#FF7A85]'
+                          : 'text-[#27272A] dark:text-[#D4D4D8]'
+                      }`}
+                    >
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span>{countdown.label}</span>
+                    </span>
+                  )}
+                  <span className="font-medium text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.offline.readyLabel}</span>
+                  </span>
+                </div>
               </div>
 
               <div className="space-y-2">
-                <div className="flex gap-2">
-                  {'wakeLock' in navigator && (
-                    <button
-                      type="button"
-                      onClick={toggleWakeLock}
-                      className={`flex-1 min-h-[44px] px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer ${
-                        wakeActive
-                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300'
-                          : 'bg-[#F6F6F8] dark:bg-[#242429] border-transparent text-[#141417] dark:text-[#F5F5F7]'
-                      }`}
-                    >
-                      <Sun className="w-4 h-4 shrink-0" />
-                      <span className="truncate">
-                        {wakeActive ? t.tickets.wakeLockOn : t.tickets.wakeLockOff}
-                      </span>
-                    </button>
-                  )}
+                <button
+                  type="button"
+                  onClick={enterGateMode}
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#141417] hover:bg-black dark:bg-[#F5F5F7] dark:hover:bg-white text-white dark:text-[#111113] text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Maximize2 className="w-4 h-4 shrink-0" />
+                  <span>{t.tickets.gateModeBtn}</span>
+                </button>
+
+                {'wakeLock' in navigator && (
                   <button
                     type="button"
-                    onClick={() => onExportCalendar(ticket)}
-                    className="flex-1 min-h-[44px] px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    onClick={toggleWakeLock}
+                    className={`w-full min-h-[44px] px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer ${
+                      wakeActive
+                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300'
+                        : 'bg-[#F6F6F8] dark:bg-[#242429] border-transparent text-[#141417] dark:text-[#F5F5F7]'
+                    }`}
                   >
-                    <CalendarPlus className="w-4 h-4 text-[#C81E2B] shrink-0" />
-                    <span className="truncate">{t.tickets.addToCalendar}</span>
+                    <Sun className="w-4 h-4 shrink-0" />
+                    <span className="truncate">
+                      {wakeActive ? t.tickets.wakeLockOn : t.tickets.wakeLockOff}
+                    </span>
                   </button>
-                </div>
+                )}
                 <p className="text-[11px] text-center text-[#71717A]">{t.tickets.brightnessTip}</p>
               </div>
             </>

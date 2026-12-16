@@ -1,13 +1,14 @@
 import type {LiveMovie, ResolvedLanguage} from '../types/cinema';
 
 const MOVIES_CACHE_PREFIX = 'fslite_live_movies_v1_';
+const UPCOMING_CACHE_PREFIX = 'fslite_upcoming_movies_v1_';
 const YOUTUBE_KEY_RE = /^[A-Za-z0-9_-]{11}$/;
-const ALLOWED_POSTER_HOST_RE = /^is[1-5]-ssl\.mzstatic\.com$/i;
+const ALLOWED_POSTER_HOST_RE = /^(is[1-5]-ssl\.mzstatic\.com|upload\.wikimedia\.org)$/i;
 const ALLOWED_VIDEO_HOST_RE =
   /^(video-ssl\.itunes\.apple\.com|mvod\.itunes\.apple\.com|audio-ssl\.itunes\.apple\.com)$/i;
 
 export interface LiveMoviesPayload {
-  provider: 'apple';
+  provider: 'apple' | 'upcoming';
   updatedAt: string;
   movies: LiveMovie[];
 }
@@ -86,6 +87,31 @@ export function saveCachedLiveMovies(lang: ResolvedLanguage, payload: LiveMovies
 export function clearCachedLiveMovies(): void {
   localStorage.removeItem(`${MOVIES_CACHE_PREFIX}sv`);
   localStorage.removeItem(`${MOVIES_CACHE_PREFIX}en`);
+  localStorage.removeItem(`${UPCOMING_CACHE_PREFIX}sv`);
+  localStorage.removeItem(`${UPCOMING_CACHE_PREFIX}en`);
+}
+
+export function loadCachedUpcomingMovies(lang: ResolvedLanguage): LiveMoviesPayload | null {
+  try {
+    const raw = localStorage.getItem(`${UPCOMING_CACHE_PREFIX}${lang}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LiveMoviesPayload;
+    if (!parsed || !Array.isArray(parsed.movies)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedUpcomingMovies(
+  lang: ResolvedLanguage,
+  payload: LiveMoviesPayload,
+): void {
+  try {
+    localStorage.setItem(`${UPCOMING_CACHE_PREFIX}${lang}`, JSON.stringify(payload));
+  } catch {
+    // Ignore quota errors gracefully
+  }
 }
 
 interface AppleRssEntry {
@@ -294,3 +320,148 @@ export async function searchLiveMovies(
 
   return searchDirectSwedenMovies(trimmed, lang, signal);
 }
+
+const MONTH_NAME_TO_NUM: Record<string, number> = {
+  january: 1,
+  february: 2,
+  march: 3,
+  april: 4,
+  may: 5,
+  june: 6,
+  july: 7,
+  august: 8,
+  september: 9,
+  october: 10,
+  november: 11,
+  december: 12,
+};
+
+function inferClientGenre(text: string, lang: ResolvedLanguage): string {
+  const lower = text.toLowerCase();
+  if (/\b(sci-fi|science fiction|space|dystopian)\b/.test(lower)) return 'Sci-Fi';
+  if (/\b(animated|animation|anime|pixar)\b/.test(lower)) {
+    return lang === 'sv' ? 'Animerat' : 'Animation';
+  }
+  if (/\b(horror|supernatural|slasher)\b/.test(lower)) return lang === 'sv' ? 'Skräck' : 'Horror';
+  if (/\b(action|superhero|espionage|heist)\b/.test(lower)) return 'Action';
+  if (/\b(thriller|mystery|crime)\b/.test(lower)) return 'Thriller';
+  if (/\b(comedy|satire)\b/.test(lower)) return lang === 'sv' ? 'Komedi' : 'Comedy';
+  if (/\b(fantasy|magical)\b/.test(lower)) return 'Fantasy';
+  if (/\b(drama|biographical|historical)\b/.test(lower)) return 'Drama';
+  return lang === 'sv' ? 'Kommande premiär' : 'Upcoming Release';
+}
+
+// Direct CORS-friendly Wikipedia fallback for standalone packaged Android APK
+async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMoviesPayload> {
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const nextYear = currentYear + 1;
+  const todayISO = now.toISOString().slice(0, 10);
+
+  const rawItems: {wikiTitle: string; title: string; dateISO: string; director: string | null}[] = [];
+
+  for (const year of [currentYear, nextYear]) {
+    try {
+      const res = await fetch(
+        `https://en.wikipedia.org/w/api.php?action=parse&page=List_of_American_films_of_${year}&prop=wikitext&format=json&origin=*`,
+      );
+      if (!res.ok) continue;
+      const data = (await res.json()) as {parse?: {wikitext?: {'*'?: string}}};
+      const wt = data.parse?.wikitext?.['*'] || '';
+      const rows = wt.split(/\n\|-/);
+      let currentMonth = 0;
+      let currentDay = 0;
+
+      for (const row of rows) {
+        const sortM = row.match(/data-sort-value="(\d{2})"/);
+        const ariaM = row.match(/aria-label="([A-Za-z]+)"/);
+        if (sortM) {
+          currentMonth = Number(sortM[1]);
+          currentDay = 0;
+        } else if (ariaM && MONTH_NAME_TO_NUM[ariaM[1].toLowerCase()]) {
+          currentMonth = MONTH_NAME_TO_NUM[ariaM[1].toLowerCase()];
+          currentDay = 0;
+        }
+        const dayM = row.match(/\|\s*(?:rowspan="\d+"\s*)?style="text-align:\s*center;"\s*\|\s*'''(\d{1,2})'''/);
+        if (dayM) currentDay = Number(dayM[1]);
+        if (currentMonth < 1 || currentMonth > 12 || currentDay < 1 || currentDay > 31) continue;
+
+        const titleM = row.match(/\|\s*''\[\[([^|\]]+)(?:\|([^\]]+))?\]\]''/);
+        if (!titleM) continue;
+
+        const wikiTitle = titleM[1].trim();
+        const title = (titleM[2] || titleM[1]).replace(/\s*\([^)]*film\)$/i, '').trim();
+        const dateISO = `${year}-${String(currentMonth).padStart(2, '0')}-${String(currentDay).padStart(2, '0')}`;
+        if (!title || dateISO < todayISO) continue;
+
+        rawItems.push({wikiTitle, title, dateISO, director: null});
+      }
+    } catch {
+      // Continue with remaining year
+    }
+  }
+
+  const seen = new Set<string>();
+  const unique = rawItems
+    .filter((item) => {
+      const k = item.title.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
+    .slice(0, 20);
+
+  const movies: LiveMovie[] = unique.map((item, idx) => ({
+    id: `upcoming:${item.dateISO}:${idx}:${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+    provider: 'upcoming',
+    title: item.title,
+    originalTitle: item.title,
+    synopsis: '',
+    runtimeMinutes: null,
+    genre: inferClientGenre(item.title, lang),
+    releaseYear: Number(item.dateISO.slice(0, 4)) || null,
+    releaseDateISO: item.dateISO,
+    isUpcoming: true,
+    director: item.director,
+    posterUrl: null,
+    officialSearchUrl: `https://www.filmstaden.se/sok/?q=${encodeURIComponent(item.title)}`,
+    previewVideoUrl: null,
+    youtubeKey: null,
+    hasTrailer: false,
+  }));
+
+  return {
+    provider: 'upcoming',
+    updatedAt: new Date().toISOString(),
+    movies,
+  };
+}
+
+export async function fetchUpcomingMovies(
+  lang: ResolvedLanguage,
+  forceRefresh = false,
+): Promise<LiveMoviesPayload> {
+  const query = new URLSearchParams({lang});
+  if (forceRefresh) query.set('refresh', '1');
+  try {
+    const res = await fetch(`/api/movies/upcoming?${query.toString()}`, {
+      headers: {Accept: 'application/json'},
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      const data = (await res.json()) as LiveMoviesPayload;
+      if (Array.isArray(data.movies)) {
+        saveCachedUpcomingMovies(lang, data);
+        return data;
+      }
+    }
+  } catch {
+    // Fall through to direct Wikipedia fetch for standalone APK
+  }
+
+  const direct = await fetchDirectUpcomingMovies(lang);
+  saveCachedUpcomingMovies(lang, direct);
+  return direct;
+}
+

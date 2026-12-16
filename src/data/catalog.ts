@@ -1,7 +1,5 @@
 import type {CatalogBundle, CityId, Theater} from '../types/cinema';
 
-const CUSTOM_CATALOG_KEY = 'fslite_custom_catalog_v1';
-
 export const CITIES: {id: CityId; label: {sv: string; en: string}}[] = [
   {id: 'stockholm', label: {sv: 'Stockholm', en: 'Stockholm'}},
   {id: 'goteborg', label: {sv: 'Göteborg', en: 'Gothenburg'}},
@@ -276,42 +274,7 @@ export function buildDefaultCatalog(): CatalogBundle {
   };
 }
 
-export function loadCatalog(): {catalog: CatalogBundle; isCustom: boolean} {
-  try {
-    const raw = localStorage.getItem(CUSTOM_CATALOG_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as CatalogBundle;
-      if (
-        Array.isArray(parsed.theaters) &&
-        Array.isArray(parsed.movies) &&
-        Array.isArray(parsed.screenings) &&
-        parsed.theaters.length > 0
-      ) {
-        return {catalog: parsed, isCustom: true};
-      }
-    }
-  } catch {
-    // Fallback cleanly to default verified theater catalog
-  }
-  return {catalog: buildDefaultCatalog(), isCustom: false};
-}
-
-export function saveCustomCatalog(rawJson: string): CatalogBundle {
-  const parsed = JSON.parse(rawJson) as CatalogBundle;
-  if (
-    !parsed ||
-    !Array.isArray(parsed.theaters) ||
-    !Array.isArray(parsed.movies) ||
-    !Array.isArray(parsed.screenings)
-  ) {
-    throw new Error('Invalid catalog structure');
-  }
-  localStorage.setItem(CUSTOM_CATALOG_KEY, JSON.stringify(parsed));
-  return parsed;
-}
-
-export function resetCustomCatalog(): CatalogBundle {
-  localStorage.removeItem(CUSTOM_CATALOG_KEY);
+export function loadCatalog(): CatalogBundle {
   return buildDefaultCatalog();
 }
 

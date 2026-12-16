@@ -3,6 +3,7 @@ export type ResolvedLanguage = 'sv' | 'en';
 export type ThemeSetting = 'dark' | 'light' | 'system';
 export type TrailerMode = 'click' | 'auto' | 'off';
 export type MovieViewMode = 'grid' | 'list';
+export type MovieCatalogTab = 'now_playing' | 'upcoming' | 'watchlist';
 
 export type CityId =
   | 'stockholm'
@@ -58,13 +59,15 @@ export interface Movie {
 
 export interface LiveMovie {
   id: string;
-  provider: 'apple';
+  provider: 'apple' | 'upcoming';
   title: string;
   originalTitle: string;
   synopsis: string;
   runtimeMinutes: number | null;
   genre: string;
   releaseYear: number | null;
+  releaseDateISO?: string | null;
+  isUpcoming?: boolean;
   director: string | null;
   posterUrl: string | null;
   officialSearchUrl: string;
@@ -101,6 +104,39 @@ export interface StoredTicket {
   qrImageDataUrl?: string;
   source: 'qr_image' | 'pkpass' | 'camera' | 'manual';
   createdAt: number;
+  watched?: boolean;
+  userRating?: number; // 1 to 5
+}
+
+export interface LetterboxdEntry {
+  title: string;
+  normalizedTitle: string;
+  year: number | null;
+  watchedDate: string | null; // YYYY-MM-DD
+  rating: number | null; // 0.5 to 5
+  link: string;
+}
+
+export interface ImdbLookupResult {
+  imdbId: string;
+  title: string;
+  year: number | null;
+  cast: string | null;
+  url: string;
+}
+
+export type PremiereReminderStage = 'day_before' | 'premiere_day';
+
+export interface PremiereReminder {
+  movieId: string;
+  title: string;
+  releaseDateISO: string; // YYYY-MM-DD
+  officialSearchUrl: string;
+  posterUrl: string | null;
+  createdAt: number;
+  notifiedDayBefore?: boolean;
+  notifiedPremiereDay?: boolean;
+  dismissedStage?: PremiereReminderStage | null;
 }
 
 export interface UserPreferences {
@@ -113,6 +149,7 @@ export interface UserPreferences {
   trailerMode: TrailerMode;
   trailerMuted: boolean;
   movieViewMode: MovieViewMode;
+  letterboxdUsername?: string;
   pinSalt?: string;
   pinHash?: string;
 }

@@ -1,8 +1,28 @@
 import {ArrowRight, ExternalLink, MapPin, Star} from 'lucide-react';
+import {AnimatePresence, motion} from 'motion/react';
 import {useMemo, useState} from 'react';
 import {CITIES} from '../data/catalog';
 import type {TranslationBundle} from '../i18n/translations';
 import type {CityId, ResolvedLanguage, Theater} from '../types/cinema';
+
+const THEATER_CARD_SPRING = {
+  type: 'spring' as const,
+  stiffness: 390,
+  damping: 30,
+  mass: 0.85,
+};
+
+const THEATER_HOVER_SPRING = {
+  type: 'spring' as const,
+  stiffness: 450,
+  damping: 28,
+};
+
+const THEATER_PRESS_SPRING = {
+  type: 'spring' as const,
+  stiffness: 520,
+  damping: 28,
+};
 
 interface TheatersViewProps {
   theaters: Theater[];
@@ -53,117 +73,153 @@ export function TheatersView({
           <button
             type="button"
             onClick={() => setCityFilter('all')}
-            className={`min-h-[40px] px-3.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            className={`relative min-h-[40px] px-3.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               cityFilter === 'all'
-                ? 'bg-[#C81E2B] text-white'
+                ? 'text-white'
                 : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
             }`}
           >
-            {t.theaters.allCities}
+            {cityFilter === 'all' && (
+              <motion.span
+                layoutId="theaters-city-active"
+                transition={{type: 'spring', stiffness: 440, damping: 34}}
+                className="absolute inset-0 rounded-lg bg-[#C81E2B]"
+              />
+            )}
+            <span className="relative z-10">{t.theaters.allCities}</span>
           </button>
-          {CITIES.map((city) => (
-            <button
-              key={city.id}
-              type="button"
-              onClick={() => setCityFilter(city.id)}
-              className={`min-h-[40px] px-3.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                cityFilter === city.id
-                  ? 'bg-[#C81E2B] text-white'
-                  : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
-              }`}
-            >
-              {city.label[lang]}
-            </button>
-          ))}
+          {CITIES.map((city) => {
+            const active = cityFilter === city.id;
+            return (
+              <button
+                key={city.id}
+                type="button"
+                onClick={() => setCityFilter(city.id)}
+                className={`relative min-h-[40px] px-3.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  active
+                    ? 'text-white'
+                    : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="theaters-city-active"
+                    transition={{type: 'spring', stiffness: 440, damping: 34}}
+                    className="absolute inset-0 rounded-lg bg-[#C81E2B]"
+                  />
+                )}
+                <span className="relative z-10">{city.label[lang]}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <button
+        <motion.button
           type="button"
+          whileHover={{y: -1, transition: THEATER_HOVER_SPRING}}
+          whileTap={{scale: 0.96, transition: THEATER_PRESS_SPRING}}
           onClick={() => setFavoritesOnly((v) => !v)}
           className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             favoritesOnly
               ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300'
-              : 'bg-white dark:bg-[#1B1B1F] border-black/10 dark:border-white/10 text-[#52525B] dark:text-[#A1A1AA]'
+              : 'bg-white dark:bg-[#1B1B1F] border-black/10 dark:border-white/10 text-[#52525B] dark:text-[#A1A1AA] hover:border-black/25 dark:hover:border-white/25'
           }`}
         >
           <Star className={`w-4 h-4 ${favoritesOnly ? 'fill-amber-400 text-amber-400' : ''}`} />
           <span>{t.theaters.favoritesOnly}</span>
-        </button>
+        </motion.button>
       </div>
 
       {visibleTheaters.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-8 text-center space-y-2">
+        <motion.div
+          initial={{opacity: 0, y: 10, scale: 0.985}}
+          animate={{opacity: 1, y: 0, scale: 1}}
+          transition={THEATER_CARD_SPRING}
+          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-8 text-center space-y-2"
+        >
           <p className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
             {t.theaters.noFavoritesTitle}
           </p>
           <p className="text-sm text-[#52525B] dark:text-[#A1A1AA]">{t.theaters.noFavoritesBody}</p>
-        </div>
+        </motion.div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {visibleTheaters.map((theater) => {
-            const isFav = favoriteTheaterIds.includes(theater.id);
-            return (
-              <article
-                key={theater.id}
-                className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="text-base sm:text-lg font-semibold text-[#141417] dark:text-[#F5F5F7]">
-                        {theater.name}
-                      </h2>
-                      <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] mt-0.5 flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 shrink-0 text-[#C81E2B]" />
-                        <span>{theater.address}</span>
-                      </p>
+          <AnimatePresence mode="popLayout" initial={false}>
+            {visibleTheaters.map((theater, idx) => {
+              const isFav = favoriteTheaterIds.includes(theater.id);
+              return (
+                <motion.article
+                  key={theater.id}
+                  layout="position"
+                  initial={{opacity: 0, y: 12, scale: 0.985}}
+                  animate={{opacity: 1, y: 0, scale: 1}}
+                  exit={{opacity: 0, scale: 0.96, transition: {duration: 0.12}}}
+                  transition={{...THEATER_CARD_SPRING, delay: Math.min(idx * 0.025, 0.18)}}
+                  whileHover={{y: -3, transition: THEATER_HOVER_SPRING}}
+                  className="group rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/45 dark:hover:border-[#FF7A85]/40 hover:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_14px_32px_-12px_rgba(0,0,0,0.68)] p-5 flex flex-col justify-between gap-4 transition-[border-color,box-shadow] duration-200"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="text-base sm:text-lg font-semibold text-[#141417] dark:text-[#F5F5F7] group-hover:text-[#C81E2B] dark:group-hover:text-[#FF7A85] transition-colors">
+                          {theater.name}
+                        </h2>
+                        <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] mt-0.5 flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 shrink-0 text-[#C81E2B]" />
+                          <span>{theater.address}</span>
+                        </p>
+                      </div>
+
+                      <motion.button
+                        type="button"
+                        whileHover={{scale: 1.12, transition: THEATER_HOVER_SPRING}}
+                        whileTap={{scale: 0.86, transition: THEATER_PRESS_SPRING}}
+                        onClick={() => onToggleFavorite(theater.id)}
+                        aria-label={isFav ? t.theaters.unpinFavorite : t.theaters.pinFavorite}
+                        className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        <Star
+                          className={`w-5 h-5 transition-colors ${
+                            isFav
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-[#71717A] hover:text-[#141417] dark:hover:text-white'
+                          }`}
+                        />
+                      </motion.button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onToggleFavorite(theater.id)}
-                      aria-label={isFav ? t.theaters.unpinFavorite : t.theaters.pinFavorite}
-                      className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                    >
-                      <Star
-                        className={`w-5 h-5 ${
-                          isFav
-                            ? 'fill-amber-400 text-amber-400'
-                            : 'text-[#71717A] hover:text-[#141417] dark:hover:text-white'
-                        }`}
-                      />
-                    </button>
+                    <p className="text-xs text-[#27272A] dark:text-[#D4D4D8] tabular-nums">
+                      {theater.screensCount} {t.theaters.screensSuffix} · {theater.formats.join(' · ')}
+                    </p>
+                    <p className="text-xs text-[#71717A]">{theater.accessibility[lang]}</p>
                   </div>
 
-                  <p className="text-xs text-[#27272A] dark:text-[#D4D4D8] tabular-nums">
-                    {theater.screensCount} {t.theaters.screensSuffix} · {theater.formats.join(' · ')}
-                  </p>
-                  <p className="text-xs text-[#71717A]">{theater.accessibility[lang]}</p>
-                </div>
+                  <div className="pt-3 border-t border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2">
+                    <motion.button
+                      type="button"
+                      whileHover={{x: 1.5, transition: THEATER_HOVER_SPRING}}
+                      whileTap={{scale: 0.97, transition: THEATER_PRESS_SPRING}}
+                      onClick={() => onOpenTheaterShowtimes(theater)}
+                      className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <span>{t.theaters.viewShowtimes}</span>
+                      <ArrowRight className="w-4 h-4 text-[#C81E2B]" />
+                    </motion.button>
 
-                <div className="pt-3 border-t border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenTheaterShowtimes(theater)}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <span>{t.theaters.viewShowtimes}</span>
-                    <ArrowRight className="w-4 h-4 text-[#C81E2B]" />
-                  </button>
-
-                  <a
-                    href={theater.officialUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#C81E2B] dark:hover:text-[#FF7A85] inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <span>{t.theaters.officialSite}</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                </div>
-              </article>
-            );
-          })}
+                    <a
+                      href={theater.officialUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#C81E2B] dark:hover:text-[#FF7A85] inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <span>{t.theaters.officialSite}</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                </motion.article>
+              );
+            })}
+          </AnimatePresence>
         </div>
       )}
     </div>

@@ -2,11 +2,14 @@ import {
   Building2,
   CalendarClock,
   Languages,
+  Moon,
   Plus,
   Settings,
+  Sun,
   Ticket,
   WifiOff,
 } from 'lucide-react';
+import {AnimatePresence, motion, MotionConfig} from 'motion/react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {LiveQrScannerModal} from './components/LiveQrScannerModal';
 import {SettingsView} from './components/SettingsView';
@@ -19,29 +22,73 @@ import {
 } from './components/TicketImportModal';
 import {TicketPassModal} from './components/TicketPassModal';
 import {TicketsView} from './components/TicketsView';
-import {loadCatalog, resetCustomCatalog, saveCustomCatalog} from './data/catalog';
+import {loadCatalog} from './data/catalog';
 import {useOnlineStatus, usePWAInstall} from './hooks/usePWA';
 import {resolveLanguage, translations} from './i18n/translations';
-import {downloadCalendarIcs} from './services/calendar';
+import {
+  clearCachedLetterboxd,
+  fetchLetterboxdFeed,
+  findLetterboxdMatch,
+  loadCachedLetterboxd,
+  sanitizeLetterboxdUsername,
+} from './services/letterboxd';
+import {
+  type BrowserNotificationState,
+  createPremiereReminder,
+  getNotificationPermissionState,
+  getPremiereReminderStage,
+  loadPremiereReminders,
+  requestBrowserNotificationPermission,
+  savePremiereReminders,
+  sendLocalPremiereNotification,
+} from './services/reminders';
 import {
   DEFAULT_PREFERENCES,
   eraseAllLocalData,
-  exportLocalBackupJson,
   isTicketUpcoming,
   loadPreferences,
   loadTickets,
-  parseLocalBackupJson,
+  loadWatchlist,
   savePreferences,
   saveTickets,
+  saveWatchlist,
 } from './services/vault';
-import type {AppTab, CityId, StoredTicket, Theater, UserPreferences} from './types/cinema';
+import type {
+  AppTab,
+  CityId,
+  LetterboxdEntry,
+  LiveMovie,
+  PremiereReminder,
+  PremiereReminderStage,
+  StoredTicket,
+  Theater,
+  UserPreferences,
+} from './types/cinema';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('showtimes');
   const [prefs, setPrefs] = useState<UserPreferences>(() => loadPreferences());
   const [tickets, setTickets] = useState<StoredTicket[]>(() => loadTickets());
-  const [{catalog, isCustom: isCustomCatalog}, setCatalogState] = useState(() => loadCatalog());
+  const [watchlist, setWatchlist] = useState<LiveMovie[]>(() => loadWatchlist());
+  const [premiereReminders, setPremiereReminders] = useState<PremiereReminder[]>(() =>
+    loadPremiereReminders(),
+  );
+  const [notificationPermission, setNotificationPermission] = useState<BrowserNotificationState>(
+    () => getNotificationPermissionState(),
+  );
+  const [reminderCheckTick, setReminderCheckTick] = useState(() => Date.now());
+  const [letterboxdEntries, setLetterboxdEntries] = useState<LetterboxdEntry[]>(
+    () => loadCachedLetterboxd()?.entries || [],
+  );
+  const [letterboxdLoading, setLetterboxdLoading] = useState(false);
+  const [letterboxdError, setLetterboxdError] = useState<string | null>(null);
+  const [catalog] = useState(() => loadCatalog());
   const [simulatedOffline, setSimulatedOffline] = useState(false);
+
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return true;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
 
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [liveScannerOpen, setLiveScannerOpen] = useState(false);
@@ -56,6 +103,9 @@ export default function App() {
 
   const lang = useMemo(() => resolveLanguage(prefs.language), [prefs.language]);
   const t = translations[lang];
+
+  const isDark =
+    prefs.theme === 'dark' || (prefs.theme === 'system' && systemPrefersDark);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -72,38 +122,242 @@ export default function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  // Sync Dark / Light / System theme with Tailwind v4 @custom-variant dark
+  // Track OS theme changes reactively
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    setSystemPrefersDark(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
 
-    const applyTheme = () => {
-      const useDark =
-        prefs.theme === 'dark' || (prefs.theme === 'system' && media.matches);
-      document.documentElement.classList.toggle('dark', useDark);
-      const themeMeta = document.querySelector('meta[name="theme-color"]');
-      if (themeMeta) {
-        themeMeta.setAttribute('content', useDark ? '#111113' : '#F6F6F8');
-      }
-    };
+  // Apply Dark / Light mode cleanly across <html>, color-scheme, and PWA theme-color
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', isDark);
+    root.dataset.theme = isDark ? 'dark' : 'light';
+    root.style.colorScheme = isDark ? 'dark' : 'light';
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isDark ? '#111113' : '#F6F6F8');
+    }
+  }, [isDark]);
 
-    applyTheme();
-    media.addEventListener('change', applyTheme);
-    return () => media.removeEventListener('change', applyTheme);
-  }, [prefs.theme]);
-
-  // Persist preferences locally
+  // Persist preferences, tickets, and watchlist locally
   useEffect(() => {
     savePreferences(prefs);
   }, [prefs]);
 
-  // Persist tickets locally
   useEffect(() => {
     saveTickets(tickets);
   }, [tickets]);
 
+  useEffect(() => {
+    saveWatchlist(watchlist);
+  }, [watchlist]);
+
+  useEffect(() => {
+    savePremiereReminders(premiereReminders);
+  }, [premiereReminders]);
+
+  // Periodically refresh reminder date window while the app stays open
+  useEffect(() => {
+    const id = window.setInterval(() => setReminderCheckTick(Date.now()), 15 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Deliver deduplicated local browser notifications for day-before & premiere-day alerts
+  useEffect(() => {
+    if (premiereReminders.length === 0) return;
+    const perm = getNotificationPermissionState();
+    setNotificationPermission(perm);
+    if (perm !== 'granted') return;
+
+    const now = new Date(reminderCheckTick);
+    const due: {reminder: PremiereReminder; stage: PremiereReminderStage}[] = [];
+
+    for (const r of premiereReminders) {
+      const stage = getPremiereReminderStage(r.releaseDateISO, now);
+      if (stage === 'day_before' && !r.notifiedDayBefore) {
+        due.push({reminder: r, stage});
+      } else if (stage === 'premiere_day' && !r.notifiedPremiereDay) {
+        due.push({reminder: r, stage});
+      }
+    }
+
+    if (due.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      const sentIds = new Map<string, PremiereReminderStage>();
+      for (const item of due) {
+        const ok = await sendLocalPremiereNotification(item.reminder, item.stage, lang);
+        if (ok) {
+          sentIds.set(item.reminder.movieId, item.stage);
+        }
+      }
+      if (!cancelled && sentIds.size > 0) {
+        setPremiereReminders((prev) =>
+          prev.map((r) => {
+            const sentStage = sentIds.get(r.movieId);
+            if (!sentStage) return r;
+            return sentStage === 'day_before'
+              ? {...r, notifiedDayBefore: true}
+              : {...r, notifiedPremiereDay: true};
+          }),
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [premiereReminders, lang, reminderCheckTick]);
+
+  // Refresh linked Letterboxd RSS quietly on startup if configured & online
+  useEffect(() => {
+    if (!prefs.letterboxdUsername || !isOnline) return;
+    let cancelled = false;
+    fetchLetterboxdFeed(prefs.letterboxdUsername)
+      .then((res) => {
+        if (!cancelled) {
+          setLetterboxdEntries(res.entries);
+        }
+      })
+      .catch(() => {
+        // Keep cached entries silently
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [prefs.letterboxdUsername, isOnline]);
+
   const updatePrefs = useCallback((patch: Partial<UserPreferences>) => {
     setPrefs((prev) => ({...prev, ...patch}));
   }, []);
+
+  const handleQuickToggleTheme = () => {
+    updatePrefs({theme: isDark ? 'light' : 'dark'});
+  };
+
+  const handleToggleWatchlist = useCallback(
+    (movie: LiveMovie) => {
+      setWatchlist((prev) => {
+        const exists = prev.some((item) => item.id === movie.id);
+        showToast(exists ? t.toasts.watchlistRemoved : t.toasts.watchlistAdded);
+        if (exists) {
+          return prev.filter((item) => item.id !== movie.id);
+        }
+        return [movie, ...prev];
+      });
+    },
+    [showToast, t.toasts.watchlistAdded, t.toasts.watchlistRemoved],
+  );
+
+  const handleTogglePremiereReminder = useCallback(
+    async (movie: LiveMovie) => {
+      const existing = premiereReminders.some((r) => r.movieId === movie.id);
+      if (existing) {
+        setPremiereReminders((prev) => prev.filter((r) => r.movieId !== movie.id));
+        showToast(t.toasts.reminderRemoved);
+        return;
+      }
+
+      const created = createPremiereReminder(movie);
+      if (!created) return;
+
+      // Sync reminder with local Watchlist automatically
+      setWatchlist((prev) => (prev.some((m) => m.id === movie.id) ? prev : [movie, ...prev]));
+      setPremiereReminders((prev) => [created, ...prev.filter((r) => r.movieId !== movie.id)]);
+
+      // Request notification permission strictly on this user gesture if not yet decided
+      let perm = getNotificationPermissionState();
+      if (perm === 'default') {
+        perm = await requestBrowserNotificationPermission();
+      }
+      setNotificationPermission(perm);
+
+      showToast(
+        perm === 'granted' ? t.toasts.reminderAdded : t.toasts.reminderAddedInAppOnly,
+      );
+    },
+    [
+      premiereReminders,
+      showToast,
+      t.toasts.reminderAdded,
+      t.toasts.reminderAddedInAppOnly,
+      t.toasts.reminderRemoved,
+    ],
+  );
+
+  const handleDismissPremiereAlert = useCallback(
+    (movieId: string, stage: PremiereReminderStage) => {
+      setPremiereReminders((prev) =>
+        prev.map((r) => (r.movieId === movieId ? {...r, dismissedStage: stage} : r)),
+      );
+    },
+    [],
+  );
+
+  const handleRequestNotificationPermission = useCallback(async () => {
+    const next = await requestBrowserNotificationPermission();
+    setNotificationPermission(next);
+    if (next === 'granted') {
+      showToast(t.toasts.notificationsEnabled);
+    }
+  }, [showToast, t.toasts.notificationsEnabled]);
+
+  const handleClearPremiereReminders = useCallback(() => {
+    setPremiereReminders([]);
+    showToast(t.toasts.remindersCleared);
+  }, [showToast, t.toasts.remindersCleared]);
+
+  const handleSyncLetterboxd = useCallback(
+    async (rawUsername: string) => {
+      const clean = sanitizeLetterboxdUsername(rawUsername);
+      if (!clean) {
+        setLetterboxdError(t.settings.letterboxdNotFound);
+        return;
+      }
+      setLetterboxdLoading(true);
+      setLetterboxdError(null);
+      try {
+        const feed = await fetchLetterboxdFeed(clean);
+        setLetterboxdEntries(feed.entries);
+        updatePrefs({letterboxdUsername: feed.username});
+        // Automatically clear watched films from local watchlist on explicit sync
+        if (feed.entries.length > 0) {
+          setWatchlist((prev) =>
+            prev.filter((m) => !findLetterboxdMatch(feed.entries, m.title, m.originalTitle)),
+          );
+        }
+        showToast(`${t.toasts.letterboxdSynced} (${feed.entries.length})`);
+      } catch (err) {
+        if (err instanceof Error && err.message === 'USER_NOT_FOUND') {
+          setLetterboxdError(t.settings.letterboxdNotFound);
+        } else {
+          setLetterboxdError(t.settings.letterboxdError);
+        }
+      } finally {
+        setLetterboxdLoading(false);
+      }
+    },
+    [
+      showToast,
+      t.settings.letterboxdError,
+      t.settings.letterboxdNotFound,
+      t.toasts.letterboxdSynced,
+      updatePrefs,
+    ],
+  );
+
+  const handleDisconnectLetterboxd = useCallback(() => {
+    clearCachedLetterboxd();
+    setLetterboxdEntries([]);
+    setLetterboxdError(null);
+    updatePrefs({letterboxdUsername: undefined});
+    showToast(t.toasts.letterboxdDisconnected);
+  }, [showToast, t.toasts.letterboxdDisconnected, updatePrefs]);
 
   const handleSelectCity = (city: CityId) => {
     const cityTheaters = catalog.theaters.filter((th) => th.cityId === city);
@@ -150,28 +404,25 @@ export default function App() {
     }
   };
 
+  const handleUpdateTicketSeen = (id: string, watched: boolean, rating?: number) => {
+    setTickets((prev) =>
+      prev.map((tk) =>
+        tk.id === id
+          ? {...tk, watched, userRating: watched ? rating : undefined}
+          : tk,
+      ),
+    );
+    if (watched) {
+      showToast(t.toasts.ticketMarkedSeen);
+    }
+  };
+
   const handleDeleteTicket = (id: string) => {
     setTickets((prev) => prev.filter((tk) => tk.id !== id));
     if (activePassTicket?.id === id) {
       setActivePassTicket(null);
     }
     showToast(t.toasts.ticketDeleted);
-  };
-
-  const handleExportTicketCalendar = (ticket: StoredTicket) => {
-    const location = ticket.cityLabel
-      ? `${ticket.theaterName}, ${ticket.cityLabel}`
-      : ticket.theaterName;
-    const seatDetails = `${t.tickets.hallLabel} ${ticket.hall}, ${t.tickets.rowLabel} ${ticket.row}, ${t.tickets.seatLabel} ${ticket.seat}`;
-    downloadCalendarIcs({
-      title: ticket.movieTitle,
-      location,
-      description: `${seatDetails} (${t.tickets.bookingRefLabel}: ${ticket.bookingRef})`,
-      dateISO: ticket.dateISO,
-      time: ticket.time,
-      durationMinutes: 130,
-    });
-    showToast(t.toasts.calendarDownloaded);
   };
 
   const handleOpenTheaterShowtimes = (theater: Theater) => {
@@ -182,46 +433,14 @@ export default function App() {
     setActiveTab('showtimes');
   };
 
-  const handleRestoreBackupJson = (rawJson: string) => {
-    try {
-      const restored = parseLocalBackupJson(rawJson);
-      setTickets((prev) => {
-        const byId = new Map(prev.map((tk) => [tk.id, tk]));
-        for (const tk of restored.tickets) {
-          byId.set(tk.id, tk);
-        }
-        return Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
-      });
-      if (restored.preferences) {
-        updatePrefs(restored.preferences);
-      }
-      showToast(`${t.toasts.backupRestored} (${restored.tickets.length})`);
-    } catch {
-      showToast(t.toasts.backupRestoreError);
-    }
-  };
-
-  const handleImportScheduleJson = (rawJson: string) => {
-    try {
-      const next = saveCustomCatalog(rawJson);
-      setCatalogState({catalog: next, isCustom: true});
-      showToast(t.toasts.scheduleImported);
-    } catch {
-      showToast(t.toasts.scheduleImportError);
-    }
-  };
-
-  const handleResetSchedule = () => {
-    const next = resetCustomCatalog();
-    setCatalogState({catalog: next, isCustom: false});
-    showToast(t.toasts.scheduleReset);
-  };
-
   const handleWipeAllData = () => {
     eraseAllLocalData();
     setTickets([]);
+    setWatchlist([]);
+    setPremiereReminders([]);
+    setLetterboxdEntries([]);
+    setLetterboxdError(null);
     setPrefs(DEFAULT_PREFERENCES);
-    setCatalogState({catalog: resetCustomCatalog(), isCustom: false});
     setSimulatedOffline(false);
     showToast(t.toasts.dataWiped);
   };
@@ -235,6 +454,27 @@ export default function App() {
     upcoming.sort((a, b) => `${a.dateISO} ${a.time}`.localeCompare(`${b.dateISO} ${b.time}`));
     return upcoming[0] || null;
   }, [tickets]);
+
+  const seenTicketTitles = useMemo(
+    () => tickets.filter((tk) => tk.watched).map((tk) => tk.movieTitle),
+    [tickets],
+  );
+
+  const activePremiereAlerts = useMemo(() => {
+    const now = new Date(reminderCheckTick);
+    const alerts: {reminder: PremiereReminder; stage: PremiereReminderStage}[] = [];
+    for (const reminder of premiereReminders) {
+      const stage = getPremiereReminderStage(reminder.releaseDateISO, now);
+      if (stage && reminder.dismissedStage !== stage) {
+        alerts.push({reminder, stage});
+      }
+    }
+    alerts.sort((a, b) => {
+      if (a.stage === b.stage) return a.reminder.title.localeCompare(b.reminder.title);
+      return a.stage === 'premiere_day' ? -1 : 1;
+    });
+    return alerts;
+  }, [premiereReminders, reminderCheckTick]);
 
   const defaultScannerTheater = useMemo(() => {
     if (prefs.selectedTheaterId && prefs.selectedTheaterId !== 'all') {
@@ -254,273 +494,353 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F6F6F8] dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] transition-colors">
-      {/* Desktop Top Bar (3-Zone Contract) */}
-      <header className="hidden md:block sticky top-0 z-30 bg-[#F6F6F8]/90 dark:bg-[#111113]/90 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08]">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand Title */}
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen bg-[#F6F6F8] dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] transition-colors duration-200">
+        {/* Desktop Top Bar (3-Zone Contract) */}
+        <header className="hidden md:block sticky top-0 z-30 bg-[#F6F6F8]/90 dark:bg-[#111113]/90 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
+          <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
+            {/* Zone 1: Brand Title */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('showtimes')}
+              className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <img
+                src="/pwa-192x192.png"
+                alt="Filmstaden Lite"
+                className="w-8 h-8 rounded-lg object-cover shrink-0"
+              />
+              <span>{t.appName}</span>
+            </button>
+
+            {/* Zone 2: 4 Clean Single-Line Nav Links */}
+            <nav aria-label="Main navigation" className="flex items-center gap-7">
+              {navItems.map((item) => {
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    className={`relative py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      active
+                        ? 'text-[#141417] dark:text-[#F5F5F7]'
+                        : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                    }`}
+                  >
+                    {item.label}
+                    {active && (
+                      <motion.span
+                        layoutId="desktop-nav-underline"
+                        transition={{type: 'spring', stiffness: 460, damping: 36}}
+                        className="absolute left-0 right-0 -bottom-[13px] h-0.5 bg-[#C81E2B] rounded-full"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Zone 3: Quick Theme Toggle + Primary Action */}
+            <div className="flex items-center gap-2 shrink-0">
+              <motion.button
+                type="button"
+                whileTap={{scale: 0.92}}
+                onClick={handleQuickToggleTheme}
+                aria-label={isDark ? t.nav.switchToLight : t.nav.switchToDark}
+                title={isDark ? t.nav.switchToLight : t.nav.switchToDark}
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+              >
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={isDark ? 'sun' : 'moon'}
+                    initial={{rotate: -45, opacity: 0, scale: 0.8}}
+                    animate={{rotate: 0, opacity: 1, scale: 1}}
+                    exit={{rotate: 45, opacity: 0, scale: 0.8}}
+                    transition={{duration: 0.16}}
+                    className="flex items-center justify-center"
+                  >
+                    {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                  </motion.span>
+                </AnimatePresence>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{scale: 0.97}}
+                onClick={() => handleOpenImport('qr_image')}
+                className="min-h-[40px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{t.nav.addTicket}</span>
+              </motion.button>
+            </div>
+          </div>
+        </header>
+
+        {/* Mobile Compact Top Header (52px) */}
+        <header className="md:hidden sticky top-0 z-30 h-[52px] px-4 flex items-center justify-between bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
           <button
             type="button"
             onClick={() => setActiveTab('showtimes')}
-            className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-2 text-base font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <img
               src="/pwa-192x192.png"
               alt="Filmstaden Lite"
-              className="w-8 h-8 rounded-lg object-cover shrink-0"
+              className="w-7 h-7 rounded-lg object-cover shrink-0"
             />
             <span>{t.appName}</span>
           </button>
 
-          {/* Zone 2: 4 Clean Single-Line Nav Links */}
-          <nav aria-label="Main navigation" className="flex items-center gap-7">
+          <div className="flex items-center gap-0.5">
+            <motion.button
+              type="button"
+              whileTap={{scale: 0.9}}
+              onClick={handleQuickToggleTheme}
+              aria-label={isDark ? t.nav.switchToLight : t.nav.switchToDark}
+              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </motion.button>
+
+            <button
+              type="button"
+              onClick={handleQuickToggleLanguage}
+              aria-label={t.settings.languageTitle}
+              className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+            >
+              <Languages className="w-4 h-4" />
+              <span className="uppercase">{lang}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Offline Status Banner */}
+        <AnimatePresence>
+          {!isOnline && (
+            <motion.div
+              role="status"
+              initial={{opacity: 0, height: 0}}
+              animate={{opacity: 1, height: 'auto'}}
+              exit={{opacity: 0, height: 0}}
+              className="overflow-hidden bg-amber-500/15 border-b border-amber-500/25 text-amber-900 dark:text-amber-200"
+            >
+              <div className="max-w-6xl mx-auto px-4 md:px-6 py-2.5 flex items-center gap-2.5 text-xs">
+                <WifiOff className="w-4 h-4 shrink-0" />
+                <p>
+                  <strong className="font-semibold">{t.offline.bannerTitle}:</strong>{' '}
+                  {t.offline.bannerBody}
+                </p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Main Content Container with Smooth Tab Transitions */}
+        <main className="max-w-6xl mx-auto px-4 md:px-6 pt-5 pb-24 md:py-8">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{opacity: 0, y: 6}}
+              animate={{opacity: 1, y: 0}}
+              exit={{opacity: 0, y: -4}}
+              transition={{duration: 0.16, ease: 'easeOut'}}
+            >
+              {activeTab === 'showtimes' && (
+                <ShowtimesView
+                  catalog={catalog}
+                  lang={lang}
+                  t={t}
+                  isOnline={isOnline}
+                  selectedCity={prefs.selectedCity}
+                  selectedTheaterId={prefs.selectedTheaterId}
+                  favoriteTheaterIds={prefs.favoriteTheaterIds}
+                  upcomingTicket={nextUpcomingTicket}
+                  watchlist={watchlist}
+                  premiereReminders={premiereReminders}
+                  activePremiereAlerts={activePremiereAlerts}
+                  letterboxdEntries={letterboxdEntries}
+                  seenTicketTitles={seenTicketTitles}
+                  onToggleWatchlist={handleToggleWatchlist}
+                  onTogglePremiereReminder={handleTogglePremiereReminder}
+                  onDismissPremiereAlert={handleDismissPremiereAlert}
+                  privacyBlurDefault={prefs.privacyBlurDefault}
+                  trailerMode={prefs.trailerMode}
+                  trailerMuted={prefs.trailerMuted}
+                  movieViewMode={prefs.movieViewMode}
+                  onChangeTrailerMode={(mode) => updatePrefs({trailerMode: mode})}
+                  onToggleTrailerMuted={() => updatePrefs({trailerMuted: !prefs.trailerMuted})}
+                  onChangeMovieViewMode={(mode) => updatePrefs({movieViewMode: mode})}
+                  onSelectCity={handleSelectCity}
+                  onSelectTheater={(theaterId) => updatePrefs({selectedTheaterId: theaterId})}
+                  onToggleFavorite={handleToggleFavorite}
+                  onOpenTicketPass={(tk) => setActivePassTicket(tk)}
+                  onGoToTickets={() => setActiveTab('tickets')}
+                  onSaveTicketFromScreening={(prefill) => {
+                    setEditingTicket(null);
+                    setImportPrefill(prefill);
+                    setImportMode('qr_image');
+                    setImportModalOpen(true);
+                  }}
+                />
+              )}
+
+              {activeTab === 'tickets' && (
+                <TicketsView
+                  tickets={tickets}
+                  letterboxdEntries={letterboxdEntries}
+                  lang={lang}
+                  t={t}
+                  privacyBlurDefault={prefs.privacyBlurDefault}
+                  onOpenImport={handleOpenImport}
+                  onOpenLiveScanner={() => setLiveScannerOpen(true)}
+                  onEditTicket={handleEditTicket}
+                  onUpdateTicketSeen={handleUpdateTicketSeen}
+                  onOpenPass={(tk) => setActivePassTicket(tk)}
+                  onDeleteTicket={handleDeleteTicket}
+                />
+              )}
+
+              {activeTab === 'theaters' && (
+                <TheatersView
+                  theaters={catalog.theaters}
+                  favoriteTheaterIds={prefs.favoriteTheaterIds}
+                  lang={lang}
+                  t={t}
+                  onToggleFavorite={handleToggleFavorite}
+                  onOpenTheaterShowtimes={handleOpenTheaterShowtimes}
+                />
+              )}
+
+              {activeTab === 'settings' && (
+                <SettingsView
+                  prefs={prefs}
+                  isDark={isDark}
+                  lang={lang}
+                  t={t}
+                  isOnline={isOnline}
+                  isInstallable={isInstallable}
+                  isInstalled={isInstalled}
+                  isIOS={isIOS}
+                  simulatedOffline={simulatedOffline}
+                  letterboxdCount={letterboxdEntries.length}
+                  letterboxdLoading={letterboxdLoading}
+                  letterboxdError={letterboxdError}
+                  premiereRemindersCount={premiereReminders.length}
+                  notificationPermission={notificationPermission}
+                  onRequestNotificationPermission={handleRequestNotificationPermission}
+                  onClearPremiereReminders={handleClearPremiereReminders}
+                  onSyncLetterboxd={handleSyncLetterboxd}
+                  onDisconnectLetterboxd={handleDisconnectLetterboxd}
+                  onInstallApp={install}
+                  onUpdatePrefs={updatePrefs}
+                  onToggleSimulatedOffline={() => setSimulatedOffline((v) => !v)}
+                  onWipeAllData={handleWipeAllData}
+                  onNotify={showToast}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+
+        {/* Mobile Bottom Tab Bar (Thumb Zone, 58px height) */}
+        <nav
+          aria-label="Mobile navigation"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-t border-black/[0.08] dark:border-white/[0.08] pb-safe transition-colors duration-200"
+        >
+          <div className="grid grid-cols-4 h-[58px]">
             {navItems.map((item) => {
+              const Icon = item.icon;
               const active = activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] transition-colors cursor-pointer ${
                     active
-                      ? 'text-[#141417] dark:text-[#F5F5F7]'
-                      : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                      ? 'text-[#C81E2B] dark:text-[#FF7A85]'
+                      : 'text-[#52525B] dark:text-[#A1A1AA]'
                   }`}
                 >
-                  {item.label}
                   {active && (
-                    <span className="absolute left-0 right-0 -bottom-[13px] h-0.5 bg-[#C81E2B] rounded-full" />
+                    <motion.span
+                      layoutId="mobile-nav-indicator"
+                      transition={{type: 'spring', stiffness: 460, damping: 36}}
+                      className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#C81E2B]"
+                    />
                   )}
+                  <Icon className="w-[21px] h-[21px]" strokeWidth={active ? 2.25 : 1.8} />
+                  <span className="text-[10px] font-medium tracking-tight truncate max-w-[78px]">
+                    {item.label}
+                  </span>
                 </button>
               );
             })}
-          </nav>
-
-          {/* Zone 3: 1 Primary Action */}
-          <button
-            type="button"
-            onClick={() => handleOpenImport('qr_image')}
-            className="min-h-[40px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{t.nav.addTicket}</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Mobile Compact Top Header (52px) */}
-      <header className="md:hidden sticky top-0 z-30 h-[52px] px-4 flex items-center justify-between bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08]">
-        <button
-          type="button"
-          onClick={() => setActiveTab('showtimes')}
-          className="flex items-center gap-2 text-base font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <img
-            src="/pwa-192x192.png"
-            alt="Filmstaden Lite"
-            className="w-7 h-7 rounded-lg object-cover shrink-0"
-          />
-          <span>{t.appName}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleQuickToggleLanguage}
-          aria-label={t.settings.languageTitle}
-          className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
-        >
-          <Languages className="w-4 h-4" />
-          <span className="uppercase">{lang}</span>
-        </button>
-      </header>
-
-      {/* Offline Status Banner (Non-intrusive, explicit icon + text) */}
-      {!isOnline && (
-        <div
-          role="status"
-          className="bg-amber-500/15 border-b border-amber-500/25 text-amber-900 dark:text-amber-200"
-        >
-          <div className="max-w-6xl mx-auto px-4 md:px-6 py-2.5 flex items-center gap-2.5 text-xs">
-            <WifiOff className="w-4 h-4 shrink-0" />
-            <p>
-              <strong className="font-semibold">{t.offline.bannerTitle}:</strong>{' '}
-              {t.offline.bannerBody}
-            </p>
           </div>
-        </div>
-      )}
+        </nav>
 
-      {/* Main Content Container */}
-      <main className="max-w-6xl mx-auto px-4 md:px-6 pt-5 pb-24 md:py-8">
-        {activeTab === 'showtimes' && (
-          <ShowtimesView
-            catalog={catalog}
-            lang={lang}
-            t={t}
-            isOnline={isOnline}
-            selectedCity={prefs.selectedCity}
-            selectedTheaterId={prefs.selectedTheaterId}
-            favoriteTheaterIds={prefs.favoriteTheaterIds}
-            upcomingTicket={nextUpcomingTicket}
-            privacyBlurDefault={prefs.privacyBlurDefault}
-            trailerMode={prefs.trailerMode}
-            trailerMuted={prefs.trailerMuted}
-            movieViewMode={prefs.movieViewMode}
-            onChangeTrailerMode={(mode) => updatePrefs({trailerMode: mode})}
-            onToggleTrailerMuted={() => updatePrefs({trailerMuted: !prefs.trailerMuted})}
-            onChangeMovieViewMode={(mode) => updatePrefs({movieViewMode: mode})}
-            onSelectCity={handleSelectCity}
-            onSelectTheater={(theaterId) => updatePrefs({selectedTheaterId: theaterId})}
-            onToggleFavorite={handleToggleFavorite}
-            onOpenTicketPass={(tk) => setActivePassTicket(tk)}
-            onGoToTickets={() => setActiveTab('tickets')}
-            onNotify={showToast}
-            onSaveTicketFromScreening={(prefill) => {
-              setEditingTicket(null);
-              setImportPrefill(prefill);
-              setImportMode('qr_image');
-              setImportModalOpen(true);
-            }}
-          />
-        )}
+        {/* Modals */}
+        <LiveQrScannerModal
+          open={liveScannerOpen}
+          tickets={tickets}
+          theaters={catalog.theaters}
+          defaultTheater={defaultScannerTheater}
+          lang={lang}
+          t={t}
+          onClose={() => setLiveScannerOpen(false)}
+          onImportTicket={(ticket) => handleSaveTicket(ticket, false)}
+          onEditTicket={(ticket) => handleEditTicket(ticket)}
+          onOpenPass={(ticket) => setActivePassTicket(ticket)}
+          onSwitchToFileImport={() => {
+            setLiveScannerOpen(false);
+            handleOpenImport('qr_image');
+          }}
+        />
 
-        {activeTab === 'tickets' && (
-          <TicketsView
-            tickets={tickets}
-            lang={lang}
-            t={t}
-            privacyBlurDefault={prefs.privacyBlurDefault}
-            onOpenImport={handleOpenImport}
-            onOpenLiveScanner={() => setLiveScannerOpen(true)}
-            onEditTicket={handleEditTicket}
-            onOpenPass={(tk) => setActivePassTicket(tk)}
-            onExportCalendar={handleExportTicketCalendar}
-            onDeleteTicket={handleDeleteTicket}
-          />
-        )}
+        <TicketImportModal
+          open={importModalOpen}
+          initialMode={importMode}
+          editingTicket={editingTicket}
+          prefill={importPrefill}
+          theaters={catalog.theaters}
+          lang={lang}
+          t={t}
+          onClose={() => {
+            setImportModalOpen(false);
+            setEditingTicket(null);
+          }}
+          onSave={handleSaveTicket}
+        />
 
-        {activeTab === 'theaters' && (
-          <TheatersView
-            theaters={catalog.theaters}
-            favoriteTheaterIds={prefs.favoriteTheaterIds}
-            lang={lang}
-            t={t}
-            onToggleFavorite={handleToggleFavorite}
-            onOpenTheaterShowtimes={handleOpenTheaterShowtimes}
-          />
-        )}
+        <TicketPassModal
+          ticket={activePassTicket}
+          lang={lang}
+          t={t}
+          privacyBlurDefault={prefs.privacyBlurDefault}
+          pinHash={prefs.pinHash}
+          pinSalt={prefs.pinSalt}
+          onClose={() => setActivePassTicket(null)}
+        />
 
-        {activeTab === 'settings' && (
-          <SettingsView
-            prefs={prefs}
-            lang={lang}
-            t={t}
-            isOnline={isOnline}
-            isInstallable={isInstallable}
-            isInstalled={isInstalled}
-            isIOS={isIOS}
-            isCustomCatalog={isCustomCatalog}
-            simulatedOffline={simulatedOffline}
-            onInstallApp={install}
-            onUpdatePrefs={updatePrefs}
-            onToggleSimulatedOffline={() => setSimulatedOffline((v) => !v)}
-            onExportBackup={() => {
-              exportLocalBackupJson(tickets, prefs);
-              showToast(t.toasts.backupExported);
-            }}
-            onRestoreBackupJson={handleRestoreBackupJson}
-            onImportScheduleJson={handleImportScheduleJson}
-            onResetSchedule={handleResetSchedule}
-            onWipeAllData={handleWipeAllData}
-            onNotify={showToast}
-          />
-        )}
-      </main>
-
-      {/* Mobile Bottom Tab Bar (Thumb Zone, 58px height) */}
-      <nav
-        aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-t border-black/[0.08] dark:border-white/[0.08] pb-safe"
-      >
-        <div className="grid grid-cols-4 h-[58px]">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] transition-colors cursor-pointer ${
-                  active
-                    ? 'text-[#C81E2B] dark:text-[#FF7A85]'
-                    : 'text-[#52525B] dark:text-[#A1A1AA]'
-                }`}
-              >
-                <Icon className="w-[21px] h-[21px]" strokeWidth={active ? 2.25 : 1.8} />
-                <span className="text-[10px] font-medium tracking-tight truncate max-w-[78px]">
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
-      {/* Modals */}
-      <LiveQrScannerModal
-        open={liveScannerOpen}
-        tickets={tickets}
-        theaters={catalog.theaters}
-        defaultTheater={defaultScannerTheater}
-        lang={lang}
-        t={t}
-        onClose={() => setLiveScannerOpen(false)}
-        onImportTicket={(ticket) => handleSaveTicket(ticket, false)}
-        onEditTicket={(ticket) => handleEditTicket(ticket)}
-        onOpenPass={(ticket) => setActivePassTicket(ticket)}
-        onSwitchToFileImport={() => {
-          setLiveScannerOpen(false);
-          handleOpenImport('qr_image');
-        }}
-      />
-
-      <TicketImportModal
-        open={importModalOpen}
-        initialMode={importMode}
-        editingTicket={editingTicket}
-        prefill={importPrefill}
-        theaters={catalog.theaters}
-        lang={lang}
-        t={t}
-        onClose={() => {
-          setImportModalOpen(false);
-          setEditingTicket(null);
-        }}
-        onSave={handleSaveTicket}
-      />
-
-      <TicketPassModal
-        ticket={activePassTicket}
-        lang={lang}
-        t={t}
-        privacyBlurDefault={prefs.privacyBlurDefault}
-        pinHash={prefs.pinHash}
-        pinSalt={prefs.pinSalt}
-        onExportCalendar={handleExportTicketCalendar}
-        onClose={() => setActivePassTicket(null)}
-      />
-
-      {/* Completion Toast */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#141417] dark:bg-[#F5F5F7] text-white dark:text-[#111113] text-xs font-medium shadow-lg whitespace-nowrap"
-        >
-          {toast}
-        </div>
-      )}
-    </div>
+        {/* Animated Completion Toast */}
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              role="status"
+              aria-live="polite"
+              initial={{opacity: 0, y: 16, scale: 0.96}}
+              animate={{opacity: 1, y: 0, scale: 1}}
+              exit={{opacity: 0, y: 12, scale: 0.96}}
+              transition={{duration: 0.18, ease: 'easeOut'}}
+              className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#141417] dark:bg-[#F5F5F7] text-white dark:text-[#111113] text-xs font-medium shadow-lg whitespace-nowrap"
+            >
+              {toast}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
   );
 }

@@ -8,17 +8,19 @@
 }
 
 @layer base {
-  :root {
-    color-scheme: light;
-  }
-
-  .dark {
-    color-scheme: dark;
-  }
-
+  :root,
   html {
+    color-scheme: light;
+    background-color: #F6F6F8;
+    color: #141417;
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    background-color: #111113;
+    color: #F5F5F7;
   }
 
   h1, h2, h3, h4 {
@@ -26,7 +28,7 @@
     text-wrap: balance;
   }
 
-  .dark body {
+  html.dark body {
     letter-spacing: 0.008em;
   }
 

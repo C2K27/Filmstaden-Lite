@@ -1,24 +1,29 @@
 import {
+  Bell,
   CheckCircle2,
+  Clapperboard,
   Coffee,
   Download,
   ExternalLink,
   Film,
   Globe,
   Info,
+  Loader2,
   Lock,
   Moon,
-  RotateCcw,
+  RefreshCw,
   Shield,
   Smartphone,
   Sun,
   Trash2,
-  Upload,
   WifiOff,
   X,
 } from 'lucide-react';
-import {type ChangeEvent, type FormEvent, useState} from 'react';
+import {AnimatePresence, motion} from 'motion/react';
+import {type FormEvent, useState} from 'react';
 import type {TranslationBundle} from '../i18n/translations';
+import {buildLetterboxdProfileUrl} from '../services/letterboxd';
+import type {BrowserNotificationState} from '../services/reminders';
 import {generateSalt, hashPin} from '../services/vault';
 import type {
   LanguageSetting,
@@ -29,44 +34,73 @@ import type {
 } from '../types/cinema';
 import {AndroidReleaseModal} from './AndroidReleaseModal';
 
+const SETTINGS_PILL_SPRING = {
+  type: 'spring' as const,
+  stiffness: 460,
+  damping: 34,
+};
+
+const SETTINGS_CARD_SPRING = {
+  type: 'spring' as const,
+  stiffness: 390,
+  damping: 32,
+  mass: 0.85,
+};
+
+const SETTINGS_PRESS_SPRING = {
+  type: 'spring' as const,
+  stiffness: 520,
+  damping: 28,
+};
+
 interface SettingsViewProps {
   prefs: UserPreferences;
+  isDark: boolean;
   lang: ResolvedLanguage;
   t: TranslationBundle;
   isOnline: boolean;
   isInstallable: boolean;
   isInstalled: boolean;
   isIOS: boolean;
-  isCustomCatalog: boolean;
   simulatedOffline: boolean;
+  letterboxdCount: number;
+  letterboxdLoading: boolean;
+  letterboxdError: string | null;
+  premiereRemindersCount: number;
+  notificationPermission: BrowserNotificationState;
+  onRequestNotificationPermission: () => Promise<void>;
+  onClearPremiereReminders: () => void;
+  onSyncLetterboxd: (username: string) => Promise<void>;
+  onDisconnectLetterboxd: () => void;
   onInstallApp: () => Promise<boolean>;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onToggleSimulatedOffline: () => void;
-  onExportBackup: () => void;
-  onRestoreBackupJson: (rawJson: string) => void;
-  onImportScheduleJson: (rawJson: string) => void;
-  onResetSchedule: () => void;
   onWipeAllData: () => void;
   onNotify: (msg: string) => void;
 }
 
 export function SettingsView({
   prefs,
+  isDark,
   lang,
   t,
   isOnline,
   isInstallable,
   isInstalled,
   isIOS,
-  isCustomCatalog,
   simulatedOffline,
+  letterboxdCount,
+  letterboxdLoading,
+  letterboxdError,
+  premiereRemindersCount,
+  notificationPermission,
+  onRequestNotificationPermission,
+  onClearPremiereReminders,
+  onSyncLetterboxd,
+  onDisconnectLetterboxd,
   onInstallApp,
   onUpdatePrefs,
   onToggleSimulatedOffline,
-  onExportBackup,
-  onRestoreBackupJson,
-  onImportScheduleJson,
-  onResetSchedule,
   onWipeAllData,
   onNotify,
 }: SettingsViewProps) {
@@ -75,6 +109,7 @@ export function SettingsView({
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [showReleaseModal, setShowReleaseModal] = useState(false);
+  const [lbDraft, setLbDraft] = useState(prefs.letterboxdUsername || '');
 
   const hasPin = Boolean(prefs.pinHash && prefs.pinSalt);
 
@@ -97,32 +132,6 @@ export function SettingsView({
     onNotify(t.toasts.pinRemoved);
   };
 
-  const handleRestoreFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      onRestoreBackupJson(text);
-    } catch {
-      onNotify(t.toasts.backupRestoreError);
-    } finally {
-      e.target.value = '';
-    }
-  };
-
-  const handleScheduleFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      onImportScheduleJson(text);
-    } catch {
-      onNotify(t.toasts.scheduleImportError);
-    } finally {
-      e.target.value = '';
-    }
-  };
-
   const handleWipeClick = () => {
     if (confirmWipe) {
       onWipeAllData();
@@ -130,6 +139,12 @@ export function SettingsView({
     } else {
       setConfirmWipe(true);
     }
+  };
+
+  const handleLetterboxdSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!lbDraft.trim()) return;
+    await onSyncLetterboxd(lbDraft.trim());
   };
 
   return (
@@ -143,7 +158,12 @@ export function SettingsView({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Language Section */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-4">
+        <motion.section
+          initial={{opacity: 0, y: 10}}
+          animate={{opacity: 1, y: 0}}
+          transition={SETTINGS_CARD_SPRING}
+          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.14] p-5 space-y-4 transition-colors"
+        >
           <div className="flex items-start gap-3">
             <Globe className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
             <div>
@@ -156,37 +176,53 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.04] dark:bg-[#242429]">
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]">
             {(
               [
                 {id: 'system', label: t.settings.langSystem},
                 {id: 'sv', label: t.settings.langSv},
                 {id: 'en', label: t.settings.langEn},
               ] as {id: LanguageSetting; label: string}[]
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onUpdatePrefs({language: opt.id})}
-                className={`min-h-[42px] px-2 rounded-lg text-xs font-medium whitespace-nowrap truncate transition-colors cursor-pointer ${
-                  prefs.language === opt.id
-                    ? 'bg-white dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] shadow-xs'
-                    : 'text-[#52525B] dark:text-[#A1A1AA]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+            ).map((opt) => {
+              const active = prefs.language === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onUpdatePrefs({language: opt.id})}
+                  className={`relative min-h-[42px] px-2 rounded-lg text-xs font-medium whitespace-nowrap truncate transition-colors cursor-pointer ${
+                    active
+                      ? 'text-[#141417] dark:text-[#F5F5F7]'
+                      : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="settings-lang-pill"
+                      transition={SETTINGS_PILL_SPRING}
+                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#111113] ring-1 ring-black/10 dark:ring-white/10 shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
-        </section>
+        </motion.section>
 
         {/* Theme Section */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-4">
+        <motion.section
+          initial={{opacity: 0, y: 10}}
+          animate={{opacity: 1, y: 0}}
+          transition={{...SETTINGS_CARD_SPRING, delay: 0.03}}
+          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.14] p-5 space-y-4 transition-colors"
+        >
           <div className="flex items-start gap-3">
-            {prefs.theme === 'light' ? (
-              <Sun className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
-            ) : (
+            {isDark ? (
               <Moon className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
+            ) : (
+              <Sun className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
             )}
             <div>
               <h2 className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
@@ -198,28 +234,125 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.04] dark:bg-[#242429]">
+          <div
+            role="group"
+            aria-label={t.settings.themeTitle}
+            className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]"
+          >
             {(
               [
                 {id: 'dark', label: t.settings.themeDark},
                 {id: 'light', label: t.settings.themeLight},
                 {id: 'system', label: t.settings.themeSystem},
               ] as {id: ThemeSetting; label: string}[]
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onUpdatePrefs({theme: opt.id})}
-                className={`min-h-[42px] px-2 rounded-lg text-xs font-medium whitespace-nowrap truncate transition-colors cursor-pointer ${
-                  prefs.theme === opt.id
-                    ? 'bg-white dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] shadow-xs'
-                    : 'text-[#52525B] dark:text-[#A1A1AA]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+            ).map((opt) => {
+              const active = prefs.theme === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onUpdatePrefs({theme: opt.id})}
+                  className={`relative min-h-[42px] px-2 rounded-lg text-xs font-medium whitespace-nowrap truncate transition-colors cursor-pointer ${
+                    active
+                      ? 'text-[#141417] dark:text-[#F5F5F7]'
+                      : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="settings-theme-pill"
+                      transition={SETTINGS_PILL_SPRING}
+                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#111113] ring-1 ring-black/10 dark:ring-white/10 shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
+        </motion.section>
+
+        {/* Letterboxd Sync (Compact, Optional, Zero-Login RSS + CSV Export) */}
+        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-4 md:col-span-2">
+          <div className="flex items-start gap-3">
+            <Clapperboard className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
+            <div className="space-y-0.5 min-w-0">
+              <h2 className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                {t.settings.letterboxdTitle}
+              </h2>
+              <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
+                {t.settings.letterboxdBody}
+              </p>
+            </div>
+          </div>
+
+          {prefs.letterboxdUsername ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="min-w-0 space-y-0.5">
+                <a
+                  href={buildLetterboxdProfileUrl(prefs.letterboxdUsername)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7] hover:text-[#C81E2B] dark:hover:text-[#FF7A85] inline-flex items-center gap-1.5"
+                >
+                  <span>@{prefs.letterboxdUsername}</span>
+                  <ExternalLink className="w-3.5 h-3.5 text-[#71717A]" />
+                </a>
+                <p className="text-xs text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  {letterboxdCount} {t.settings.letterboxdSyncedSuffix}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  disabled={!isOnline || letterboxdLoading}
+                  onClick={() => onSyncLetterboxd(prefs.letterboxdUsername!)}
+                  className="min-h-[42px] px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${letterboxdLoading ? 'animate-spin' : ''}`} />
+                  <span>{t.settings.letterboxdConnectBtn}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDisconnectLetterboxd();
+                    setLbDraft('');
+                  }}
+                  className="min-h-[42px] px-3.5 rounded-xl border border-black/10 dark:border-white/10 text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
+                >
+                  {t.settings.letterboxdDisconnectBtn}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleLetterboxdSubmit} className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={lbDraft}
+                onChange={(e) => setLbDraft(e.target.value)}
+                placeholder={t.settings.letterboxdPlaceholder}
+                className="flex-1 h-11 px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm text-[#141417] dark:text-[#F5F5F7] placeholder:text-[#71717A] focus:outline-none focus:border-[#C81E2B]"
+              />
+              <button
+                type="submit"
+                disabled={!isOnline || letterboxdLoading || !lbDraft.trim()}
+                className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {letterboxdLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                <span>{t.settings.letterboxdConnectBtn}</span>
+              </button>
+            </form>
+          )}
+
+          {letterboxdError && (
+            <p className="text-xs text-red-600 dark:text-red-400">{letterboxdError}</p>
+          )}
         </section>
 
         {/* Trailers & Playback Preferences */}
@@ -236,27 +369,38 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.04] dark:bg-[#242429]">
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]">
             {(
               [
                 {id: 'click', label: t.showtimes.trailerModeClick},
                 {id: 'auto', label: t.showtimes.trailerModeAuto},
                 {id: 'off', label: t.showtimes.trailerModeOff},
               ] as {id: TrailerMode; label: string}[]
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onUpdatePrefs({trailerMode: opt.id})}
-                className={`min-h-[42px] px-2 rounded-lg text-xs font-medium whitespace-nowrap truncate transition-colors cursor-pointer ${
-                  prefs.trailerMode === opt.id
-                    ? 'bg-white dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] shadow-xs'
-                    : 'text-[#52525B] dark:text-[#A1A1AA]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+            ).map((opt) => {
+              const active = prefs.trailerMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onUpdatePrefs({trailerMode: opt.id})}
+                  className={`relative min-h-[42px] px-2 rounded-lg text-xs font-medium whitespace-nowrap truncate transition-colors cursor-pointer ${
+                    active
+                      ? 'text-[#141417] dark:text-[#F5F5F7]'
+                      : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="settings-trailer-pill"
+                      transition={SETTINGS_PILL_SPRING}
+                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#111113] ring-1 ring-black/10 dark:ring-white/10 shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {prefs.trailerMode !== 'off' && (
@@ -274,14 +418,16 @@ export function SettingsView({
                 role="switch"
                 aria-checked={prefs.trailerMuted}
                 onClick={() => onUpdatePrefs({trailerMuted: !prefs.trailerMuted})}
-                className={`w-12 h-7 shrink-0 rounded-full p-0.5 transition-colors cursor-pointer ${
-                  prefs.trailerMuted ? 'bg-[#C81E2B]' : 'bg-zinc-300 dark:bg-zinc-700'
+                className={`w-12 h-7 shrink-0 rounded-full p-0.5 flex items-center transition-colors cursor-pointer ${
+                  prefs.trailerMuted
+                    ? 'bg-[#C81E2B] justify-end'
+                    : 'bg-zinc-300 dark:bg-zinc-700 justify-start'
                 }`}
               >
-                <span
-                  className={`block w-6 h-6 rounded-full bg-white shadow-xs transition-transform ${
-                    prefs.trailerMuted ? 'translate-x-5' : 'translate-x-0'
-                  }`}
+                <motion.span
+                  layout
+                  transition={SETTINGS_PILL_SPRING}
+                  className="block w-6 h-6 rounded-full bg-white shadow-xs"
                 />
               </button>
             </div>
@@ -371,14 +517,16 @@ export function SettingsView({
               role="switch"
               aria-checked={simulatedOffline}
               onClick={onToggleSimulatedOffline}
-              className={`w-12 h-7 shrink-0 rounded-full p-0.5 transition-colors cursor-pointer ${
-                simulatedOffline ? 'bg-[#C81E2B]' : 'bg-zinc-300 dark:bg-zinc-700'
+              className={`w-12 h-7 shrink-0 rounded-full p-0.5 flex items-center transition-colors cursor-pointer ${
+                simulatedOffline
+                  ? 'bg-[#C81E2B] justify-end'
+                  : 'bg-zinc-300 dark:bg-zinc-700 justify-start'
               }`}
             >
-              <span
-                className={`block w-6 h-6 rounded-full bg-white shadow-xs transition-transform ${
-                  simulatedOffline ? 'translate-x-5' : 'translate-x-0'
-                }`}
+              <motion.span
+                layout
+                transition={SETTINGS_PILL_SPRING}
+                className="block w-6 h-6 rounded-full bg-white shadow-xs"
               />
             </button>
           </div>
@@ -409,14 +557,16 @@ export function SettingsView({
               role="switch"
               aria-checked={prefs.privacyBlurDefault}
               onClick={() => onUpdatePrefs({privacyBlurDefault: !prefs.privacyBlurDefault})}
-              className={`w-12 h-7 shrink-0 rounded-full p-0.5 transition-colors cursor-pointer ${
-                prefs.privacyBlurDefault ? 'bg-[#C81E2B]' : 'bg-zinc-300 dark:bg-zinc-700'
+              className={`w-12 h-7 shrink-0 rounded-full p-0.5 flex items-center transition-colors cursor-pointer ${
+                prefs.privacyBlurDefault
+                  ? 'bg-[#C81E2B] justify-end'
+                  : 'bg-zinc-300 dark:bg-zinc-700 justify-start'
               }`}
             >
-              <span
-                className={`block w-6 h-6 rounded-full bg-white shadow-xs transition-transform ${
-                  prefs.privacyBlurDefault ? 'translate-x-5' : 'translate-x-0'
-                }`}
+              <motion.span
+                layout
+                transition={SETTINGS_PILL_SPRING}
+                className="block w-6 h-6 rounded-full bg-white shadow-xs"
               />
             </button>
           </div>
@@ -466,73 +616,81 @@ export function SettingsView({
           </div>
         </section>
 
-        {/* Local Storage & Backup */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-4">
-          <div>
-            <h2 className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
-              {t.settings.dataTitle}
-            </h2>
-            <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] mt-0.5 leading-relaxed">
-              {t.settings.dataBody}
-            </p>
+        {/* Local Storage & Premiere Reminders */}
+        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 flex flex-col justify-between gap-5">
+          <div className="space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                {t.settings.dataTitle}
+              </h2>
+              <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] mt-0.5 leading-relaxed">
+                {t.settings.dataBody}
+              </p>
+            </div>
+
+            <div className="pt-4 border-t border-black/[0.07] dark:border-white/[0.07] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-[#C81E2B] shrink-0" />
+                  <p className="text-sm font-medium text-[#141417] dark:text-[#F5F5F7]">
+                    {t.settings.remindersTitle}
+                  </p>
+                </div>
+                {premiereRemindersCount > 0 && (
+                  <span className="text-xs font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">
+                    {premiereRemindersCount} {t.settings.remindersActiveSuffix}
+                  </span>
+                )}
+              </div>
+
+              <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
+                {notificationPermission === 'granted'
+                  ? t.settings.remindersPermGranted
+                  : notificationPermission === 'denied'
+                    ? t.settings.remindersPermDenied
+                    : t.settings.remindersBody}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {notificationPermission === 'default' && (
+                  <motion.button
+                    type="button"
+                    whileTap={{scale: 0.97, transition: SETTINGS_PRESS_SPRING}}
+                    onClick={() => onRequestNotificationPermission()}
+                    className="min-h-[40px] px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Bell className="w-3.5 h-3.5 text-[#C81E2B]" />
+                    <span>{t.settings.remindersEnableBtn}</span>
+                  </motion.button>
+                )}
+
+                {premiereRemindersCount > 0 && (
+                  <motion.button
+                    type="button"
+                    whileTap={{scale: 0.97, transition: SETTINGS_PRESS_SPRING}}
+                    onClick={onClearPremiereReminders}
+                    className="min-h-[40px] px-3.5 rounded-xl border border-black/10 dark:border-white/10 text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
+                  >
+                    {t.settings.remindersClearBtn}
+                  </motion.button>
+                )}
+              </div>
+            </div>
           </div>
 
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              onClick={onExportBackup}
-              className="w-full min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <Download className="w-4 h-4" />
-              <span>{t.settings.exportBackup}</span>
-            </button>
-
-            <label className="w-full min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] flex items-center justify-center gap-2 transition-colors cursor-pointer">
-              <Upload className="w-4 h-4" />
-              <span>{t.settings.restoreBackup}</span>
-              <input
-                type="file"
-                accept="application/json,.json"
-                onChange={handleRestoreFile}
-                className="sr-only"
-              />
-            </label>
-
-            <label className="w-full min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] flex items-center justify-center gap-2 transition-colors cursor-pointer">
-              <Upload className="w-4 h-4" />
-              <span>{t.settings.importSchedule}</span>
-              <input
-                type="file"
-                accept="application/json"
-                onChange={handleScheduleFile}
-                className="sr-only"
-              />
-            </label>
-
-            {isCustomCatalog && (
-              <button
-                type="button"
-                onClick={onResetSchedule}
-                className="w-full min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>{t.settings.resetSchedule}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleWipeClick}
-              className={`w-full min-h-[44px] px-4 rounded-xl text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                confirmWipe
-                  ? 'bg-red-600 text-white'
-                  : 'border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10'
-              }`}
-            >
-              <Trash2 className="w-4 h-4" />
-              <span>{confirmWipe ? t.settings.wipeConfirm : t.settings.wipeData}</span>
-            </button>
-          </div>
+          <motion.button
+            type="button"
+            whileTap={{scale: 0.98, transition: SETTINGS_PRESS_SPRING}}
+            onClick={handleWipeClick}
+            className={`w-full min-h-[44px] px-4 rounded-xl text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+              confirmWipe
+                ? 'bg-red-600 text-white'
+                : 'border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10'
+            }`}
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>{confirmWipe ? t.settings.wipeConfirm : t.settings.wipeData}</span>
+          </motion.button>
         </section>
 
         {/* Transparency & API Limitations */}
@@ -578,45 +736,57 @@ export function SettingsView({
       </div>
 
       {/* iOS Safari Install Guide Modal */}
-      {showIOSGuide && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
-          onClick={() => setShowIOSGuide(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 p-6 space-y-4"
+      <AnimatePresence>
+        {showIOSGuide && (
+          <motion.div
+            initial={{opacity: 0}}
+            animate={{opacity: 1}}
+            exit={{opacity: 0}}
+            transition={{duration: 0.16}}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+            onClick={() => setShowIOSGuide(false)}
           >
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-[#141417] dark:text-[#F5F5F7]">
-                {t.settings.iosGuideTitle}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowIOSGuide(false)}
-                aria-label={t.settings.closeBtn}
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-[#71717A] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="space-y-2 text-sm text-[#52525B] dark:text-[#A1A1AA]">
-              <p>{t.settings.iosGuideStep1}</p>
-              <p>{t.settings.iosGuideStep2}</p>
-              <p>{t.settings.iosGuideStep3}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowIOSGuide(false)}
-              className="w-full min-h-[44px] rounded-xl bg-[#C81E2B] text-white text-sm font-medium cursor-pointer"
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={{opacity: 0, y: 14, scale: 0.96}}
+              animate={{opacity: 1, y: 0, scale: 1}}
+              exit={{opacity: 0, y: 10, scale: 0.96}}
+              transition={SETTINGS_CARD_SPRING}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 p-6 space-y-4"
             >
-              {t.settings.closeBtn}
-            </button>
-          </div>
-        </div>
-      )}
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-[#141417] dark:text-[#F5F5F7]">
+                  {t.settings.iosGuideTitle}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowIOSGuide(false)}
+                  aria-label={t.settings.closeBtn}
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-[#71717A] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-2 text-sm text-[#52525B] dark:text-[#A1A1AA]">
+                <p>{t.settings.iosGuideStep1}</p>
+                <p>{t.settings.iosGuideStep2}</p>
+                <p>{t.settings.iosGuideStep3}</p>
+              </div>
+              <motion.button
+                type="button"
+                whileTap={{scale: 0.97, transition: SETTINGS_PRESS_SPRING}}
+                onClick={() => setShowIOSGuide(false)}
+                className="w-full min-h-[44px] rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium transition-colors cursor-pointer"
+              >
+                {t.settings.closeBtn}
+              </motion.button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Android APK GitHub Release Inspector Modal */}
       <AndroidReleaseModal
         open={showReleaseModal}

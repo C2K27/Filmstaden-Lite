@@ -1,52 +1,85 @@
 import {
-  CalendarPlus,
   Camera,
+  Check,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
+  Clock,
+  ExternalLink,
   Eye,
   EyeOff,
   Pencil,
   Plus,
   QrCode,
   ShieldCheck,
+  Star,
   Trash2,
 } from 'lucide-react';
-import {useMemo, useState} from 'react';
+import {AnimatePresence, motion} from 'motion/react';
+import {useEffect, useMemo, useState} from 'react';
 import {formatFullDate, type TranslationBundle} from '../i18n/translations';
+import {formatTicketShowtimeCountdown} from '../services/countdown';
+import {buildImdbSearchUrl} from '../services/imdb';
+import {buildLetterboxdFilmSearchUrl, findLetterboxdMatch} from '../services/letterboxd';
 import {isTicketUpcoming} from '../services/vault';
-import type {ResolvedLanguage, StoredTicket} from '../types/cinema';
+import type {LetterboxdEntry, ResolvedLanguage, StoredTicket} from '../types/cinema';
 import {QrCodeView} from './QrCodeView';
 import type {TicketImportMode} from './TicketImportModal';
 
+const TICKET_CARD_SPRING = {
+  type: 'spring' as const,
+  stiffness: 390,
+  damping: 30,
+  mass: 0.85,
+};
+
+const TICKET_HOVER_SPRING = {
+  type: 'spring' as const,
+  stiffness: 450,
+  damping: 28,
+};
+
+const TICKET_PRESS_SPRING = {
+  type: 'spring' as const,
+  stiffness: 520,
+  damping: 28,
+};
+
 interface TicketsViewProps {
   tickets: StoredTicket[];
+  letterboxdEntries: LetterboxdEntry[];
   lang: ResolvedLanguage;
   t: TranslationBundle;
   privacyBlurDefault: boolean;
   onOpenImport: (mode?: TicketImportMode) => void;
   onOpenLiveScanner: () => void;
   onEditTicket: (ticket: StoredTicket) => void;
+  onUpdateTicketSeen: (id: string, watched: boolean, rating?: number) => void;
   onOpenPass: (ticket: StoredTicket) => void;
-  onExportCalendar: (ticket: StoredTicket) => void;
   onDeleteTicket: (id: string) => void;
 }
 
 export function TicketsView({
   tickets,
+  letterboxdEntries,
   lang,
   t,
   privacyBlurDefault,
   onOpenImport,
   onOpenLiveScanner,
   onEditTicket,
+  onUpdateTicketSeen,
   onOpenPass,
-  onExportCalendar,
   onDeleteTicket,
 }: TicketsViewProps) {
   const [maskQr, setMaskQr] = useState(privacyBlurDefault);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [showPast, setShowPast] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const {upcoming, past} = useMemo(() => {
     const up: StoredTicket[] = [];
@@ -72,7 +105,13 @@ export function TicketsView({
     }
   };
 
-  const renderTicketCard = (ticket: StoredTicket) => {
+  const renderTicketCard = (ticket: StoredTicket, isPast: boolean, idx: number) => {
+    const countdown = isPast
+      ? null
+      : formatTicketShowtimeCountdown(ticket.dateISO, ticket.time, lang, new Date(nowTick));
+    const lbMatch = findLetterboxdMatch(letterboxdEntries, ticket.movieTitle);
+    const isSeen = Boolean(ticket.watched || lbMatch);
+
     const sourceText =
       ticket.source === 'pkpass'
         ? t.tickets.sourcePkpass
@@ -83,9 +122,15 @@ export function TicketsView({
             : t.tickets.sourceManual;
 
     return (
-      <article
+      <motion.article
         key={ticket.id}
-        className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 flex flex-col justify-between gap-4"
+        layout="position"
+        initial={{opacity: 0, y: 12, scale: 0.985}}
+        animate={{opacity: 1, y: 0, scale: 1}}
+        exit={{opacity: 0, scale: 0.96, y: -6, transition: {duration: 0.14}}}
+        transition={{...TICKET_CARD_SPRING, delay: Math.min(idx * 0.035, 0.2)}}
+        whileHover={{y: -3, transition: TICKET_HOVER_SPRING}}
+        className="group rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/45 dark:hover:border-[#FF7A85]/40 hover:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_14px_32px_-12px_rgba(0,0,0,0.68)] p-5 flex flex-col justify-between gap-4 transition-[border-color,box-shadow] duration-200"
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 space-y-2">
@@ -117,8 +162,27 @@ export function TicketsView({
               </span>
             </div>
 
-            <p className="text-xs font-mono tabular-nums text-[#52525B] dark:text-[#A1A1AA]">
-              {formatFullDate(ticket.dateISO, lang)} · {ticket.time}
+            <p className="text-xs font-mono tabular-nums text-[#52525B] dark:text-[#A1A1AA] flex items-center flex-wrap gap-x-2 gap-y-0.5">
+              <span>
+                {formatFullDate(ticket.dateISO, lang)} · {ticket.time}
+              </span>
+              {countdown && (
+                <>
+                  <span aria-hidden="true" className="text-[#71717A]">
+                    ·
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 font-semibold ${
+                      countdown.isImminent
+                        ? 'text-[#C81E2B] dark:text-[#FF7A85]'
+                        : 'text-[#27272A] dark:text-[#D4D4D8]'
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span>{countdown.label}</span>
+                  </span>
+                </>
+              )}
             </p>
 
             <div className="pt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -127,11 +191,21 @@ export function TicketsView({
                 {t.offline.readyLabel}
               </span>
               <span className="text-[#71717A]">{sourceText}</span>
+              {lbMatch && (
+                <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Letterboxd{lbMatch.rating ? ` ★${lbMatch.rating}` : ''}
+                  </span>
+                </span>
+              )}
             </div>
           </div>
 
-          <button
+          <motion.button
             type="button"
+            whileHover={{scale: 1.04, transition: TICKET_HOVER_SPRING}}
+            whileTap={{scale: 0.96, transition: TICKET_PRESS_SPRING}}
             onClick={() => onOpenPass(ticket)}
             aria-label={t.tickets.passTitle}
             className="shrink-0 rounded-xl focus-visible:outline-2 focus-visible:outline-[#C81E2B] cursor-pointer"
@@ -145,30 +219,101 @@ export function TicketsView({
               revealLabel={t.tickets.showQr}
               alt={ticket.movieTitle}
             />
-          </button>
+          </motion.button>
         </div>
 
+        {/* Minimal post-screening "Seen / Rate / Log on Letterboxd" strip for past tickets */}
+        {(isPast || ticket.watched) && (
+          <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <motion.button
+                type="button"
+                whileHover={{scale: 1.02, transition: TICKET_HOVER_SPRING}}
+                whileTap={{scale: 0.96, transition: TICKET_PRESS_SPRING}}
+                onClick={() => onUpdateTicketSeen(ticket.id, !ticket.watched, ticket.userRating)}
+                className={`min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                  isSeen
+                    ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-400'
+                    : 'bg-[#F6F6F8] dark:bg-[#242429] border-black/10 dark:border-white/10 text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B]'
+                }`}
+              >
+                <Check className="w-3.5 h-3.5 shrink-0" />
+                <span>{isSeen ? t.tickets.seenLabel : t.tickets.markSeenBtn}</span>
+              </motion.button>
+
+              {isSeen && (
+                <div className="inline-flex items-center gap-0.5" aria-label="Rating">
+                  {[1, 2, 3, 4, 5].map((star) => {
+                    const active = (ticket.userRating || 0) >= star;
+                    return (
+                      <motion.button
+                        key={star}
+                        type="button"
+                        whileHover={{scale: 1.18, transition: TICKET_HOVER_SPRING}}
+                        whileTap={{scale: 0.88, transition: TICKET_PRESS_SPRING}}
+                        onClick={() =>
+                          onUpdateTicketSeen(
+                            ticket.id,
+                            true,
+                            ticket.userRating === star ? undefined : star,
+                          )
+                        }
+                        aria-label={`${star} / 5`}
+                        className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                      >
+                        <Star
+                          className={`w-3.5 h-3.5 transition-colors ${
+                            active
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-[#71717A]'
+                          }`}
+                        />
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1">
+              <a
+                href={lbMatch?.link || buildLetterboxdFilmSearchUrl(ticket.movieTitle)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] inline-flex items-center gap-1 transition-colors"
+              >
+                <span>{t.tickets.logOnLetterboxd}</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+              <span aria-hidden="true" className="text-[#71717A] text-xs">
+                ·
+              </span>
+              <a
+                href={buildImdbSearchUrl(ticket.movieTitle)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] inline-flex items-center gap-1 transition-colors"
+              >
+                <span>{t.tickets.logOnImdb}</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+            </div>
+          </div>
+        )}
+
         <div className="pt-3 border-t border-black/[0.07] dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
-          <button
+          <motion.button
             type="button"
+            whileHover={{scale: 1.02, transition: TICKET_HOVER_SPRING}}
+            whileTap={{scale: 0.97, transition: TICKET_PRESS_SPRING}}
             onClick={() => onOpenPass(ticket)}
             className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
           >
             <QrCode className="w-4 h-4" />
             <span>{t.showtimes.openTicketPass}</span>
-          </button>
+          </motion.button>
 
           <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onExportCalendar(ticket)}
-              aria-label={t.tickets.addToCalendar}
-              title={t.tickets.addToCalendar}
-              className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <CalendarPlus className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">{t.tickets.addToCalendar}</span>
-            </button>
 
             <button
               type="button"
@@ -197,7 +342,7 @@ export function TicketsView({
             </button>
           </div>
         </div>
-      </article>
+      </motion.article>
     );
   };
 
@@ -221,7 +366,11 @@ export function TicketsView({
               onClick={() => setMaskQr((v) => !v)}
               className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-2 hover:border-black/25 dark:hover:border-white/25 transition-colors whitespace-nowrap cursor-pointer"
             >
-              {maskQr ? <Eye className="w-4 h-4 shrink-0" /> : <EyeOff className="w-4 h-4 shrink-0" />}
+              {maskQr ? (
+                <Eye className="w-4 h-4 shrink-0" />
+              ) : (
+                <EyeOff className="w-4 h-4 shrink-0" />
+              )}
               <span>{maskQr ? t.tickets.showQr : t.tickets.hideQr}</span>
             </button>
           )}
@@ -229,7 +378,7 @@ export function TicketsView({
           <button
             type="button"
             onClick={onOpenLiveScanner}
-            className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+            className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer active:scale-[0.98]"
           >
             <Camera className="w-4 h-4 shrink-0" />
             <span>{t.tickets.scanQrBtn}</span>
@@ -238,7 +387,7 @@ export function TicketsView({
           <button
             type="button"
             onClick={() => onOpenImport('qr_image')}
-            className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 text-[#141417] dark:text-[#F5F5F7] text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+            className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 text-[#141417] dark:text-[#F5F5F7] text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer active:scale-[0.98]"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>{t.tickets.addTicket}</span>
@@ -247,7 +396,12 @@ export function TicketsView({
       </div>
 
       {tickets.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-8 sm:p-10 text-center space-y-4">
+        <motion.div
+          initial={{opacity: 0, y: 12, scale: 0.985}}
+          animate={{opacity: 1, y: 0, scale: 1}}
+          transition={TICKET_CARD_SPRING}
+          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-8 sm:p-10 text-center space-y-4"
+        >
           <div className="w-12 h-12 rounded-2xl bg-[#C81E2B]/12 text-[#C81E2B] dark:text-[#FF7A85] flex items-center justify-center mx-auto">
             <QrCode className="w-6 h-6" />
           </div>
@@ -260,24 +414,28 @@ export function TicketsView({
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-            <button
+            <motion.button
               type="button"
+              whileHover={{y: -1.5, transition: TICKET_HOVER_SPRING}}
+              whileTap={{scale: 0.97, transition: TICKET_PRESS_SPRING}}
               onClick={onOpenLiveScanner}
               className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
             >
               <Camera className="w-4 h-4 shrink-0" />
               <span>{t.tickets.scanQrBtn}</span>
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileHover={{y: -1.5, transition: TICKET_HOVER_SPRING}}
+              whileTap={{scale: 0.97, transition: TICKET_PRESS_SPRING}}
               onClick={() => onOpenImport('qr_image')}
               className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4 shrink-0 text-[#C81E2B]" />
               <span>{t.tickets.addTicket}</span>
-            </button>
+            </motion.button>
           </div>
-        </div>
+        </motion.div>
       ) : (
         <div className="space-y-6">
           {upcoming.length > 0 && (
@@ -286,28 +444,51 @@ export function TicketsView({
                 {t.tickets.upcomingHeading} ({upcoming.length})
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {upcoming.map(renderTicketCard)}
+                <AnimatePresence mode="popLayout">
+                  {upcoming.map((tk, idx) => renderTicketCard(tk, false, idx))}
+                </AnimatePresence>
               </div>
             </section>
           )}
 
           {past.length > 0 && (
             <section className="space-y-3">
-              <button
-                type="button"
-                onClick={() => setShowPast((v) => !v)}
-                className="min-h-[44px] inline-flex items-center gap-2 text-sm font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
-              >
-                <span>
-                  {t.tickets.pastHeading} ({past.length})
-                </span>
-                {showPast ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              </button>
-              {showPast && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 opacity-85">
-                  {past.map(renderTicketCard)}
-                </div>
-              )}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setShowPast((v) => !v)}
+                  className="min-h-[44px] inline-flex items-center gap-2 text-sm font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+                >
+                  <span>
+                    {t.tickets.pastHeading} ({past.length})
+                  </span>
+                  <motion.span
+                    animate={{rotate: showPast ? 180 : 0}}
+                    transition={TICKET_HOVER_SPRING}
+                    className="inline-flex items-center justify-center"
+                  >
+                    <ChevronDown className="w-4 h-4" />
+                  </motion.span>
+                </button>
+              </div>
+
+              <AnimatePresence initial={false}>
+                {showPast && (
+                  <motion.div
+                    initial={{opacity: 0, height: 0}}
+                    animate={{opacity: 1, height: 'auto'}}
+                    exit={{opacity: 0, height: 0}}
+                    transition={{type: 'spring', stiffness: 360, damping: 34}}
+                    className="overflow-hidden"
+                  >
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 pb-2">
+                      <AnimatePresence mode="popLayout">
+                        {past.map((tk, idx) => renderTicketCard(tk, true, idx))}
+                      </AnimatePresence>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </section>
           )}
         </div>

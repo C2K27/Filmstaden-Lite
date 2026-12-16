@@ -15,13 +15,15 @@ const MAX_SEARCH_QUERY_LEN = 80;
 
 interface LiveMovieDTO {
   id: string;
-  provider: 'apple';
+  provider: 'apple' | 'upcoming';
   title: string;
   originalTitle: string;
   synopsis: string;
   runtimeMinutes: number | null;
   genre: string;
   releaseYear: number | null;
+  releaseDateISO?: string | null;
+  isUpcoming?: boolean;
   director: string | null;
   posterUrl: string | null;
   officialSearchUrl: string;
@@ -32,7 +34,7 @@ interface LiveMovieDTO {
 
 interface MoviesCacheEntry {
   expiresAt: number;
-  provider: 'apple';
+  provider: 'apple' | 'upcoming';
   updatedAt: string;
   movies: LiveMovieDTO[];
 }
@@ -63,10 +65,12 @@ interface AppleRssEntry {
 }
 
 const moviesCache = new Map<'sv' | 'en', MoviesCacheEntry>();
+const upcomingCache = new Map<'sv' | 'en', MoviesCacheEntry>();
 const searchCache = new Map<string, MoviesCacheEntry>();
 let appleRssPoolCache: {expiresAt: number; lang: 'sv' | 'en'; movies: LiveMovieDTO[]} | null = null;
 
-const ALLOWED_POSTER_HOST_RE = /^is[1-5]-ssl\.mzstatic\.com$/i;
+const UPCOMING_CACHE_TTL_MS = 30 * 60 * 1000;
+const ALLOWED_POSTER_HOST_RE = /^(is[1-5]-ssl\.mzstatic\.com|upload\.wikimedia\.org)$/i;
 const ALLOWED_VIDEO_HOST_RE = /^(video-ssl\.itunes\.apple\.com|mvod\.itunes\.apple\.com|audio-ssl\.itunes\.apple\.com)$/i;
 
 function sanitizePosterUrl(raw?: string | null): string | null {
@@ -284,6 +288,279 @@ async function searchSwedenMovies(query: string, lang: 'sv' | 'en'): Promise<Mov
   return entry;
 }
 
+const MONTH_NAME_TO_NUM: Record<string, number> = {
+  january: 1,
+  february: 2,
+  march: 3,
+  april: 4,
+  may: 5,
+  june: 6,
+  july: 7,
+  august: 8,
+  september: 9,
+  october: 10,
+  november: 11,
+  december: 12,
+};
+
+interface RawUpcomingFilm {
+  wikiTitle: string;
+  displayTitle: string;
+  releaseDateISO: string;
+  director: string | null;
+  studio: string | null;
+}
+
+function stripWikiMarkup(raw: string): string {
+  return raw
+    .replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, '')
+    .replace(/<ref[^>]*\/>/gi, '')
+    .replace(/\[\[(?:[^|\]]+\|)?([^\]]+)\]\]/g, '$1')
+    .replace(/''+/g, '')
+    .replace(/\{\{[^}]+\}\}/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function inferGenreFromText(text: string, lang: 'sv' | 'en'): string {
+  const lower = text.toLowerCase();
+  const rules: [RegExp, string, string][] = [
+    [/\b(sci-fi|science fiction|space|cyberpunk|dystopian)\b/, 'Sci-Fi', 'Sci-Fi'],
+    [/\b(animated|animation|anime|pixar|dreamworks)\b/, 'Animerat', 'Animation'],
+    [/\b(horror|supernatural|slasher|vampire|zombie|haunted)\b/, 'Skräck', 'Horror'],
+    [/\b(superhero|marvel|dc studios|batman|spider-man|avengers)\b/, 'Action', 'Action'],
+    [/\b(action|martial arts|espionage|spy|heist)\b/, 'Action', 'Action'],
+    [/\b(thriller|mystery|suspense|crime|detective)\b/, 'Thriller', 'Thriller'],
+    [/\b(romantic comedy|rom-com|romance|romantic)\b/, 'Romantik', 'Romance'],
+    [/\b(comedy|satire|parody|comedic)\b/, 'Komedi', 'Comedy'],
+    [/\b(fantasy|magical|mytholog|wizard|dragon)\b/, 'Fantasy', 'Fantasy'],
+    [/\b(adventure|expedition|quest)\b/, 'Äventyr', 'Adventure'],
+    [/\b(musical|concert)\b/, 'Musikal', 'Musical'],
+    [/\b(documentary|biographical|biopic)\b/, 'Drama', 'Drama'],
+    [/\b(drama|historical|war film)\b/, 'Drama', 'Drama'],
+  ];
+  for (const [re, svLabel, enLabel] of rules) {
+    if (re.test(lower)) return lang === 'sv' ? svLabel : enLabel;
+  }
+  return lang === 'sv' ? 'Kommande premiär' : 'Upcoming Release';
+}
+
+function parseWikipediaYearFilms(wikitext: string, year: number, todayISO: string): RawUpcomingFilm[] {
+  const results: RawUpcomingFilm[] = [];
+  const rows = wikitext.split(/\n\|-/);
+  let currentMonth = 0;
+  let currentDay = 0;
+
+  for (const row of rows) {
+    const sortMonthMatch = row.match(/data-sort-value="(\d{2})"/);
+    const ariaMonthMatch = row.match(/aria-label="([A-Za-z]+)"/);
+    if (sortMonthMatch) {
+      const m = Number(sortMonthMatch[1]);
+      if (m >= 1 && m <= 12) {
+        currentMonth = m;
+        currentDay = 0;
+      }
+    } else if (ariaMonthMatch) {
+      const mapped = MONTH_NAME_TO_NUM[ariaMonthMatch[1].toLowerCase()];
+      if (mapped) {
+        currentMonth = mapped;
+        currentDay = 0;
+      }
+    }
+
+    const dayMatch = row.match(/\|\s*(?:rowspan="\d+"\s*)?style="text-align:\s*center;"\s*\|\s*'''(\d{1,2})'''/);
+    if (dayMatch) {
+      currentDay = Number(dayMatch[1]);
+    }
+
+    if (currentMonth < 1 || currentMonth > 12 || currentDay < 1 || currentDay > 31) {
+      continue;
+    }
+
+    const titleLinkMatch = row.match(/\|\s*''\[\[([^|\]]+)(?:\|([^\]]+))?\]\]''/);
+    if (!titleLinkMatch) continue;
+
+    const wikiTitle = titleLinkMatch[1].trim();
+    const displayTitle = (titleLinkMatch[2] || titleLinkMatch[1]).replace(/\s*\([^)]*film\)$/i, '').trim();
+    if (!displayTitle || displayTitle.length < 2) continue;
+
+    const releaseDateISO = `${year}-${String(currentMonth).padStart(2, '0')}-${String(currentDay).padStart(2, '0')}`;
+    if (releaseDateISO < todayISO) continue;
+
+    const afterTitle = row.slice((titleLinkMatch.index || 0) + titleLinkMatch[0].length);
+    const cells = afterTitle.split('||');
+    const studio = cells[1] ? stripWikiMarkup(cells[1]).slice(0, 80) : null;
+    const crewRaw = cells[2] ? stripWikiMarkup(cells[2]) : '';
+    const directorMatch = crewRaw.match(/^([^;(]{2,60})\s*\((?:[^)]*director[^)]*)\)/i);
+    const director = directorMatch ? directorMatch[1].replace(/,\s*$/, '').trim() : null;
+
+    results.push({
+      wikiTitle,
+      displayTitle,
+      releaseDateISO,
+      director: director || null,
+      studio: studio || null,
+    });
+  }
+
+  return results;
+}
+
+async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Promise<MoviesCacheEntry> {
+  const cached = upcomingCache.get(lang);
+  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
+    return cached;
+  }
+
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const nextYear = currentYear + 1;
+  const todayISO = now.toISOString().slice(0, 10);
+  const headers = {
+    Accept: 'application/json',
+    'User-Agent': 'FilmstadenLite/1.0 (https://github.com/zhmurki/filmstaden-lite)',
+  };
+
+  const pagesToFetch = [
+    {year: currentYear, page: `List_of_American_films_of_${currentYear}`},
+    {year: nextYear, page: `List_of_American_films_of_${nextYear}`},
+  ];
+
+  const pageResults = await Promise.all(
+    pagesToFetch.map(async ({year, page}) => {
+      try {
+        const res = await fetch(
+          `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=wikitext&format=json`,
+          {headers, signal: AbortSignal.timeout(8000)},
+        );
+        if (!res.ok) return [] as RawUpcomingFilm[];
+        const data = (await res.json()) as {parse?: {wikitext?: {'*'?: string}}};
+        const wt = data.parse?.wikitext?.['*'] || '';
+        return parseWikipediaYearFilms(wt, year, todayISO);
+      } catch {
+        return [] as RawUpcomingFilm[];
+      }
+    }),
+  );
+
+  const seenTitles = new Set<string>();
+  const upcomingRaw: RawUpcomingFilm[] = [];
+  for (const list of pageResults) {
+    for (const item of list) {
+      const key = item.displayTitle.toLowerCase();
+      if (!seenTitles.has(key)) {
+        seenTitles.add(key);
+        upcomingRaw.push(item);
+      }
+    }
+  }
+
+  upcomingRaw.sort((a, b) => a.releaseDateISO.localeCompare(b.releaseDateISO));
+  const selected = upcomingRaw.slice(0, 24);
+
+  // Batch enrich selected titles in one MediaWiki query for real posters & clean plain-text extracts
+  const enrichedByTitle = new Map<string, {posterUrl: string | null; extract: string}>();
+  if (selected.length > 0) {
+    try {
+      const titlesParam = selected.map((m) => m.wikiTitle).join('|');
+      const enrichUrl =
+        `https://en.wikipedia.org/w/api.php?action=query&prop=pageimages|extracts` +
+        `&piprop=thumbnail&pithumbsize=600&exintro=1&explaintext=1&exsentences=3` +
+        `&redirects=1&format=json&titles=${encodeURIComponent(titlesParam)}`;
+      const enrichRes = await fetch(enrichUrl, {headers, signal: AbortSignal.timeout(8000)});
+      if (enrichRes.ok) {
+        const enrichData = (await enrichRes.json()) as {
+          query?: {
+            normalized?: {from: string; to: string}[];
+            redirects?: {from: string; to: string}[];
+            pages?: Record<
+              string,
+              {
+                title?: string;
+                thumbnail?: {source?: string};
+                extract?: string;
+              }
+            >;
+          };
+        };
+
+        const pages = Object.values(enrichData.query?.pages || {});
+        const pageByTitle = new Map<string, {posterUrl: string | null; extract: string}>();
+        for (const p of pages) {
+          if (!p.title) continue;
+          pageByTitle.set(p.title.toLowerCase(), {
+            posterUrl: sanitizePosterUrl(p.thumbnail?.source),
+            extract: (p.extract || '').replace(/\s+/g, ' ').trim().slice(0, 420),
+          });
+        }
+
+        const normMap = new Map<string, string>();
+        for (const n of enrichData.query?.normalized || []) {
+          normMap.set(n.from.toLowerCase(), n.to.toLowerCase());
+        }
+        const redirMap = new Map<string, string>();
+        for (const r of enrichData.query?.redirects || []) {
+          redirMap.set(r.from.toLowerCase(), r.to.toLowerCase());
+        }
+
+        for (const item of selected) {
+          let key = item.wikiTitle.toLowerCase();
+          if (normMap.has(key)) key = normMap.get(key)!;
+          if (redirMap.has(key)) key = redirMap.get(key)!;
+          const found = pageByTitle.get(key);
+          if (found) {
+            enrichedByTitle.set(item.wikiTitle, found);
+          }
+        }
+      }
+    } catch {
+      // Keep base upcoming records if enrichment temporarily fails
+    }
+  }
+
+  const movies: LiveMovieDTO[] = selected.map((item, idx) => {
+    const extra = enrichedByTitle.get(item.wikiTitle);
+    const synopsis =
+      extra?.extract ||
+      (item.studio
+        ? lang === 'sv'
+          ? `Kommande biopremiär från ${item.studio}.`
+          : `Scheduled theatrical release from ${item.studio}.`
+        : '');
+    const genre = inferGenreFromText(`${item.displayTitle} ${synopsis}`, lang);
+    const releaseYear = Number(item.releaseDateISO.slice(0, 4)) || null;
+
+    return {
+      id: `upcoming:${item.releaseDateISO}:${idx}:${item.displayTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      provider: 'upcoming',
+      title: item.displayTitle,
+      originalTitle: item.displayTitle,
+      synopsis,
+      runtimeMinutes: null,
+      genre,
+      releaseYear,
+      releaseDateISO: item.releaseDateISO,
+      isUpcoming: true,
+      director: item.director,
+      posterUrl: extra?.posterUrl || null,
+      officialSearchUrl: buildOfficialSearchUrl(item.displayTitle),
+      previewVideoUrl: null,
+      youtubeKey: null,
+      hasTrailer: false,
+    };
+  });
+
+  const entry: MoviesCacheEntry = {
+    expiresAt: Date.now() + UPCOMING_CACHE_TTL_MS,
+    provider: 'upcoming',
+    updatedAt: new Date().toISOString(),
+    movies,
+  };
+  upcomingCache.set(lang, entry);
+  return entry;
+}
+
 const GITHUB_REPO = 'zhmurki/filmstaden-lite';
 const GITHUB_RELEASES_WEB_URL = `https://github.com/${GITHUB_REPO}/releases`;
 const GITHUB_ACTIONS_WEB_URL = `https://github.com/${GITHUB_REPO}/actions`;
@@ -450,6 +727,91 @@ async function fetchLatestGithubRelease(forceRefresh: boolean): Promise<ReleaseR
   return payload;
 }
 
+interface ServerLetterboxdEntry {
+  title: string;
+  normalizedTitle: string;
+  year: number | null;
+  watchedDate: string | null;
+  rating: number | null;
+  link: string;
+}
+
+interface ServerLetterboxdPayload {
+  username: string;
+  profileUrl: string;
+  syncedAt: string;
+  entries: ServerLetterboxdEntry[];
+}
+
+const letterboxdCache = new Map<string, {expiresAt: number; payload: ServerLetterboxdPayload}>();
+
+function decodeServerXml(raw: string): string {
+  return raw
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .trim();
+}
+
+function extractServerXmlTag(block: string, tagName: string): string {
+  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = block.match(new RegExp(`<${escaped}[^>]*>([\\s\\S]*?)<\\/${escaped}>`, 'i'));
+  return m ? decodeServerXml(m[1]) : '';
+}
+
+function normalizeServerTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function parseServerLetterboxdXml(xml: string, username: string): ServerLetterboxdPayload {
+  const itemMatches = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
+  const entries: ServerLetterboxdEntry[] = [];
+  const seen = new Set<string>();
+
+  for (const item of itemMatches) {
+    const filmTitle = extractServerXmlTag(item, 'letterboxd:filmTitle');
+    if (!filmTitle) continue;
+    const normalizedTitle = normalizeServerTitle(filmTitle);
+    if (!normalizedTitle || seen.has(normalizedTitle)) continue;
+    seen.add(normalizedTitle);
+
+    const yearNum = Number(extractServerXmlTag(item, 'letterboxd:filmYear'));
+    const watchedRaw = extractServerXmlTag(item, 'letterboxd:watchedDate');
+    const ratingRaw = extractServerXmlTag(item, 'letterboxd:memberRating');
+    const ratingNum = ratingRaw ? Number(ratingRaw) : NaN;
+    const rawLink = extractServerXmlTag(item, 'link');
+    const safeLink =
+      rawLink && /^https:\/\/letterboxd\.com\//i.test(rawLink)
+        ? rawLink
+        : `https://letterboxd.com/search/films/${encodeURIComponent(filmTitle)}/`;
+
+    entries.push({
+      title: filmTitle,
+      normalizedTitle,
+      year: !Number.isNaN(yearNum) && yearNum > 1880 ? yearNum : null,
+      watchedDate: /^\d{4}-\d{2}-\d{2}$/.test(watchedRaw) ? watchedRaw : null,
+      rating: !Number.isNaN(ratingNum) && ratingNum >= 0.5 && ratingNum <= 5 ? ratingNum : null,
+      link: safeLink,
+    });
+  }
+
+  return {
+    username,
+    profileUrl: `https://letterboxd.com/${encodeURIComponent(username)}/`,
+    syncedAt: new Date().toISOString(),
+    entries,
+  };
+}
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
@@ -498,6 +860,27 @@ async function startServer() {
     }
   });
 
+  app.get('/api/movies/upcoming', async (req, res) => {
+    const rawLang = typeof req.query.lang === 'string' ? req.query.lang.toLowerCase() : 'sv';
+    const lang: 'sv' | 'en' = rawLang === 'en' ? 'en' : 'sv';
+    const forceRefresh = req.query.refresh === '1';
+
+    try {
+      const data = await fetchUpcomingMovies(lang, forceRefresh);
+      res.setHeader('Cache-Control', 'public, max-age=600');
+      res.json({
+        provider: data.provider,
+        updatedAt: data.updatedAt,
+        movies: data.movies,
+      });
+    } catch {
+      res.status(502).json({
+        error: 'UPCOMING_UNAVAILABLE',
+        movies: [],
+      });
+    }
+  });
+
   app.get('/api/movies/search', async (req, res) => {
     const rawLang = typeof req.query.lang === 'string' ? req.query.lang.toLowerCase() : 'sv';
     const lang: 'sv' | 'en' = rawLang === 'en' ? 'en' : 'sv';
@@ -529,6 +912,156 @@ async function startServer() {
         query: rawQ,
         movies: [],
       });
+    }
+  });
+
+  app.get('/api/letterboxd/rss', async (req, res) => {
+    const rawUser = typeof req.query.username === 'string' ? req.query.username.trim() : '';
+    const username = rawUser
+      .replace(/^https?:\/\/(?:www\.)?letterboxd\.com\//i, '')
+      .replace(/^@/, '')
+      .split('/')[0]
+      .trim();
+
+    if (!/^[a-zA-Z0-9_]{1,30}$/.test(username)) {
+      res.status(400).json({error: 'INVALID_USERNAME'});
+      return;
+    }
+
+    const cacheKey = username.toLowerCase();
+    const cached = letterboxdCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.json(cached.payload);
+      return;
+    }
+
+    try {
+      const rssRes = await fetch(`https://letterboxd.com/${encodeURIComponent(username)}/rss/`, {
+        headers: {
+          Accept: 'application/rss+xml, application/xml, text/xml',
+          'User-Agent': 'FilmstadenLite/1.0 (https://github.com/zhmurki/filmstaden-lite)',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (rssRes.status === 404) {
+        res.status(404).json({error: 'USER_NOT_FOUND'});
+        return;
+      }
+      if (!rssRes.ok) {
+        res.status(502).json({error: 'LETTERBOXD_UNAVAILABLE'});
+        return;
+      }
+
+      const xml = await rssRes.text();
+      const payload = parseServerLetterboxdXml(xml, username);
+      if (letterboxdCache.size >= 80) {
+        const oldest = letterboxdCache.keys().next().value;
+        if (oldest) letterboxdCache.delete(oldest);
+      }
+      letterboxdCache.set(cacheKey, {
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        payload,
+      });
+
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.json(payload);
+    } catch {
+      res.status(502).json({error: 'LETTERBOXD_UNAVAILABLE'});
+    }
+  });
+
+  const imdbLookupCache = new Map<
+    string,
+    {
+      expiresAt: number;
+      result: {imdbId: string; title: string; year: number | null; cast: string | null; url: string} | null;
+    }
+  >();
+
+  app.get('/api/imdb/lookup', async (req, res) => {
+    const rawQ = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    const rawYear = typeof req.query.year === 'string' ? Number(req.query.year) : NaN;
+    const year = !Number.isNaN(rawYear) && rawYear > 1880 ? rawYear : null;
+
+    if (rawQ.length < 2) {
+      res.json({result: null});
+      return;
+    }
+
+    const cacheKey = `${rawQ.toLowerCase()}:${year || ''}`;
+    const cached = imdbLookupCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.json({result: cached.result});
+      return;
+    }
+
+    const slug = rawQ
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+
+    if (!slug) {
+      res.json({result: null});
+      return;
+    }
+
+    try {
+      const imdbRes = await fetch(
+        `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
+        {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': 'FilmstadenLite/1.0',
+          },
+          signal: AbortSignal.timeout(6000),
+        },
+      );
+      if (!imdbRes.ok) {
+        res.status(502).json({result: null});
+        return;
+      }
+
+      const data = (await imdbRes.json()) as {
+        d?: {id?: string; l?: string; qid?: string; y?: number; s?: string}[];
+      };
+      const items = Array.isArray(data.d) ? data.d : [];
+      const isMovie = (item: {id?: string; qid?: string}) =>
+        Boolean(item.id && /^tt\d{5,12}$/i.test(item.id)) &&
+        (item.qid === 'movie' || item.qid === 'tvMovie');
+
+      const match =
+        items.find((item) => isMovie(item) && (!year || !item.y || Math.abs(item.y - year) <= 1)) ||
+        items.find(isMovie);
+
+      const result =
+        match && match.id && match.l
+          ? {
+              imdbId: match.id,
+              title: match.l,
+              year: typeof match.y === 'number' ? match.y : null,
+              cast: typeof match.s === 'string' && match.s.trim() ? match.s.trim() : null,
+              url: `https://www.imdb.com/title/${encodeURIComponent(match.id)}/`,
+            }
+          : null;
+
+      if (imdbLookupCache.size >= 250) {
+        const oldest = imdbLookupCache.keys().next().value;
+        if (oldest) imdbLookupCache.delete(oldest);
+      }
+      imdbLookupCache.set(cacheKey, {
+        expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+        result,
+      });
+
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.json({result});
+    } catch {
+      res.status(502).json({result: null});
     }
   });
 

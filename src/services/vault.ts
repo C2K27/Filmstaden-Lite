@@ -1,10 +1,11 @@
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
 import {toLocalISODate} from '../i18n/translations';
-import type {StoredTicket, UserPreferences} from '../types/cinema';
+import type {LiveMovie, StoredTicket, UserPreferences} from '../types/cinema';
 
 const TICKETS_KEY = 'fslite_tickets_vault_v1';
 const PREFS_KEY = 'fslite_prefs_v1';
+const WATCHLIST_KEY = 'fslite_watchlist_v1';
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   language: 'system',
@@ -63,12 +64,37 @@ export function saveTickets(tickets: StoredTicket[]): void {
   }
 }
 
+export function loadWatchlist(): LiveMovie[] {
+  try {
+    const raw = localStorage.getItem(WATCHLIST_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as LiveMovie[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveWatchlist(items: LiveMovie[]): void {
+  try {
+    localStorage.setItem(WATCHLIST_KEY, JSON.stringify(items));
+  } catch {
+    // Handle quota error gracefully
+  }
+}
+
 export function eraseAllLocalData(): void {
   localStorage.removeItem(TICKETS_KEY);
   localStorage.removeItem(PREFS_KEY);
+  localStorage.removeItem(WATCHLIST_KEY);
+  localStorage.removeItem('fslite_premiere_reminders_v1');
+  localStorage.removeItem('fslite_letterboxd_v1');
+  localStorage.removeItem('fslite_imdb_entries_v1');
   localStorage.removeItem('fslite_custom_catalog_v1');
   localStorage.removeItem('fslite_live_movies_v1_sv');
   localStorage.removeItem('fslite_live_movies_v1_en');
+  localStorage.removeItem('fslite_upcoming_movies_v1_sv');
+  localStorage.removeItem('fslite_upcoming_movies_v1_en');
 }
 
 export function isTicketUpcoming(ticket: StoredTicket): boolean {
@@ -170,125 +196,4 @@ export async function processUploadedTicketImage(file: File): Promise<DecodedIma
     decodedPayload: detected?.data?.trim() || null,
     compressedDataUrl,
   };
-}
-
-export function exportLocalBackupJson(tickets: StoredTicket[], prefs: UserPreferences): void {
-  const sanitizedPrefs = {...prefs};
-  delete sanitizedPrefs.pinHash;
-  delete sanitizedPrefs.pinSalt;
-
-  const payload = {
-    app: 'Filmstaden Lite',
-    exportedAt: new Date().toISOString(),
-    tickets,
-    preferences: sanitizedPrefs,
-  };
-
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `filmstaden-lite-backup-${toLocalISODate(new Date())}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
-export interface ParsedBackupPayload {
-  tickets: StoredTicket[];
-  preferences?: Partial<UserPreferences>;
-}
-
-const VALID_SOURCES = new Set(['qr_image', 'pkpass', 'camera', 'manual']);
-
-export function parseLocalBackupJson(rawJson: string): ParsedBackupPayload {
-  const parsed = JSON.parse(rawJson) as {
-    tickets?: unknown;
-    preferences?: unknown;
-  };
-  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.tickets)) {
-    throw new Error('INVALID_BACKUP_FORMAT');
-  }
-
-  const validTickets: StoredTicket[] = [];
-  for (const item of parsed.tickets) {
-    if (!item || typeof item !== 'object') continue;
-    const tk = item as Partial<StoredTicket>;
-    if (
-      typeof tk.movieTitle === 'string' &&
-      tk.movieTitle.trim() &&
-      typeof tk.theaterName === 'string' &&
-      tk.theaterName.trim()
-    ) {
-      validTickets.push({
-        id:
-          typeof tk.id === 'string' && tk.id.trim()
-            ? tk.id
-            : `restored_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        movieTitle: tk.movieTitle.trim(),
-        theaterName: tk.theaterName.trim(),
-        cityLabel: typeof tk.cityLabel === 'string' ? tk.cityLabel.trim() : '',
-        hall: typeof tk.hall === 'string' ? tk.hall.trim() : '1',
-        row: typeof tk.row === 'string' ? tk.row.trim() : '-',
-        seat: typeof tk.seat === 'string' ? tk.seat.trim() : '-',
-        dateISO:
-          typeof tk.dateISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(tk.dateISO)
-            ? tk.dateISO
-            : toLocalISODate(new Date()),
-        time: typeof tk.time === 'string' && tk.time.trim() ? tk.time.trim() : '19:00',
-        bookingRef:
-          typeof tk.bookingRef === 'string' && tk.bookingRef.trim()
-            ? tk.bookingRef.trim()
-            : 'RESTORED',
-        qrPayload: typeof tk.qrPayload === 'string' ? tk.qrPayload : '',
-        qrImageDataUrl:
-          typeof tk.qrImageDataUrl === 'string' && tk.qrImageDataUrl.startsWith('data:image/')
-            ? tk.qrImageDataUrl
-            : undefined,
-        source:
-          typeof tk.source === 'string' && VALID_SOURCES.has(tk.source)
-            ? (tk.source as StoredTicket['source'])
-            : 'manual',
-        createdAt: typeof tk.createdAt === 'number' ? tk.createdAt : Date.now(),
-      });
-    }
-  }
-
-  let preferences: Partial<UserPreferences> | undefined;
-  if (parsed.preferences && typeof parsed.preferences === 'object') {
-    const p = parsed.preferences as Partial<UserPreferences>;
-    preferences = {};
-    if (p.language === 'system' || p.language === 'sv' || p.language === 'en') {
-      preferences.language = p.language;
-    }
-    if (p.theme === 'dark' || p.theme === 'light' || p.theme === 'system') {
-      preferences.theme = p.theme;
-    }
-    if (typeof p.selectedCity === 'string') {
-      preferences.selectedCity = p.selectedCity;
-    }
-    if (typeof p.selectedTheaterId === 'string') {
-      preferences.selectedTheaterId = p.selectedTheaterId;
-    }
-    if (Array.isArray(p.favoriteTheaterIds)) {
-      preferences.favoriteTheaterIds = p.favoriteTheaterIds.filter(
-        (id): id is string => typeof id === 'string',
-      );
-    }
-    if (typeof p.privacyBlurDefault === 'boolean') {
-      preferences.privacyBlurDefault = p.privacyBlurDefault;
-    }
-    if (p.trailerMode === 'click' || p.trailerMode === 'auto' || p.trailerMode === 'off') {
-      preferences.trailerMode = p.trailerMode;
-    }
-    if (typeof p.trailerMuted === 'boolean') {
-      preferences.trailerMuted = p.trailerMuted;
-    }
-    if (p.movieViewMode === 'grid' || p.movieViewMode === 'list') {
-      preferences.movieViewMode = p.movieViewMode;
-    }
-  }
-
-  return {tickets: validTickets, preferences};
 }
