@@ -7,14 +7,19 @@ import {
 } from './nativeEnrichment';
 import {fetchApiResponse, fetchNativeSafe, hasServerApi} from './runtime';
 
-const MOVIES_CACHE_PREFIX = 'fslite_live_movies_v3_';
-const LEGACY_MOVIES_CACHE_PREFIXES = ['fslite_live_movies_v1_', 'fslite_live_movies_v2_'];
-const UPCOMING_CACHE_PREFIX = 'fslite_upcoming_movies_v5_';
+const MOVIES_CACHE_PREFIX = 'fslite_live_movies_v4_';
+const LEGACY_MOVIES_CACHE_PREFIXES = [
+  'fslite_live_movies_v1_',
+  'fslite_live_movies_v2_',
+  'fslite_live_movies_v3_',
+];
+const UPCOMING_CACHE_PREFIX = 'fslite_upcoming_movies_v6_';
 const LEGACY_UPCOMING_CACHE_PREFIXES = [
   'fslite_upcoming_movies_v1_',
   'fslite_upcoming_movies_v2_',
   'fslite_upcoming_movies_v3_',
   'fslite_upcoming_movies_v4_',
+  'fslite_upcoming_movies_v5_',
 ];
 const YOUTUBE_KEY_RE = /^[A-Za-z0-9_-]{11}$/;
 const ALLOWED_POSTER_HOST_RE =
@@ -456,7 +461,7 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
         {
           headers: {
             Accept: 'application/json',
-            'User-Agent': 'FilmstadenLite/1.8.0 (https://github.com/C2K27/Filmstaden-Lite)',
+            'User-Agent': 'FilmstadenLite/1.9.0 (https://github.com/C2K27/Filmstaden-Lite)',
           },
         },
         8000,
@@ -533,7 +538,7 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
         {
           headers: {
             Accept: 'application/json',
-            'User-Agent': 'FilmstadenLite/1.8.0 (https://github.com/C2K27/Filmstaden-Lite)',
+            'User-Agent': 'FilmstadenLite/1.9.0 (https://github.com/C2K27/Filmstaden-Lite)',
           },
         },
         8000,

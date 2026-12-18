@@ -10,7 +10,7 @@ const ENV_GITHUB_REPO =
     ? (import.meta as ImportMeta & {env?: Record<string, string | undefined>}).env!.VITE_GITHUB_REPO!.trim()
     : '';
 
-export const APP_VERSION = '1.8.0';
+export const APP_VERSION = '1.9.0';
 export const GITHUB_REPO = REPO_SLUG_RE.test(ENV_GITHUB_REPO)
   ? ENV_GITHUB_REPO
   : 'C2K27/Filmstaden-Lite';
@@ -18,7 +18,7 @@ export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const GITHUB_LATEST_RELEASE_URL = `https://github.com/${GITHUB_REPO}/releases/latest`;
 export const GITHUB_ACTIONS_URL = `https://github.com/${GITHUB_REPO}/actions`;
 export const GITHUB_LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk`;
-const RELEASE_CLIENT_CACHE_KEY = 'fslite_android_release_v5';
+const RELEASE_CLIENT_CACHE_KEY = 'fslite_android_release_v6';
 
 const ALLOWED_GITHUB_HOST_RE =
   /^(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)$/i;
@@ -245,7 +245,7 @@ function mapRawRelease(raw: RawGithubRelease): ReleaseInfo | null {
 async function fetchDirectGithubRelease(): Promise<LatestReleaseResponse> {
   const headers = {
     Accept: 'application/vnd.github+json',
-    'User-Agent': 'FilmstadenLite/1.8.0',
+    'User-Agent': 'FilmstadenLite/1.9.0',
   };
   let raw: RawGithubRelease | null = null;
 

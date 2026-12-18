@@ -29,17 +29,17 @@ if (!fs.existsSync(androidMainDir)) {
 // 0. Sync Android app versionName and monotonically increasing versionCode from package.json
 const pkgPath = path.join(rootDir, 'package.json');
 const buildGradlePath = path.join(rootDir, 'android', 'app', 'build.gradle');
-let configuredVersionName = '1.8.0';
-let configuredVersionCode = 10800;
+let configuredVersionName = '1.9.0';
+let configuredVersionCode = 10900;
 if (fs.existsSync(pkgPath)) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const rawVer = typeof pkg.version === 'string' && pkg.version.trim() && pkg.version.trim() !== '0.0.0'
     ? pkg.version.trim()
-    : '1.8.0';
+    : '1.9.0';
   configuredVersionName = rawVer;
   const parts = rawVer.split('.').map((p) => Number.parseInt(p, 10));
   const major = Number.isFinite(parts[0]) ? parts[0] : 1;
-  const minor = Number.isFinite(parts[1]) ? parts[1] : 8;
+  const minor = Number.isFinite(parts[1]) ? parts[1] : 9;
   const patch = Number.isFinite(parts[2]) ? parts[2] : 0;
   const runNum = Number.parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10);
   const runOffset = Number.isFinite(runNum) && runNum > 0 ? runNum : 0;
@@ -57,6 +57,46 @@ if (fs.existsSync(variablesGradlePath)) {
   let varsGradle = fs.readFileSync(variablesGradlePath, 'utf8');
   varsGradle = varsGradle.replace(/minSdkVersion\s*=\s*\d+/, 'minSdkVersion = 23');
   fs.writeFileSync(variablesGradlePath, varsGradle, 'utf8');
+}
+
+// 0b. Neutralize PWA Workbox Service Worker in dist/ before Capacitor syncs it into the APK!
+// Replaces dist/sw.js with a tiny self-destructing kill-switch so any phone upgrading from an
+// older APK (v1.0-v1.8) immediately evicts old Workbox precached bundles without touching localStorage.
+const distDir = path.join(rootDir, 'dist');
+if (fs.existsSync(distDir)) {
+  for (const entry of fs.readdirSync(distDir)) {
+    if (/^workbox-.*\.js$/i.test(entry)) {
+      fs.unlinkSync(path.join(distDir, entry));
+    }
+  }
+  const killSwitchSw = `// Filmstaden Lite Android APK Service Worker Kill-Switch (v${configuredVersionName})
+self.addEventListener('install', function () {
+  self.skipWaiting();
+});
+self.addEventListener('activate', function (event) {
+  event.waitUntil(
+    (async function () {
+      try {
+        var keys = await caches.keys();
+        await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+      } catch (e) {}
+      try {
+        await self.registration.unregister();
+      } catch (e) {}
+      try {
+        var clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (var i = 0; i < clients.length; i++) {
+          var client = clients[i];
+          if (client && typeof client.navigate === 'function' && client.url) {
+            client.navigate(client.url);
+          }
+        }
+      } catch (e) {}
+    })()
+  );
+});
+`;
+  fs.writeFileSync(path.join(distDir, 'sw.js'), killSwitchSw, 'utf8');
 }
 
 // 1. Configure Filmstaden Lite adaptive & legacy launcher icons
@@ -237,6 +277,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import java.io.File;
 
 public class MainActivity extends BridgeActivity {
     private static final int CAMERA_PERMISSION_REQUEST_CODE = 4201;
@@ -247,6 +288,7 @@ public class MainActivity extends BridgeActivity {
     private PermissionRequest pendingCameraRequest = null;
 
     private volatile boolean currentIsDark = true;
+    private boolean upgradedThisLaunch = false;
 
     @SuppressWarnings("deprecation")
     private long getInstalledVersionCode() {
@@ -261,15 +303,52 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private void clearStaleWebViewCacheOnUpgrade(WebView webView) {
-        if (webView == null) return;
+    private void deleteRecursive(File target) {
+        if (target == null || !target.exists()) return;
+        if (target.isDirectory()) {
+            File[] children = target.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    deleteRecursive(child);
+                }
+            }
+        }
+        try {
+            target.delete();
+        } catch (Exception ignored) {
+            // Non-fatal
+        }
+    }
+
+    /**
+     * Runs BEFORE super.onCreate(savedInstanceState) so Chromium WebView has not opened its
+     * Service Worker or HTTP cache DBs yet. Removes ONLY stale Service Worker and Cache dirs
+     * on APK versionCode upgrade while keeping Local Storage (tickets, watchlist, prefs) intact.
+     */
+    private void purgeStaleServiceWorkerBeforeWebViewBoot() {
         long currentCode = getInstalledVersionCode();
         if (currentCode <= 0L) return;
         try {
             SharedPreferences prefs = getSharedPreferences(RUNTIME_PREFS_NAME, Context.MODE_PRIVATE);
             long previousCode = prefs.getLong(KEY_LAST_VERSION_CODE, -1L);
             if (previousCode != currentCode) {
-                webView.clearCache(true);
+                upgradedThisLaunch = true;
+                String dataDir = getApplicationInfo().dataDir;
+                if (dataDir != null && !dataDir.isEmpty()) {
+                    String[] staleSubpaths = new String[]{
+                        "app_webview/Service Worker",
+                        "app_webview/Default/Service Worker",
+                        "app_webview/Cache",
+                        "app_webview/Default/Cache",
+                        "app_webview/Code Cache",
+                        "app_webview/Default/Code Cache",
+                        "app_webview/GPUCache",
+                        "app_webview/Default/GPUCache"
+                    };
+                    for (String rel : staleSubpaths) {
+                        deleteRecursive(new File(dataDir, rel));
+                    }
+                }
                 prefs.edit().putLong(KEY_LAST_VERSION_CODE, currentCode).apply();
             }
         } catch (Exception ignored) {
@@ -279,6 +358,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        purgeStaleServiceWorkerBeforeWebViewBoot();
         super.onCreate(savedInstanceState);
         configureEdgeToEdgeWindow();
         createPremiereNotificationChannel();
@@ -286,7 +366,13 @@ public class MainActivity extends BridgeActivity {
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
-            clearStaleWebViewCacheOnUpgrade(webView);
+            if (upgradedThisLaunch) {
+                try {
+                    webView.clearCache(true);
+                } catch (Exception ignored) {
+                    // Non-fatal
+                }
+            }
             WebSettings settings = webView.getSettings();
             if (settings != null) {
                 settings.setMediaPlaybackRequiresUserGesture(false);
