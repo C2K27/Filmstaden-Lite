@@ -10,7 +10,7 @@ import {
   VolumeX,
   WifiOff,
 } from 'lucide-react';
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {TranslationBundle} from '../i18n/translations';
 import {
   buildPrivacyYoutubeEmbedUrl,
@@ -18,6 +18,8 @@ import {
   isValidYoutubeKey,
 } from '../services/movies';
 import type {TrailerMode} from '../types/cinema';
+
+const YOUTUBE_EMBED_ORIGIN = 'https://www.youtube-nocookie.com';
 
 interface TrailerPlayerProps {
   movieTitle: string;
@@ -63,11 +65,11 @@ export function TrailerPlayer({
   onToggleTheaterMode,
 }: TrailerPlayerProps) {
   const [userClickedPlay, setUserClickedPlay] = useState(autoStartOnOpen);
-
-  // Sync play intent whenever movie changes, quick-play intent changes, or playback mode switches
-  useEffect(() => {
-    setUserClickedPlay(autoStartOnOpen);
-  }, [movieTitle, youtubeKey, previewVideoUrl, trailerMode, autoStartOnOpen]);
+  const [sessionMuted, setSessionMuted] = useState<boolean>(() =>
+    trailerMode === 'auto' ? true : trailerMuted,
+  );
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const validYt = isValidYoutubeKey(youtubeKey) ? youtubeKey : null;
   const validDirectVideo = !validYt && isSafeVideoUrl(previewVideoUrl) ? previewVideoUrl : null;
@@ -78,13 +80,109 @@ export function TrailerPlayer({
     isOnline &&
     (trailerMode === 'auto' || (trailerMode === 'click' && userClickedPlay));
 
-  const embedUrl =
-    shouldMountPlayer && validYt
-      ? buildPrivacyYoutubeEmbedUrl(validYt, {
-          autoplay: true,
-          muted: trailerMuted,
-        })
-      : null;
+  // Sync play intent and start muted on auto-play whenever movie changes so browsers never block playback
+  useEffect(() => {
+    setUserClickedPlay(autoStartOnOpen);
+    setSessionMuted(trailerMode === 'auto' ? true : trailerMuted);
+  }, [movieTitle, validYt, validDirectVideo, trailerMode, autoStartOnOpen]);
+
+  // Keep local session mute synced when user toggles mute from settings or keyboard shortcut ('M')
+  useEffect(() => {
+    if (trailerMode !== 'auto') {
+      setSessionMuted(trailerMuted);
+    }
+  }, [trailerMuted, trailerMode]);
+
+  const sendYoutubeCommand = useCallback((func: 'mute' | 'unMute' | 'playVideo') => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage(
+        JSON.stringify({event: 'command', func, args: []}),
+        YOUTUBE_EMBED_ORIGIN,
+      );
+    } catch {
+      // Ignore cross-origin messaging errors before iframe finishes bootstrapping
+    }
+  }, []);
+
+  // Build stable YouTube embed URL per video key (always starts muted when autoplaying so autoplay succeeds)
+  // Toggling audio uses postMessage so the iframe never reloads back to 0:00
+  const initialIframeMuted = trailerMode === 'auto' ? true : trailerMuted;
+  const embedUrl = useMemo(() => {
+    if (!shouldMountPlayer || !validYt) return null;
+    return buildPrivacyYoutubeEmbedUrl(validYt, {
+      autoplay: true,
+      muted: initialIframeMuted,
+      enableJsApi: true,
+    });
+    // Intentionally omit `sessionMuted` so unmuting does not reload the iframe
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldMountPlayer, validYt, trailerMode]);
+
+  // Imperatively play direct <video> streams with automatic muted fallback if browser blocks unmuted autoplay
+  useEffect(() => {
+    if (!shouldMountPlayer || !validDirectVideo) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.muted = sessionMuted;
+    const attemptPlay = async () => {
+      try {
+        await video.play();
+      } catch {
+        // Browser blocked unmuted autoplay: fall back to muted and start immediately
+        video.muted = true;
+        setSessionMuted(true);
+        try {
+          await video.play();
+        } catch {
+          // User can still tap native video controls
+        }
+      }
+    };
+    void attemptPlay();
+    // Only trigger initial play sequence when source or mount state changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldMountPlayer, validDirectVideo]);
+
+  // Sync mute state seamlessly in place for both YouTube embeds and direct video streams
+  useEffect(() => {
+    if (!shouldMountPlayer) return;
+    if (validDirectVideo && videoRef.current) {
+      videoRef.current.muted = sessionMuted;
+      if (!sessionMuted && videoRef.current.paused) {
+        void videoRef.current.play().catch(() => {});
+      }
+    } else if (validYt) {
+      sendYoutubeCommand(sessionMuted ? 'mute' : 'unMute');
+      if (!sessionMuted) {
+        sendYoutubeCommand('playVideo');
+      }
+    }
+  }, [sessionMuted, shouldMountPlayer, validDirectVideo, validYt, sendYoutubeCommand]);
+
+  const handleToggleAudio = useCallback(() => {
+    const nextMuted = !sessionMuted;
+    setSessionMuted(nextMuted);
+
+    // Apply immediately inside the user gesture so mobile browsers allow unmuting reliably
+    if (validDirectVideo && videoRef.current) {
+      videoRef.current.muted = nextMuted;
+      if (!nextMuted) {
+        void videoRef.current.play().catch(() => {});
+      }
+    } else if (validYt) {
+      sendYoutubeCommand(nextMuted ? 'mute' : 'unMute');
+      if (!nextMuted) {
+        sendYoutubeCommand('playVideo');
+      }
+    }
+
+    if (nextMuted !== trailerMuted) {
+      onToggleMuted();
+    }
+  }, [sessionMuted, validDirectVideo, validYt, sendYoutubeCommand, trailerMuted, onToggleMuted]);
 
   const canSkipQueue = queueTotal > 1 && Boolean(onPrevTrailer && onNextTrailer);
 
@@ -99,7 +197,7 @@ export function TrailerPlayer({
           </p>
           <button
             type="button"
-            onClick={() => onChangeMode('click')}
+            onClick={() => onChangeMode('auto')}
             className="min-h-[40px] px-3.5 rounded-lg bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
           >
             {t.showtimes.trailerEnableBtn}
@@ -119,24 +217,43 @@ export function TrailerPlayer({
         <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black border border-black/15 dark:border-white/10">
           {embedUrl ? (
             <iframe
+              key={validYt || embedUrl}
+              ref={iframeRef}
               src={embedUrl}
               title={`${movieTitle} trailer`}
               className="w-full h-full border-0"
               referrerPolicy="strict-origin-when-cross-origin"
-              allow="autoplay; encrypted-media; picture-in-picture"
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
               allowFullScreen
             />
           ) : validDirectVideo ? (
             <video
-              key={`${validDirectVideo}-${trailerMuted ? 'm' : 'u'}`}
+              key={validDirectVideo}
+              ref={videoRef}
               src={validDirectVideo}
               controls
               autoPlay
-              muted={trailerMuted}
+              muted={sessionMuted}
               playsInline
+              onVolumeChange={(e) => {
+                const el = e.currentTarget;
+                setSessionMuted(el.muted || el.volume === 0);
+              }}
               className="w-full h-full object-contain bg-black"
             />
           ) : null}
+
+          {sessionMuted && (
+            <button
+              type="button"
+              onClick={handleToggleAudio}
+              aria-label={t.showtimes.trailerUnmuteBtn}
+              className="absolute top-3 left-3 z-10 min-h-[44px] px-3.5 rounded-xl bg-black/80 hover:bg-[#C81E2B] active:scale-[0.97] text-white backdrop-blur-xs border border-white/15 shadow-lg inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <VolumeX className="w-4 h-4 shrink-0 text-[#FF7A85]" />
+              <span>{t.showtimes.trailerUnmuteBtn}</span>
+            </button>
+          )}
         </div>
       ) : (
         <button
@@ -174,8 +291,8 @@ export function TrailerPlayer({
         <div className="flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#242429]">
           {(
             [
-              {id: 'click', label: t.showtimes.trailerModeClick},
               {id: 'auto', label: t.showtimes.trailerModeAuto},
+              {id: 'click', label: t.showtimes.trailerModeClick},
               {id: 'off', label: t.showtimes.trailerModeOff},
             ] as {id: TrailerMode; label: string}[]
           ).map((opt) => (
@@ -198,18 +315,18 @@ export function TrailerPlayer({
           {trailerMode !== 'off' && hasActiveTrailer && (
             <button
               type="button"
-              onClick={onToggleMuted}
-              aria-label={t.showtimes.trailerMutedLabel}
-              title={t.showtimes.trailerMutedLabel}
-              className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg bg-[#F6F6F8] dark:bg-[#242429] text-[11px] font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              onClick={handleToggleAudio}
+              aria-label={sessionMuted ? t.showtimes.trailerUnmuteBtn : t.showtimes.trailerMuteBtn}
+              title={sessionMuted ? t.showtimes.trailerUnmuteBtn : t.showtimes.trailerMuteBtn}
+              className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg bg-[#F6F6F8] dark:bg-[#242429] text-[11px] font-medium text-[#141417] dark:text-[#F5F5F7] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
-              {trailerMuted ? (
+              {sessionMuted ? (
                 <VolumeX className="w-4 h-4 text-[#C81E2B]" />
               ) : (
                 <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               )}
-              <span className="hidden lg:inline">
-                {validYt ? t.showtimes.trailerPrivacyYoutube : t.showtimes.trailerPrivacyDirect}
+              <span>
+                {sessionMuted ? t.showtimes.trailerUnmuteBtn : t.showtimes.trailerMuteBtn}
               </span>
             </button>
           )}

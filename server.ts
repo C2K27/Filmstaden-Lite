@@ -30,6 +30,9 @@ interface LiveMovieDTO {
   previewVideoUrl: string | null;
   youtubeKey: string | null;
   hasTrailer: boolean;
+  imdbId?: string | null;
+  imdbRating?: number | null;
+  imdbVotes?: number | null;
 }
 
 interface MoviesCacheEntry {
@@ -70,14 +73,24 @@ const searchCache = new Map<string, MoviesCacheEntry>();
 let appleRssPoolCache: {expiresAt: number; lang: 'sv' | 'en'; movies: LiveMovieDTO[]} | null = null;
 
 const UPCOMING_CACHE_TTL_MS = 30 * 60 * 1000;
-const ALLOWED_POSTER_HOST_RE = /^(is[1-5]-ssl\.mzstatic\.com|upload\.wikimedia\.org)$/i;
-const ALLOWED_VIDEO_HOST_RE = /^(video-ssl\.itunes\.apple\.com|mvod\.itunes\.apple\.com|audio-ssl\.itunes\.apple\.com)$/i;
+const UPCOMING_MEDIA_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const MAX_UPCOMING_MEDIA_CACHE = 300;
+const YOUTUBE_KEY_RE = /^[A-Za-z0-9_-]{11}$/;
+const ALLOWED_POSTER_HOST_RE =
+  /^(is[1-5]-ssl\.mzstatic\.com|upload\.wikimedia\.org|m\.media-amazon\.com)$/i;
+const ALLOWED_VIDEO_HOST_RE =
+  /^(video-ssl\.itunes\.apple\.com|mvod\.itunes\.apple\.com|audio-ssl\.itunes\.apple\.com)$/i;
 
 function sanitizePosterUrl(raw?: string | null): string | null {
   if (!raw || typeof raw !== 'string') return null;
   try {
     const u = new URL(raw);
-    if (u.protocol !== 'https:' || !ALLOWED_POSTER_HOST_RE.test(u.hostname)) {
+    if (
+      u.protocol !== 'https:' ||
+      u.username ||
+      u.password ||
+      !ALLOWED_POSTER_HOST_RE.test(u.hostname)
+    ) {
       return null;
     }
     return u.toString();
@@ -90,13 +103,24 @@ function sanitizeVideoUrl(raw?: string | null): string | null {
   if (!raw || typeof raw !== 'string') return null;
   try {
     const u = new URL(raw);
-    if (u.protocol !== 'https:' || !ALLOWED_VIDEO_HOST_RE.test(u.hostname)) {
+    if (
+      u.protocol !== 'https:' ||
+      u.username ||
+      u.password ||
+      !ALLOWED_VIDEO_HOST_RE.test(u.hostname)
+    ) {
       return null;
     }
     return u.toString();
   } catch {
     return null;
   }
+}
+
+function sanitizeYoutubeKey(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return YOUTUBE_KEY_RE.test(trimmed) ? trimmed : null;
 }
 
 function buildOfficialSearchUrl(title: string): string {
@@ -212,11 +236,27 @@ async function getSwedenMovies(lang: 'sv' | 'en', forceRefresh: boolean): Promis
     appleRssPoolCache = null;
   }
   const pool = await fetchAppleSwedenRssPool(lang);
+  const topMovies = pool.slice(0, 18);
+
+  // Enrich top Now Playing films concurrently with cached live IMDb ratings
+  const ratings = await runWithConcurrency(topMovies, 6, async (movie) =>
+    fetchImdbRatingSummary(movie.title, movie.releaseYear),
+  );
+  const enrichedMovies: LiveMovieDTO[] = topMovies.map((movie, idx) => {
+    const r = ratings[idx];
+    return {
+      ...movie,
+      imdbId: r?.imdbId || null,
+      imdbRating: r?.imdbRating ?? null,
+      imdbVotes: r?.imdbVotes ?? null,
+    };
+  });
+
   const entry: MoviesCacheEntry = {
     expiresAt: Date.now() + CACHE_TTL_MS,
     provider: 'apple',
     updatedAt: new Date().toISOString(),
-    movies: pool.slice(0, 18),
+    movies: enrichedMovies,
   };
   moviesCache.set(lang, entry);
   return entry;
@@ -369,7 +409,9 @@ function parseWikipediaYearFilms(wikitext: string, year: number, todayISO: strin
       }
     }
 
-    const dayMatch = row.match(/\|\s*(?:rowspan="\d+"\s*)?style="text-align:\s*center;"\s*\|\s*'''(\d{1,2})'''/);
+    const dayMatch = row.match(
+      /\|\s*(?:rowspan="\d+"\s*)?style="[^"]*text-align:\s*center[^"]*"\s*\|\s*'''(\d{1,2})'''/,
+    );
     if (dayMatch) {
       currentDay = Number(dayMatch[1]);
     }
@@ -404,6 +446,570 @@ function parseWikipediaYearFilms(wikitext: string, year: number, todayISO: strin
     });
   }
 
+  return results;
+}
+
+interface UpcomingMediaEnrichment {
+  posterUrl: string | null;
+  isPortraitPoster: boolean;
+  youtubeKey: string | null;
+  previewVideoUrl: string | null;
+  imdbId: string | null;
+  imdbRating: number | null;
+  imdbVotes: number | null;
+}
+
+const upcomingMediaCache = new Map<string, {expiresAt: number; data: UpcomingMediaEnrichment}>();
+
+const FAKE_TRAILER_REJECT_RE =
+  /\b(concept|fan[\s-]?made|fan[\s-]?trailer|fake|parody|spoof|ai[\s-]?generated|ai[\s-]?trailer|reaction|reacts|breakdown|explained|review|recap|ending explained|pitch meeting|honest trailer|ost|soundtrack|theme song|music video|lyric|full movie|behind the scenes|interview|podcast|cast reveal|announcement|rumor|leak|theory|analysis|mashup|edit|tribute|gameplay|walkthrough|episode|season \d+|screen culture|kh studio|royal trailer|teaserspro|stryder hd|ultra trailers|darth trailer|multiverse of trailers|visual studio|trailer expo|cycu1)\b/i;
+
+const OFFICIAL_TRAILER_CHANNEL_RE =
+  /\b(sony pictures|warner bros|universal pictures|paramount pictures|walt disney|disney|pixar|marvel|dc\b|20th century|searchlight|focus features|a24|neon|lionsgate|amazon mgm|mgm|apple tv|netflix|prime video|hulu|peacock|max\b|hbo|blumhouse|miramax|mubi|vertical|ifc films|magnolia|roadside attractions|bleecker street|angel studios|studiocanal|working title|briarcliff|saban|shout|filmstaden|sf studios|nordisk film|rotten tomatoes trailers|ign\b|kinocheck|one media|joblo|movieclips|filmselect|entertainment tonight|fandango|fandango at home)\b/i;
+
+const TRAILER_KEYWORD_RE = /\b(trailer|teaser|first look|official look|sneak peek)\b/i;
+
+function normalizeMediaTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function parseDurationSeconds(text?: string | null): number | null {
+  if (!text || typeof text !== 'string') return null;
+  const parts = text
+    .trim()
+    .split(':')
+    .map((p) => Number(p));
+  if (parts.some((n) => Number.isNaN(n) || n < 0)) return null;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return null;
+}
+
+function titlesStronglyMatch(movieTitle: string, candidateTitle: string): boolean {
+  const normMovie = normalizeMediaTitle(movieTitle);
+  const normCand = normalizeMediaTitle(candidateTitle);
+  if (!normMovie || !normCand) return false;
+  if (normMovie === normCand) return true;
+  const paddedCand = ` ${normCand} `;
+  if (paddedCand.includes(` ${normMovie} `)) return true;
+
+  const stopWords = new Set(['the', 'a', 'an', 'of', 'and', 'in', 'to', 'for', 'on', 'at']);
+  const movieTokens = normMovie.split(' ').filter((w) => w.length >= 2 && !stopWords.has(w));
+  if (movieTokens.length >= 2) {
+    const candTokens = new Set(normCand.split(' '));
+    return movieTokens.every((t) => candTokens.has(t));
+  }
+  return false;
+}
+
+interface ImdbRatingSummary {
+  imdbId: string | null;
+  imdbRating: number | null;
+  imdbVotes: number | null;
+}
+
+const imdbRatingCache = new Map<string, {expiresAt: number; data: ImdbRatingSummary}>();
+const MAX_IMDB_RATING_CACHE = 400;
+
+async function fetchImdbGraphqlRatingById(
+  imdbId: string,
+): Promise<{imdbRating: number | null; imdbVotes: number | null}> {
+  if (!/^tt\d{5,12}$/i.test(imdbId)) {
+    return {imdbRating: null, imdbVotes: null};
+  }
+  try {
+    const res = await fetch('https://caching.graphql.imdb.com/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'x-imdb-client-name': 'imdb-web-next',
+      },
+      body: JSON.stringify({
+        query: 'query ($id: ID!) { title(id: $id) { ratingsSummary { aggregateRating voteCount } } }',
+        variables: {id: imdbId},
+      }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return {imdbRating: null, imdbVotes: null};
+    const json = (await res.json()) as {
+      data?: {title?: {ratingsSummary?: {aggregateRating?: number | null; voteCount?: number | null}}};
+    };
+    const agg = json.data?.title?.ratingsSummary?.aggregateRating;
+    const votes = json.data?.title?.ratingsSummary?.voteCount;
+    return {
+      imdbRating:
+        typeof agg === 'number' && agg > 0 && agg <= 10 ? Math.round(agg * 10) / 10 : null,
+      imdbVotes: typeof votes === 'number' && votes > 0 ? votes : null,
+    };
+  } catch {
+    return {imdbRating: null, imdbVotes: null};
+  }
+}
+
+async function fetchImdbRatingSummary(
+  title: string,
+  releaseYear: number | null,
+  knownImdbId?: string | null,
+): Promise<ImdbRatingSummary> {
+  const cacheKey = `${normalizeMediaTitle(title)}:${releaseYear || ''}`;
+  const cached = imdbRatingCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  let imdbId: string | null =
+    knownImdbId && /^tt\d{5,12}$/i.test(knownImdbId) ? knownImdbId : null;
+
+  if (!imdbId) {
+    const slug = title
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 60);
+
+    if (slug) {
+      try {
+        const res = await fetch(
+          `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
+          {
+            headers: {
+              Accept: 'application/json',
+              'User-Agent': 'FilmstadenLite/1.0',
+            },
+            signal: AbortSignal.timeout(4000),
+          },
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            d?: {id?: string; l?: string; qid?: string; y?: number}[];
+          };
+          const items = Array.isArray(data.d) ? data.d : [];
+          const normTarget = normalizeMediaTitle(title);
+          const isMovieItem = (item: {id?: string; qid?: string}) =>
+            Boolean(item.id && /^tt\d{5,12}$/i.test(item.id)) &&
+            (item.qid === 'movie' || item.qid === 'tvMovie');
+
+          const matched =
+            items.find(
+              (item) =>
+                isMovieItem(item) &&
+                item.l &&
+                (normalizeMediaTitle(item.l) === normTarget ||
+                  titlesStronglyMatch(title, item.l)) &&
+                (!releaseYear || !item.y || Math.abs(item.y - releaseYear) <= 1),
+            ) ||
+            items.find(
+              (item) =>
+                isMovieItem(item) &&
+                item.l &&
+                (normalizeMediaTitle(item.l) === normTarget ||
+                  titlesStronglyMatch(title, item.l)),
+            ) ||
+            items.find(
+              (item) =>
+                isMovieItem(item) &&
+                (!releaseYear || !item.y || Math.abs(item.y - releaseYear) <= 1),
+            );
+          if (matched?.id) {
+            imdbId = matched.id;
+          }
+        }
+      } catch {
+        // Ignore transient IMDb suggestion failures
+      }
+    }
+  }
+
+  const rating = imdbId
+    ? await fetchImdbGraphqlRatingById(imdbId)
+    : {imdbRating: null, imdbVotes: null};
+
+  const summary: ImdbRatingSummary = {
+    imdbId,
+    imdbRating: rating.imdbRating,
+    imdbVotes: rating.imdbVotes,
+  };
+
+  if (imdbRatingCache.size >= MAX_IMDB_RATING_CACHE) {
+    const oldest = imdbRatingCache.keys().next().value;
+    if (oldest) imdbRatingCache.delete(oldest);
+  }
+  imdbRatingCache.set(cacheKey, {
+    expiresAt: Date.now() + UPCOMING_MEDIA_CACHE_TTL_MS,
+    data: summary,
+  });
+
+  return summary;
+}
+
+async function fetchImdbUpcomingPoster(
+  title: string,
+  releaseYear: number | null,
+): Promise<{imdbId: string | null; posterUrl: string | null; isPortrait: boolean}> {
+  const slug = title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 60);
+  if (!slug) return {imdbId: null, posterUrl: null, isPortrait: false};
+
+  try {
+    const res = await fetch(
+      `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
+      {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'FilmstadenLite/1.0',
+        },
+        signal: AbortSignal.timeout(4500),
+      },
+    );
+    if (!res.ok) return {imdbId: null, posterUrl: null, isPortrait: false};
+    const data = (await res.json()) as {
+      d?: {
+        id?: string;
+        l?: string;
+        qid?: string;
+        y?: number;
+        i?: {imageUrl?: string; width?: number; height?: number};
+      }[];
+    };
+    const items = Array.isArray(data.d) ? data.d : [];
+    const normTarget = normalizeMediaTitle(title);
+
+    const matchedMovies = items.filter((item) => {
+      if (!item.id || !/^tt\d{5,12}$/i.test(item.id) || !item.l) return false;
+      if (item.qid !== 'movie' && item.qid !== 'tvMovie') return false;
+      const normItem = normalizeMediaTitle(item.l);
+      const exactOrStrong = normItem === normTarget || titlesStronglyMatch(title, item.l);
+      if (!exactOrStrong) return false;
+      if (releaseYear && typeof item.y === 'number' && Math.abs(item.y - releaseYear) > 1) {
+        return false;
+      }
+      return true;
+    });
+
+    if (matchedMovies.length === 0) return {imdbId: null, posterUrl: null, isPortrait: false};
+
+    matchedMovies.sort((a, b) => {
+      const aExact = normalizeMediaTitle(a.l || '') === normTarget ? 0 : 1;
+      const bExact = normalizeMediaTitle(b.l || '') === normTarget ? 0 : 1;
+      if (aExact !== bExact) return aExact - bExact;
+      const aHasImg = a.i?.imageUrl ? 0 : 1;
+      const bHasImg = b.i?.imageUrl ? 0 : 1;
+      if (aHasImg !== bHasImg) return aHasImg - bHasImg;
+      const aPortrait = (a.i?.height || 0) >= (a.i?.width || 0) ? 0 : 1;
+      const bPortrait = (b.i?.height || 0) >= (b.i?.width || 0) ? 0 : 1;
+      if (aPortrait !== bPortrait) return aPortrait - bPortrait;
+      const aYearDiff =
+        releaseYear && typeof a.y === 'number' ? Math.abs(a.y - releaseYear) : 1;
+      const bYearDiff =
+        releaseYear && typeof b.y === 'number' ? Math.abs(b.y - releaseYear) : 1;
+      return aYearDiff - bYearDiff;
+    });
+
+    const best = matchedMovies[0];
+    const rawUrl = best.i?.imageUrl || '';
+    const resized = rawUrl ? rawUrl.replace(/\._V1_\.(jpg|jpeg|png)$/i, '._V1_QL75_UX600_.jpg') : '';
+    const posterUrl = resized ? sanitizePosterUrl(resized) || sanitizePosterUrl(rawUrl) : null;
+    const isPortrait = Boolean(
+      best.i?.height && best.i?.width && best.i.height >= best.i.width * 1.05,
+    );
+    return {imdbId: best.id || null, posterUrl, isPortrait};
+  } catch {
+    return {imdbId: null, posterUrl: null, isPortrait: false};
+  }
+}
+
+async function fetchYoutubeUpcomingTrailer(
+  title: string,
+  releaseYear: number | null,
+  studio: string | null,
+  director: string | null,
+): Promise<string | null> {
+  const query = `${title} ${releaseYear || ''} official trailer`.trim();
+  try {
+    const res = await fetch(
+      `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+      {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        signal: AbortSignal.timeout(5000),
+      },
+    );
+    if (!res.ok) return null;
+    const html = await res.text();
+    const match = html.match(/var ytInitialData = (\{[\s\S]*?\});<\/script>/);
+    if (!match) return null;
+
+    const json = JSON.parse(match[1]) as {
+      contents?: {
+        twoColumnSearchResultsRenderer?: {
+          primaryContents?: {
+            sectionListRenderer?: {
+              contents?: {
+                itemSectionRenderer?: {
+                  contents?: {
+                    videoRenderer?: {
+                      videoId?: string;
+                      title?: {runs?: {text?: string}[]};
+                      ownerText?: {runs?: {text?: string}[]};
+                      ownerBadges?: {metadataBadgeRenderer?: {style?: string}}[];
+                      lengthText?: {simpleText?: string};
+                    };
+                  }[];
+                };
+              }[];
+            };
+          };
+        };
+      };
+    };
+
+    const sections =
+      json.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer
+        ?.contents || [];
+
+    const normMovie = normalizeMediaTitle(title);
+    const movieWords = normMovie.split(' ').filter(Boolean);
+    const isShortAmbiguousTitle = movieWords.length <= 1 || normMovie.length <= 7;
+    const normStudio = studio ? normalizeMediaTitle(studio) : '';
+    const normDirector = director ? normalizeMediaTitle(director) : '';
+
+    let bestId: string | null = null;
+    let bestScore = 0;
+    let inspected = 0;
+
+    for (const sec of sections) {
+      for (const item of sec.itemSectionRenderer?.contents || []) {
+        const vr = item.videoRenderer;
+        if (!vr?.videoId) continue;
+        inspected++;
+        if (inspected > 12) break;
+
+        const videoId = sanitizeYoutubeKey(vr.videoId);
+        if (!videoId) continue;
+
+        const vTitle = (vr.title?.runs || []).map((r) => r.text || '').join('').trim();
+        const channel = (vr.ownerText?.runs || []).map((r) => r.text || '').join('').trim();
+        if (!vTitle || !TRAILER_KEYWORD_RE.test(vTitle)) continue;
+        if (FAKE_TRAILER_REJECT_RE.test(vTitle) || FAKE_TRAILER_REJECT_RE.test(channel)) {
+          continue;
+        }
+
+        const durSec = parseDurationSeconds(vr.lengthText?.simpleText);
+        if (durSec !== null && (durSec < 18 || durSec > 300)) continue;
+
+        if (!titlesStronglyMatch(title, vTitle)) continue;
+
+        // Reject trailers that explicitly reference a different release year
+        if (releaseYear) {
+          const yearsInTitle = [...vTitle.matchAll(/\b(19\d{2}|20\d{2})\b/g)].map((m) =>
+            Number(m[1]),
+          );
+          if (
+            yearsInTitle.length > 0 &&
+            !yearsInTitle.some((y) => Math.abs(y - releaseYear) <= 1)
+          ) {
+            continue;
+          }
+        }
+
+        const isVerified = Boolean(
+          (vr.ownerBadges || []).some((b) =>
+            /VERIFIED|OFFICIAL/i.test(b.metadataBadgeRenderer?.style || ''),
+          ),
+        );
+        const isKnownOfficialChannel = OFFICIAL_TRAILER_CHANNEL_RE.test(channel);
+        const normChannel = normalizeMediaTitle(channel);
+        const normVTitle = normalizeMediaTitle(vTitle);
+        const matchesStudio =
+          normStudio.length >= 3 &&
+          (normChannel.includes(normStudio.split(' ')[0]) ||
+            normStudio.includes(normChannel));
+        const matchesDirector =
+          normDirector.length >= 4 &&
+          (normVTitle.includes(normDirector) || normChannel.includes(normDirector));
+        const hasYearInTitle = Boolean(
+          releaseYear &&
+            (vTitle.includes(String(releaseYear)) || vTitle.includes(String(releaseYear - 1))),
+        );
+
+        // For short/single-word titles, require extra confirmation so generic titles never false-match
+        if (
+          isShortAmbiguousTitle &&
+          !hasYearInTitle &&
+          !isKnownOfficialChannel &&
+          !matchesStudio &&
+          !matchesDirector
+        ) {
+          continue;
+        }
+
+        let score = 0;
+        if (/\bofficial\b/i.test(vTitle)) score += 4;
+        if (/\btrailer\b/i.test(vTitle)) score += 3;
+        else if (/\bteaser|first look|sneak peek\b/i.test(vTitle)) score += 2;
+        if (isKnownOfficialChannel) score += 4;
+        if (isVerified) score += 2;
+        if (matchesStudio) score += 3;
+        if (matchesDirector) score += 2;
+        if (hasYearInTitle) score += 2;
+        if (durSec !== null && durSec >= 45 && durSec <= 210) score += 1;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestId = videoId;
+        }
+      }
+      if (inspected > 12) break;
+    }
+
+    return bestScore >= 6 ? bestId : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchItunesUpcomingMedia(
+  title: string,
+  releaseYear: number | null,
+): Promise<{posterUrl: string | null; previewVideoUrl: string | null}> {
+  try {
+    const res = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(title)}&media=movie&country=us&limit=6`,
+      {
+        headers: {Accept: 'application/json'},
+        signal: AbortSignal.timeout(4000),
+      },
+    );
+    if (!res.ok) return {posterUrl: null, previewVideoUrl: null};
+    const data = (await res.json()) as {results?: ItunesMovieItem[]};
+    const items = Array.isArray(data.results) ? data.results : [];
+    const normTarget = normalizeMediaTitle(title);
+
+    const match = items.find((item) => {
+      if (item.kind !== 'feature-movie' || !item.trackName) return false;
+      const normItem = normalizeMediaTitle(item.trackName);
+      if (normItem !== normTarget && !titlesStronglyMatch(title, item.trackName)) return false;
+      const y = item.releaseDate ? Number(item.releaseDate.slice(0, 4)) : null;
+      if (releaseYear && y && !Number.isNaN(y) && Math.abs(y - releaseYear) > 1) return false;
+      return true;
+    });
+
+    if (!match) return {posterUrl: null, previewVideoUrl: null};
+    const rawPoster = match.artworkUrl100
+      ? match.artworkUrl100.replace(/\/\d+x\d+bb\.(jpg|png)$/i, '/600x900bb.jpg')
+      : null;
+    return {
+      posterUrl: sanitizePosterUrl(rawPoster),
+      previewVideoUrl: sanitizeVideoUrl(match.previewUrl),
+    };
+  } catch {
+    return {posterUrl: null, previewVideoUrl: null};
+  }
+}
+
+async function enrichSingleUpcomingFilm(
+  item: RawUpcomingFilm,
+  releaseYear: number | null,
+  wikiPosterUrl: string | null,
+): Promise<UpcomingMediaEnrichment> {
+  const cacheKey = `${normalizeMediaTitle(item.displayTitle)}:${releaseYear || ''}`;
+  const cached = upcomingMediaCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const [imdbResult, youtubeKey] = await Promise.all([
+    fetchImdbUpcomingPoster(item.displayTitle, releaseYear),
+    fetchYoutubeUpcomingTrailer(item.displayTitle, releaseYear, item.studio, item.director),
+  ]);
+
+  const ratingSummary = imdbResult.imdbId
+    ? await fetchImdbRatingSummary(item.displayTitle, releaseYear, imdbResult.imdbId)
+    : {imdbId: null, imdbRating: null, imdbVotes: null};
+
+  let posterUrl = imdbResult.isPortrait ? imdbResult.posterUrl : null;
+  let isPortraitPoster = imdbResult.isPortrait;
+  const wikiIsCleanPoster = Boolean(wikiPosterUrl && !/\.svg(\.png)?(\?|$)/i.test(wikiPosterUrl));
+
+  if (!posterUrl && wikiIsCleanPoster) {
+    posterUrl = wikiPosterUrl;
+  }
+  if (!posterUrl && imdbResult.posterUrl) {
+    posterUrl = imdbResult.posterUrl;
+  }
+
+  let previewVideoUrl: string | null = null;
+  if (!posterUrl || (!youtubeKey && !previewVideoUrl)) {
+    const itunes = await fetchItunesUpcomingMedia(item.displayTitle, releaseYear);
+    if (!posterUrl && itunes.posterUrl) {
+      posterUrl = itunes.posterUrl;
+      isPortraitPoster = true;
+    }
+    if (!youtubeKey && itunes.previewVideoUrl) {
+      previewVideoUrl = itunes.previewVideoUrl;
+    }
+  }
+
+  if (!posterUrl && wikiPosterUrl) {
+    posterUrl = wikiPosterUrl;
+  }
+
+  const data: UpcomingMediaEnrichment = {
+    posterUrl,
+    isPortraitPoster,
+    youtubeKey,
+    previewVideoUrl,
+    imdbId: ratingSummary.imdbId,
+    imdbRating: ratingSummary.imdbRating,
+    imdbVotes: ratingSummary.imdbVotes,
+  };
+
+  if (upcomingMediaCache.size >= MAX_UPCOMING_MEDIA_CACHE) {
+    const oldestKey = upcomingMediaCache.keys().next().value;
+    if (oldestKey) upcomingMediaCache.delete(oldestKey);
+  }
+  upcomingMediaCache.set(cacheKey, {
+    expiresAt: Date.now() + UPCOMING_MEDIA_CACHE_TTL_MS,
+    data,
+  });
+
+  return data;
+}
+
+async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+
+  async function consume() {
+    while (nextIdx < items.length) {
+      const idx = nextIdx++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+
+  const workers = Array.from({length: Math.min(limit, items.length)}, () => consume());
+  await Promise.all(workers);
   return results;
 }
 
@@ -459,14 +1065,14 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
   upcomingRaw.sort((a, b) => a.releaseDateISO.localeCompare(b.releaseDateISO));
   const selected = upcomingRaw.slice(0, 24);
 
-  // Batch enrich selected titles in one MediaWiki query for real posters & clean plain-text extracts
+  // Batch enrich selected titles in one MediaWiki query for fair-use posters (pilicense=any) & clean synopses
   const enrichedByTitle = new Map<string, {posterUrl: string | null; extract: string}>();
   if (selected.length > 0) {
     try {
       const titlesParam = selected.map((m) => m.wikiTitle).join('|');
       const enrichUrl =
         `https://en.wikipedia.org/w/api.php?action=query&prop=pageimages|extracts` +
-        `&piprop=thumbnail&pithumbsize=600&exintro=1&explaintext=1&exsentences=3` +
+        `&piprop=thumbnail&pithumbsize=600&pilicense=any&exintro=1&explaintext=1&exsentences=3` +
         `&redirects=1&format=json&titles=${encodeURIComponent(titlesParam)}`;
       const enrichRes = await fetch(enrichUrl, {headers, signal: AbortSignal.timeout(8000)});
       if (enrichRes.ok) {
@@ -519,8 +1125,16 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
     }
   }
 
+  // Enrich with online IMDb posters, verified YouTube official trailers, and iTunes fallback
+  const mediaList = await runWithConcurrency(selected, 6, async (item) => {
+    const releaseYear = Number(item.releaseDateISO.slice(0, 4)) || null;
+    const wikiPoster = enrichedByTitle.get(item.wikiTitle)?.posterUrl || null;
+    return enrichSingleUpcomingFilm(item, releaseYear, wikiPoster);
+  });
+
   const movies: LiveMovieDTO[] = selected.map((item, idx) => {
     const extra = enrichedByTitle.get(item.wikiTitle);
+    const media = mediaList[idx];
     const synopsis =
       extra?.extract ||
       (item.studio
@@ -530,6 +1144,8 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
         : '');
     const genre = inferGenreFromText(`${item.displayTitle} ${synopsis}`, lang);
     const releaseYear = Number(item.releaseDateISO.slice(0, 4)) || null;
+    const youtubeKey = media?.youtubeKey || null;
+    const previewVideoUrl = media?.previewVideoUrl || null;
 
     return {
       id: `upcoming:${item.releaseDateISO}:${idx}:${item.displayTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
@@ -543,11 +1159,14 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
       releaseDateISO: item.releaseDateISO,
       isUpcoming: true,
       director: item.director,
-      posterUrl: extra?.posterUrl || null,
+      posterUrl: media?.posterUrl || extra?.posterUrl || null,
       officialSearchUrl: buildOfficialSearchUrl(item.displayTitle),
-      previewVideoUrl: null,
-      youtubeKey: null,
-      hasTrailer: false,
+      previewVideoUrl,
+      youtubeKey,
+      hasTrailer: Boolean(youtubeKey || previewVideoUrl),
+      imdbId: media?.imdbId || null,
+      imdbRating: media?.imdbRating ?? null,
+      imdbVotes: media?.imdbVotes ?? null,
     };
   });
 
@@ -857,7 +1476,7 @@ async function startServer() {
 
     try {
       const data = await getSwedenMovies(lang, forceRefresh);
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cache-Control', 'no-store');
       res.json({
         provider: data.provider,
         updatedAt: data.updatedAt,
@@ -878,7 +1497,7 @@ async function startServer() {
 
     try {
       const data = await fetchUpcomingMovies(lang, forceRefresh);
-      res.setHeader('Cache-Control', 'public, max-age=600');
+      res.setHeader('Cache-Control', 'no-store');
       res.json({
         provider: data.provider,
         updatedAt: data.updatedAt,
@@ -889,6 +1508,263 @@ async function startServer() {
         error: 'UPCOMING_UNAVAILABLE',
         movies: [],
       });
+    }
+  });
+
+  interface FilmDetailsDTO {
+    imdbId: string | null;
+    imdbRating: number | null;
+    imdbVotes: number | null;
+    runtimeMinutes: number | null;
+    ageRating: string | null;
+    genres: string[];
+    director: string | null;
+    writers: string[];
+    cast: string[];
+    synopsis: string | null;
+    posterUrl: string | null;
+    youtubeKey: string | null;
+    previewVideoUrl: string | null;
+    imdbUrl: string | null;
+  }
+
+  const filmDetailsCache = new Map<string, {expiresAt: number; details: FilmDetailsDTO}>();
+
+  app.get('/api/movies/details', async (req, res) => {
+    const rawTitle =
+      typeof req.query.title === 'string' ? req.query.title.trim().slice(0, 100) : '';
+    const rawYear = typeof req.query.year === 'string' ? Number(req.query.year) : NaN;
+    const year = !Number.isNaN(rawYear) && rawYear >= 1880 && rawYear <= 2100 ? rawYear : null;
+    const needTrailer = req.query.needTrailer === '1';
+
+    if (rawTitle.length < 2) {
+      res.status(400).json({error: 'INVALID_TITLE', details: null});
+      return;
+    }
+
+    const cacheKey = `${normalizeMediaTitle(rawTitle)}:${year || ''}:${needTrailer ? 't' : 'n'}`;
+    const cached = filmDetailsCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.json({details: cached.details});
+      return;
+    }
+
+    const slug = rawTitle
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 60);
+
+    try {
+      let imdbId: string | null = null;
+      let fallbackCast: string[] = [];
+      let fallbackPoster: string | null = null;
+
+      if (slug) {
+        const sugRes = await fetch(
+          `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
+          {
+            headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.0'},
+            signal: AbortSignal.timeout(4500),
+          },
+        ).catch(() => null);
+
+        if (sugRes && sugRes.ok) {
+          const sugData = (await sugRes.json()) as {
+            d?: {
+              id?: string;
+              l?: string;
+              qid?: string;
+              y?: number;
+              s?: string;
+              i?: {imageUrl?: string; width?: number; height?: number};
+            }[];
+          };
+          const items = Array.isArray(sugData.d) ? sugData.d : [];
+          const normTarget = normalizeMediaTitle(rawTitle);
+          const isMovieItem = (item: {id?: string; qid?: string}) =>
+            Boolean(item.id && /^tt\d{5,12}$/i.test(item.id)) &&
+            (item.qid === 'movie' || item.qid === 'tvMovie');
+
+          const matched =
+            items.find(
+              (item) =>
+                isMovieItem(item) &&
+                item.l &&
+                (normalizeMediaTitle(item.l) === normTarget || titlesStronglyMatch(rawTitle, item.l)) &&
+                (!year || !item.y || Math.abs(item.y - year) <= 1),
+            ) ||
+            items.find(
+              (item) =>
+                isMovieItem(item) && (!year || !item.y || Math.abs(item.y - year) <= 1),
+            ) ||
+            items.find(isMovieItem);
+
+          if (matched && matched.id) {
+            imdbId = matched.id;
+            if (typeof matched.s === 'string' && matched.s.trim()) {
+              fallbackCast = matched.s
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean)
+                .slice(0, 6);
+            }
+            if (matched.i?.imageUrl) {
+              const resized = matched.i.imageUrl.replace(
+                /\._V1_\.(jpg|jpeg|png)$/i,
+                '._V1_QL75_UX600_.jpg',
+              );
+              fallbackPoster = sanitizePosterUrl(resized) || sanitizePosterUrl(matched.i.imageUrl);
+            }
+          }
+        }
+      }
+
+      const [gqlResult, ytKey] = await Promise.all([
+        imdbId
+          ? fetch('https://caching.graphql.imdb.com/', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'User-Agent':
+                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'x-imdb-client-name': 'imdb-web-next',
+              },
+              body: JSON.stringify({
+                query: `query ($id: ID!) { title(id: $id) { id ratingsSummary { aggregateRating voteCount } runtime { seconds } certificate { rating } plot { plotText { plainText } } primaryImage { url width height } genres { genres { text } } principalCredits { category { text } credits { name { nameText { text } } } } } }`,
+                variables: {id: imdbId},
+              }),
+              signal: AbortSignal.timeout(5000),
+            })
+              .then(async (r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          : Promise.resolve(null),
+        needTrailer
+          ? fetchYoutubeUpcomingTrailer(rawTitle, year, null, null)
+          : Promise.resolve(null),
+      ]);
+
+      const tNode = (
+        gqlResult as {
+          data?: {
+            title?: {
+              ratingsSummary?: {aggregateRating?: number | null; voteCount?: number | null};
+              runtime?: {seconds?: number | null};
+              certificate?: {rating?: string | null};
+              plot?: {plotText?: {plainText?: string | null}};
+              primaryImage?: {url?: string | null};
+              genres?: {genres?: {text?: string | null}[]};
+              principalCredits?: {
+                category?: {text?: string | null};
+                credits?: {name?: {nameText?: {text?: string | null}}}[];
+              }[];
+            };
+          };
+        } | null
+      )?.data?.title;
+
+      const rawGqlPoster = tNode?.primaryImage?.url || null;
+      const resizedGqlPoster = rawGqlPoster
+        ? rawGqlPoster.replace(/\._V1_\.(jpg|jpeg|png)$/i, '._V1_QL75_UX600_.jpg')
+        : null;
+      let posterUrl =
+        sanitizePosterUrl(resizedGqlPoster) || sanitizePosterUrl(rawGqlPoster) || fallbackPoster;
+
+      let director: string | null = null;
+      let writers: string[] = [];
+      let cast: string[] = [];
+
+      for (const group of tNode?.principalCredits || []) {
+        const cat = (group.category?.text || '').toLowerCase();
+        const names = (group.credits || [])
+          .map((c) => c.name?.nameText?.text?.trim() || '')
+          .filter(Boolean);
+        if (names.length === 0) continue;
+        if (cat.includes('director') && !director) {
+          director = names.slice(0, 2).join(', ');
+        } else if (cat.includes('writer') && writers.length === 0) {
+          writers = names.slice(0, 3);
+        } else if ((cat.includes('star') || cat.includes('cast')) && cast.length === 0) {
+          cast = names.slice(0, 6);
+        }
+      }
+      if (cast.length === 0) {
+        cast = fallbackCast;
+      }
+
+      let previewVideoUrl: string | null = null;
+      if (!posterUrl || (needTrailer && !ytKey)) {
+        const itunes = await fetchItunesUpcomingMedia(rawTitle, year);
+        if (!posterUrl && itunes.posterUrl) posterUrl = itunes.posterUrl;
+        if (needTrailer && !ytKey && itunes.previewVideoUrl) {
+          previewVideoUrl = itunes.previewVideoUrl;
+        }
+      }
+
+      const runtimeSec = tNode?.runtime?.seconds;
+      const runtimeMinutes =
+        typeof runtimeSec === 'number' && runtimeSec > 60 ? Math.round(runtimeSec / 60) : null;
+      const aggRating = tNode?.ratingsSummary?.aggregateRating;
+      const voteCount = tNode?.ratingsSummary?.voteCount;
+
+      const details: FilmDetailsDTO = {
+        imdbId,
+        imdbRating:
+          typeof aggRating === 'number' && aggRating > 0 && aggRating <= 10
+            ? Math.round(aggRating * 10) / 10
+            : null,
+        imdbVotes: typeof voteCount === 'number' && voteCount > 0 ? voteCount : null,
+        runtimeMinutes,
+        ageRating:
+          typeof tNode?.certificate?.rating === 'string' && tNode.certificate.rating.trim()
+            ? tNode.certificate.rating.trim().slice(0, 20)
+            : null,
+        genres: (tNode?.genres?.genres || [])
+          .map((g) => g.text?.trim() || '')
+          .filter(Boolean)
+          .slice(0, 4),
+        director,
+        writers,
+        cast,
+        synopsis:
+          typeof tNode?.plot?.plotText?.plainText === 'string' &&
+          tNode.plot.plotText.plainText.trim()
+            ? tNode.plot.plotText.plainText.trim().slice(0, 500)
+            : null,
+        posterUrl,
+        youtubeKey: ytKey,
+        previewVideoUrl,
+        imdbUrl: imdbId ? `https://www.imdb.com/title/${encodeURIComponent(imdbId)}/` : null,
+      };
+
+      if (filmDetailsCache.size >= 300) {
+        const oldest = filmDetailsCache.keys().next().value;
+        if (oldest) filmDetailsCache.delete(oldest);
+      }
+      filmDetailsCache.set(cacheKey, {
+        expiresAt: Date.now() + UPCOMING_MEDIA_CACHE_TTL_MS,
+        details,
+      });
+
+      if (details.imdbId || details.imdbRating) {
+        const ratingKey = `${normalizeMediaTitle(rawTitle)}:${year || ''}`;
+        imdbRatingCache.set(ratingKey, {
+          expiresAt: Date.now() + UPCOMING_MEDIA_CACHE_TTL_MS,
+          data: {
+            imdbId: details.imdbId,
+            imdbRating: details.imdbRating,
+            imdbVotes: details.imdbVotes,
+          },
+        });
+      }
+
+      res.setHeader('Cache-Control', 'no-cache');
+      res.json({details});
+    } catch {
+      res.status(502).json({error: 'DETAILS_UNAVAILABLE', details: null});
     }
   });
 

@@ -20,6 +20,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'stockholm',
     cityName: {sv: 'Stockholm', en: 'Stockholm'},
     address: 'Kungsgatan 16, Stockholm',
+    lat: 59.3358,
+    lng: 18.0679,
     screensCount: 5,
     formats: ['Standard', 'VIP', 'Dolby Atmos'],
     accessibility: {
@@ -34,6 +36,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'stockholm',
     cityName: {sv: 'Stockholm', en: 'Stockholm'},
     address: 'Råsta Strandväg 19A, Solna',
+    lat: 59.3704,
+    lng: 18.0033,
     screensCount: 15,
     formats: ['Standard', 'IMAX', 'Dolby Atmos', 'VIP', '3D'],
     accessibility: {
@@ -48,6 +52,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'stockholm',
     cityName: {sv: 'Stockholm', en: 'Stockholm'},
     address: 'Hötorget, Stockholm',
+    lat: 59.335,
+    lng: 18.0628,
     screensCount: 14,
     formats: ['Standard', 'Dolby Atmos', '3D'],
     accessibility: {
@@ -62,6 +68,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'stockholm',
     cityName: {sv: 'Stockholm', en: 'Stockholm'},
     address: 'Medborgarplatsen 2, Stockholm',
+    lat: 59.3144,
+    lng: 18.0715,
     screensCount: 10,
     formats: ['Standard', 'Dolby Atmos'],
     accessibility: {
@@ -76,6 +84,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'goteborg',
     cityName: {sv: 'Göteborg', en: 'Gothenburg'},
     address: 'Skånegatan 16B, Göteborg',
+    lat: 57.7024,
+    lng: 11.9818,
     screensCount: 14,
     formats: ['Standard', 'IMAX', 'Dolby Atmos', 'VIP', '3D'],
     accessibility: {
@@ -90,6 +100,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'goteborg',
     cityName: {sv: 'Göteborg', en: 'Gothenburg'},
     address: 'Kungstorget 2, Göteborg',
+    lat: 57.7037,
+    lng: 11.9686,
     screensCount: 10,
     formats: ['Standard', 'Dolby Atmos'],
     accessibility: {
@@ -104,6 +116,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'goteborg',
     cityName: {sv: 'Göteborg', en: 'Gothenburg'},
     address: 'Götaplatsen 9, Göteborg',
+    lat: 57.6974,
+    lng: 11.9794,
     screensCount: 4,
     formats: ['Standard', 'VIP'],
     accessibility: {
@@ -118,6 +132,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'malmo',
     cityName: {sv: 'Malmö', en: 'Malmö'},
     address: 'Storgatan 22, Malmö',
+    lat: 55.5993,
+    lng: 13.0017,
     screensCount: 8,
     formats: ['Standard', 'Dolby Atmos'],
     accessibility: {
@@ -132,6 +148,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'malmo',
     cityName: {sv: 'Malmö', en: 'Malmö'},
     address: 'Fredsgatan 14, Malmö',
+    lat: 55.6096,
+    lng: 13.0216,
     screensCount: 5,
     formats: ['Standard', '3D'],
     accessibility: {
@@ -146,6 +164,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'malmo',
     cityName: {sv: 'Malmö', en: 'Malmö'},
     address: 'Södra Förstadsgatan 37, Malmö',
+    lat: 55.5955,
+    lng: 13.0044,
     screensCount: 1,
     formats: ['Standard', 'Dolby Atmos'],
     accessibility: {
@@ -160,6 +180,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'uppsala',
     cityName: {sv: 'Uppsala', en: 'Uppsala'},
     address: 'Dragarbrunnsgatan 44, Uppsala',
+    lat: 59.8586,
+    lng: 17.6418,
     screensCount: 12,
     formats: ['Standard', 'IMAX', 'Dolby Atmos', 'VIP'],
     accessibility: {
@@ -174,6 +196,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'linkoping',
     cityName: {sv: 'Linköping', en: 'Linköping'},
     address: 'Ågatan 39, Linköping',
+    lat: 58.4126,
+    lng: 15.6238,
     screensCount: 8,
     formats: ['Standard', 'Dolby Atmos', '3D'],
     accessibility: {
@@ -188,6 +212,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'lund',
     cityName: {sv: 'Lund', en: 'Lund'},
     address: 'Västra Mårtensgatan 12, Lund',
+    lat: 55.702,
+    lng: 13.1927,
     screensCount: 7,
     formats: ['Standard', 'Dolby Atmos'],
     accessibility: {
@@ -202,6 +228,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'orebro',
     cityName: {sv: 'Örebro', en: 'Örebro'},
     address: 'Drottninggatan 6, Örebro',
+    lat: 59.2747,
+    lng: 15.2127,
     screensCount: 10,
     formats: ['Standard', 'Dolby Atmos', 'VIP', '3D'],
     accessibility: {
@@ -216,6 +244,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'vasteras',
     cityName: {sv: 'Västerås', en: 'Västerås'},
     address: 'Smedjegatan 3, Västerås',
+    lat: 59.6104,
+    lng: 16.5444,
     screensCount: 7,
     formats: ['Standard', 'Dolby Atmos'],
     accessibility: {
@@ -230,6 +260,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'helsingborg',
     cityName: {sv: 'Helsingborg', en: 'Helsingborg'},
     address: 'Mäster Palms plats 10, Helsingborg',
+    lat: 56.0405,
+    lng: 12.6997,
     screensCount: 7,
     formats: ['Standard', 'Dolby Atmos', '3D'],
     accessibility: {
@@ -244,6 +276,8 @@ export const DEFAULT_THEATERS: Theater[] = [
     cityId: 'umea',
     cityName: {sv: 'Umeå', en: 'Umeå'},
     address: 'Östra Rådhusgatan 2D, Umeå',
+    lat: 63.8256,
+    lng: 20.2644,
     screensCount: 9,
     formats: ['Standard', 'Dolby Atmos', 'VIP'],
     accessibility: {

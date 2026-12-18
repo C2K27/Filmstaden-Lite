@@ -1,5 +1,5 @@
 import {Film} from 'lucide-react';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 
 interface MoviePosterProps {
   src: string;
@@ -10,6 +10,10 @@ interface MoviePosterProps {
 
 export function MoviePoster({src, title, accentTone = '#2A2A32', className = ''}: MoviePosterProps) {
   const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
 
   if (hasError || !src) {
     return (

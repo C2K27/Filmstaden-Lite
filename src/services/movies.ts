@@ -1,9 +1,16 @@
-import type {LiveMovie, ResolvedLanguage} from '../types/cinema';
+import type {FilmDetails, LiveMovie, ResolvedLanguage} from '../types/cinema';
 
-const MOVIES_CACHE_PREFIX = 'fslite_live_movies_v1_';
-const UPCOMING_CACHE_PREFIX = 'fslite_upcoming_movies_v1_';
+const MOVIES_CACHE_PREFIX = 'fslite_live_movies_v2_';
+const LEGACY_MOVIES_CACHE_PREFIXES = ['fslite_live_movies_v1_'];
+const UPCOMING_CACHE_PREFIX = 'fslite_upcoming_movies_v4_';
+const LEGACY_UPCOMING_CACHE_PREFIXES = [
+  'fslite_upcoming_movies_v1_',
+  'fslite_upcoming_movies_v2_',
+  'fslite_upcoming_movies_v3_',
+];
 const YOUTUBE_KEY_RE = /^[A-Za-z0-9_-]{11}$/;
-const ALLOWED_POSTER_HOST_RE = /^(is[1-5]-ssl\.mzstatic\.com|upload\.wikimedia\.org)$/i;
+const ALLOWED_POSTER_HOST_RE =
+  /^(is[1-5]-ssl\.mzstatic\.com|upload\.wikimedia\.org|m\.media-amazon\.com)$/i;
 const ALLOWED_VIDEO_HOST_RE =
   /^(video-ssl\.itunes\.apple\.com|mvod\.itunes\.apple\.com|audio-ssl\.itunes\.apple\.com)$/i;
 
@@ -31,7 +38,14 @@ function sanitizeDirectPosterUrl(raw?: string | null): string | null {
   if (!raw || typeof raw !== 'string') return null;
   try {
     const u = new URL(raw);
-    if (u.protocol !== 'https:' || !ALLOWED_POSTER_HOST_RE.test(u.hostname)) return null;
+    if (
+      u.protocol !== 'https:' ||
+      u.username ||
+      u.password ||
+      !ALLOWED_POSTER_HOST_RE.test(u.hostname)
+    ) {
+      return null;
+    }
     return u.toString();
   } catch {
     return null;
@@ -42,7 +56,14 @@ function sanitizeDirectVideoUrl(raw?: string | null): string | null {
   if (!raw || typeof raw !== 'string') return null;
   try {
     const u = new URL(raw);
-    if (u.protocol !== 'https:' || !ALLOWED_VIDEO_HOST_RE.test(u.hostname)) return null;
+    if (
+      u.protocol !== 'https:' ||
+      u.username ||
+      u.password ||
+      !ALLOWED_VIDEO_HOST_RE.test(u.hostname)
+    ) {
+      return null;
+    }
     return u.toString();
   } catch {
     return null;
@@ -51,7 +72,7 @@ function sanitizeDirectVideoUrl(raw?: string | null): string | null {
 
 export function buildPrivacyYoutubeEmbedUrl(
   youtubeKey: string,
-  options: {autoplay: boolean; muted: boolean},
+  options: {autoplay: boolean; muted: boolean; enableJsApi?: boolean},
 ): string | null {
   if (!isValidYoutubeKey(youtubeKey)) return null;
   const params = new URLSearchParams({
@@ -61,6 +82,12 @@ export function buildPrivacyYoutubeEmbedUrl(
     autoplay: options.autoplay ? '1' : '0',
     mute: options.muted ? '1' : '0',
   });
+  if (options.enableJsApi !== false) {
+    params.set('enablejsapi', '1');
+    if (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
+      params.set('origin', window.location.origin);
+    }
+  }
   return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtubeKey.trim())}?${params.toString()}`;
 }
 
@@ -87,8 +114,16 @@ export function saveCachedLiveMovies(lang: ResolvedLanguage, payload: LiveMovies
 export function clearCachedLiveMovies(): void {
   localStorage.removeItem(`${MOVIES_CACHE_PREFIX}sv`);
   localStorage.removeItem(`${MOVIES_CACHE_PREFIX}en`);
+  for (const prefix of LEGACY_MOVIES_CACHE_PREFIXES) {
+    localStorage.removeItem(`${prefix}sv`);
+    localStorage.removeItem(`${prefix}en`);
+  }
   localStorage.removeItem(`${UPCOMING_CACHE_PREFIX}sv`);
   localStorage.removeItem(`${UPCOMING_CACHE_PREFIX}en`);
+  for (const prefix of LEGACY_UPCOMING_CACHE_PREFIXES) {
+    localStorage.removeItem(`${prefix}sv`);
+    localStorage.removeItem(`${prefix}en`);
+  }
 }
 
 export function loadCachedUpcomingMovies(lang: ResolvedLanguage): LiveMoviesPayload | null {
@@ -96,7 +131,10 @@ export function loadCachedUpcomingMovies(lang: ResolvedLanguage): LiveMoviesPayl
     const raw = localStorage.getItem(`${UPCOMING_CACHE_PREFIX}${lang}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LiveMoviesPayload;
-    if (!parsed || !Array.isArray(parsed.movies)) return null;
+    if (!parsed || !Array.isArray(parsed.movies) || parsed.movies.length === 0) return null;
+    // Drop stale cache snapshots that contain zero posters and zero trailers
+    const hasAnyMedia = parsed.movies.some((m) => Boolean(m.posterUrl || m.hasTrailer));
+    if (!hasAnyMedia) return null;
     return parsed;
   } catch {
     return null;
@@ -263,11 +301,12 @@ export async function fetchLiveMovies(
   lang: ResolvedLanguage,
   forceRefresh = false,
 ): Promise<LiveMoviesPayload> {
-  const query = new URLSearchParams({lang});
+  const query = new URLSearchParams({lang, v: '2'});
   if (forceRefresh) query.set('refresh', '1');
   try {
     const res = await fetch(`/api/movies?${query.toString()}`, {
       headers: {Accept: 'application/json'},
+      cache: 'no-store',
     });
     const contentType = res.headers.get('content-type') || '';
     if (res.ok && contentType.includes('application/json')) {
@@ -382,7 +421,9 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
           currentMonth = MONTH_NAME_TO_NUM[ariaM[1].toLowerCase()];
           currentDay = 0;
         }
-        const dayM = row.match(/\|\s*(?:rowspan="\d+"\s*)?style="text-align:\s*center;"\s*\|\s*'''(\d{1,2})'''/);
+        const dayM = row.match(
+          /\|\s*(?:rowspan="\d+"\s*)?style="[^"]*text-align:\s*center[^"]*"\s*\|\s*'''(\d{1,2})'''/,
+        );
         if (dayM) currentDay = Number(dayM[1]);
         if (currentMonth < 1 || currentMonth > 12 || currentDay < 1 || currentDay > 31) continue;
 
@@ -412,13 +453,13 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
     .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
     .slice(0, 20);
 
-  // Enrich with Wikipedia posters and short synopses directly (CORS-friendly with origin=*)
+  // Enrich with Wikipedia fair-use posters (pilicense=any) and short synopses directly (CORS-friendly with origin=*)
   const metaByWikiTitle = new Map<string, {posterUrl: string | null; synopsis: string}>();
   if (unique.length > 0) {
     try {
       const titlesParam = unique.map((item) => item.wikiTitle).join('|');
       const infoRes = await fetch(
-        `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(titlesParam)}&prop=pageimages|extracts&piprop=thumbnail&pithumbsize=500&exintro=1&explaintext=1&exsentences=2&redirects=1&format=json&origin=*`,
+        `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(titlesParam)}&prop=pageimages|extracts&piprop=thumbnail&pithumbsize=600&pilicense=any&exintro=1&explaintext=1&exsentences=2&redirects=1&format=json&origin=*`,
       );
       if (infoRes.ok) {
         const infoJson = (await infoRes.json()) as {
@@ -461,9 +502,54 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
     }
   }
 
+  // Enrich standalone direct upcoming entries with CORS-friendly Apple iTunes posters & trailers where available
+  const itunesByTitle = new Map<string, {posterUrl: string | null; previewVideoUrl: string | null}>();
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  await Promise.all(
+    unique.slice(0, 12).map(async (item) => {
+      try {
+        const releaseYear = Number(item.dateISO.slice(0, 4)) || null;
+        const res = await fetch(
+          `https://itunes.apple.com/search?term=${encodeURIComponent(item.title)}&media=movie&country=us&limit=5`,
+          {headers: {Accept: 'application/json'}},
+        );
+        if (!res.ok) return;
+        const json = (await res.json()) as {results?: ItunesSearchItem[]};
+        const target = norm(item.title);
+        const matched = (json.results || []).find((entry) => {
+          if (entry.kind !== 'feature-movie' || !entry.trackName) return false;
+          const cand = norm(entry.trackName);
+          if (cand !== target && !` ${cand} `.includes(` ${target} `)) return false;
+          const y = entry.releaseDate ? Number(entry.releaseDate.slice(0, 4)) : null;
+          if (releaseYear && y && !Number.isNaN(y) && Math.abs(y - releaseYear) > 1) return false;
+          return true;
+        });
+        if (!matched) return;
+        const rawPoster = matched.artworkUrl100
+          ? matched.artworkUrl100.replace(/\/\d+x\d+bb\.(jpg|png)$/i, '/600x900bb.jpg')
+          : null;
+        itunesByTitle.set(item.wikiTitle, {
+          posterUrl: sanitizeDirectPosterUrl(rawPoster),
+          previewVideoUrl: sanitizeDirectVideoUrl(matched.previewUrl),
+        });
+      } catch {
+        // Ignore individual enrichment failures
+      }
+    }),
+  );
+
   const movies: LiveMovie[] = unique.map((item, idx) => {
     const meta = metaByWikiTitle.get(item.wikiTitle);
+    const itunes = itunesByTitle.get(item.wikiTitle);
     const synopsis = meta?.synopsis || '';
+    const previewVideoUrl = itunes?.previewVideoUrl || null;
     return {
       id: `upcoming:${item.dateISO}:${idx}:${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
       provider: 'upcoming',
@@ -476,11 +562,11 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
       releaseDateISO: item.dateISO,
       isUpcoming: true,
       director: item.director,
-      posterUrl: meta?.posterUrl || null,
+      posterUrl: meta?.posterUrl || itunes?.posterUrl || null,
       officialSearchUrl: `https://www.filmstaden.se/sok/?q=${encodeURIComponent(item.title)}`,
-      previewVideoUrl: null,
+      previewVideoUrl,
       youtubeKey: null,
-      hasTrailer: false,
+      hasTrailer: Boolean(previewVideoUrl),
     };
   });
 
@@ -495,11 +581,12 @@ export async function fetchUpcomingMovies(
   lang: ResolvedLanguage,
   forceRefresh = false,
 ): Promise<LiveMoviesPayload> {
-  const query = new URLSearchParams({lang});
+  const query = new URLSearchParams({lang, v: '4'});
   if (forceRefresh) query.set('refresh', '1');
   try {
     const res = await fetch(`/api/movies/upcoming?${query.toString()}`, {
       headers: {Accept: 'application/json'},
+      cache: 'no-store',
     });
     const contentType = res.headers.get('content-type') || '';
     if (res.ok && contentType.includes('application/json')) {
@@ -516,5 +603,57 @@ export async function fetchUpcomingMovies(
   const direct = await fetchDirectUpcomingMovies(lang);
   saveCachedUpcomingMovies(lang, direct);
   return direct;
+}
+
+const filmDetailsMemoryCache = new Map<string, FilmDetails | null>();
+
+export async function fetchFilmDetails(
+  title: string,
+  options?: {year?: number | null; needTrailer?: boolean; signal?: AbortSignal},
+): Promise<FilmDetails | null> {
+  const cleanTitle = title.trim().slice(0, 100);
+  if (cleanTitle.length < 2) return null;
+  const year = options?.year ?? null;
+  const needTrailer = Boolean(options?.needTrailer);
+  const cacheKey = `${cleanTitle.toLowerCase()}:${year || ''}:${needTrailer ? 't' : 'n'}`;
+
+  if (filmDetailsMemoryCache.has(cacheKey)) {
+    return filmDetailsMemoryCache.get(cacheKey) || null;
+  }
+
+  const params = new URLSearchParams({title: cleanTitle});
+  if (year) params.set('year', String(year));
+  if (needTrailer) params.set('needTrailer', '1');
+
+  try {
+    const res = await fetch(`/api/movies/details?${params.toString()}`, {
+      headers: {Accept: 'application/json'},
+      cache: 'no-cache',
+      signal: options?.signal,
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      const json = (await res.json()) as {details?: FilmDetails | null};
+      const raw = json.details || null;
+      if (raw) {
+        const sanitized: FilmDetails = {
+          ...raw,
+          posterUrl: sanitizeDirectPosterUrl(raw.posterUrl),
+          previewVideoUrl: sanitizeDirectVideoUrl(raw.previewVideoUrl),
+          youtubeKey: isValidYoutubeKey(raw.youtubeKey) ? raw.youtubeKey : null,
+          imdbUrl:
+            raw.imdbUrl && /^https:\/\/www\.imdb\.com\/title\/tt\d{5,12}\/$/i.test(raw.imdbUrl)
+              ? raw.imdbUrl
+              : null,
+        };
+        filmDetailsMemoryCache.set(cacheKey, sanitized);
+        return sanitized;
+      }
+    }
+  } catch (err) {
+    if (options?.signal?.aborted) throw err;
+  }
+
+  return null;
 }
 

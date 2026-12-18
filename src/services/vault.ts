@@ -6,6 +6,7 @@ import type {LiveMovie, StoredTicket, UserPreferences} from '../types/cinema';
 const TICKETS_KEY = 'fslite_tickets_vault_v1';
 const PREFS_KEY = 'fslite_prefs_v1';
 const WATCHLIST_KEY = 'fslite_watchlist_v1';
+const TRAILER_AUTOPLAY_MIGRATION_KEY = 'fslite_trailer_autoplay_v2_migrated';
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   language: 'system',
@@ -14,7 +15,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   selectedTheaterId: 'all',
   favoriteTheaterIds: [],
   privacyBlurDefault: false,
-  trailerMode: 'click',
+  trailerMode: 'auto',
   trailerMuted: true,
   movieViewMode: 'grid',
   hapticsMode: 'all',
@@ -39,9 +40,36 @@ export function loadPreferences(): UserPreferences {
       parsed.hapticsStrength === 'strong'
         ? parsed.hapticsStrength
         : DEFAULT_PREFERENCES.hapticsStrength;
+
+    let trailerMode =
+      parsed.trailerMode === 'auto' ||
+      parsed.trailerMode === 'click' ||
+      parsed.trailerMode === 'off'
+        ? parsed.trailerMode
+        : DEFAULT_PREFERENCES.trailerMode;
+    let trailerMuted =
+      typeof parsed.trailerMuted === 'boolean'
+        ? parsed.trailerMuted
+        : DEFAULT_PREFERENCES.trailerMuted;
+
+    // One-time migration from legacy default ('click') to muted autoplay ('auto')
+    try {
+      if (!localStorage.getItem(TRAILER_AUTOPLAY_MIGRATION_KEY)) {
+        if (trailerMode === 'click') {
+          trailerMode = 'auto';
+          trailerMuted = true;
+        }
+        localStorage.setItem(TRAILER_AUTOPLAY_MIGRATION_KEY, '1');
+      }
+    } catch {
+      // Ignore storage availability errors
+    }
+
     return {
       ...DEFAULT_PREFERENCES,
       ...parsed,
+      trailerMode,
+      trailerMuted,
       movieViewMode: parsed.movieViewMode === 'list' ? 'list' : 'grid',
       hapticsMode,
       hapticsStrength,

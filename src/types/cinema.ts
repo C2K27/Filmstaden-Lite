@@ -34,6 +34,8 @@ export interface Theater {
   cityId: CityId;
   cityName: LocalizedText;
   address: string;
+  lat: number;
+  lng: number;
   screensCount: number;
   formats: ScreeningFormat[];
   accessibility: LocalizedText;
@@ -76,6 +78,9 @@ export interface LiveMovie {
   previewVideoUrl: string | null;
   youtubeKey: string | null;
   hasTrailer: boolean;
+  imdbId?: string | null;
+  imdbRating?: number | null;
+  imdbVotes?: number | null;
 }
 
 export interface Screening {
@@ -125,6 +130,23 @@ export interface ImdbLookupResult {
   year: number | null;
   cast: string | null;
   url: string;
+}
+
+export interface FilmDetails {
+  imdbId: string | null;
+  imdbRating: number | null;
+  imdbVotes: number | null;
+  runtimeMinutes: number | null;
+  ageRating: string | null;
+  genres: string[];
+  director: string | null;
+  writers: string[];
+  cast: string[];
+  synopsis: string | null;
+  posterUrl: string | null;
+  youtubeKey: string | null;
+  previewVideoUrl: string | null;
+  imdbUrl: string | null;
 }
 
 export type PremiereReminderStage = 'day_before' | 'premiere_day';

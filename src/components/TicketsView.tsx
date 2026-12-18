@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Camera,
   Check,
   CheckCircle2,
@@ -44,6 +45,9 @@ const TICKET_PRESS_SPRING = {
   damping: 28,
 };
 
+const SHORT_MONTHS_SV = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];
+const SHORT_MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 interface TicketsViewProps {
   tickets: StoredTicket[];
   letterboxdEntries: LetterboxdEntry[];
@@ -74,6 +78,8 @@ export function TicketsView({
   const [maskQr, setMaskQr] = useState(privacyBlurDefault);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [showPast, setShowPast] = useState(false);
+  const [showYearReview, setShowYearReview] = useState(false);
+  const [selectedStatsYear, setSelectedStatsYear] = useState<string>('all');
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   useEffect(() => {
@@ -95,6 +101,113 @@ export function TicketsView({
     old.sort((a, b) => `${b.dateISO} ${b.time}`.localeCompare(`${a.dateISO} ${a.time}`));
     return {upcoming: up, past: old};
   }, [tickets]);
+
+  const availableYears = useMemo(() => {
+    const years = new Set<string>();
+    for (const tk of tickets) {
+      const m = tk.dateISO.match(/^(\d{4})-/);
+      if (m) years.add(m[1]);
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [tickets]);
+
+  const effectiveStatsYear =
+    selectedStatsYear !== 'all' && !availableYears.includes(selectedStatsYear)
+      ? 'all'
+      : selectedStatsYear;
+
+  const cinemaStats = useMemo(() => {
+    const scoped =
+      effectiveStatsYear === 'all'
+        ? tickets
+        : tickets.filter((tk) => tk.dateISO.startsWith(`${effectiveStatsYear}-`));
+
+    const uniqueFilms = new Set<string>();
+    const theaterCounts = new Map<string, number>();
+    const monthCounts = new Array<number>(12).fill(0);
+    const ratedFilms: {id: string; title: string; rating: number; dateISO: string; theaterName: string}[] = [];
+
+    for (const tk of scoped) {
+      const normTitle = tk.movieTitle.trim().toLowerCase();
+      if (normTitle) uniqueFilms.add(normTitle);
+
+      const theaterName = tk.theaterName.trim();
+      if (theaterName) {
+        theaterCounts.set(theaterName, (theaterCounts.get(theaterName) || 0) + 1);
+      }
+
+      const monthMatch = tk.dateISO.match(/^\d{4}-(\d{2})-/);
+      if (monthMatch) {
+        const mIdx = Number(monthMatch[1]) - 1;
+        if (mIdx >= 0 && mIdx < 12) monthCounts[mIdx] += 1;
+      }
+
+      const lbMatch = findLetterboxdMatch(letterboxdEntries, tk.movieTitle);
+      const effectiveRating = tk.userRating ?? lbMatch?.rating;
+      if (typeof effectiveRating === 'number' && effectiveRating > 0) {
+        ratedFilms.push({
+          id: tk.id,
+          title: tk.movieTitle,
+          rating: effectiveRating,
+          dateISO: tk.dateISO,
+          theaterName: tk.theaterName,
+        });
+      }
+    }
+
+    let favoriteTheater = '';
+    let favoriteTheaterCount = 0;
+    for (const [name, count] of theaterCounts.entries()) {
+      if (count > favoriteTheaterCount) {
+        favoriteTheater = name;
+        favoriteTheaterCount = count;
+      }
+    }
+
+    let busiestMonthIdx = -1;
+    let busiestMonthCount = 0;
+    monthCounts.forEach((count, idx) => {
+      if (count > busiestMonthCount) {
+        busiestMonthCount = count;
+        busiestMonthIdx = idx;
+      }
+    });
+
+    const maxMonthCount = Math.max(1, ...monthCounts);
+    const avgRating =
+      ratedFilms.length > 0
+        ? ratedFilms.reduce((sum, item) => sum + item.rating, 0) / ratedFilms.length
+        : null;
+
+    const topRatedMap = new Map<string, (typeof ratedFilms)[number]>();
+    for (const entry of ratedFilms) {
+      const key = entry.title.trim().toLowerCase();
+      const prev = topRatedMap.get(key);
+      if (!prev || entry.rating > prev.rating) {
+        topRatedMap.set(key, entry);
+      }
+    }
+    const topRated = Array.from(topRatedMap.values())
+      .sort((a, b) => b.rating - a.rating || b.dateISO.localeCompare(a.dateISO))
+      .slice(0, 5);
+
+    const monthLabels = lang === 'sv' ? SHORT_MONTHS_SV : SHORT_MONTHS_EN;
+
+    return {
+      visits: scoped.length,
+      filmsSeen: uniqueFilms.size,
+      favoriteTheater,
+      favoriteTheaterCount,
+      avgRating,
+      ratedCount: ratedFilms.length,
+      monthCounts,
+      maxMonthCount,
+      monthLabels,
+      busiestMonthLabel: busiestMonthIdx >= 0 ? monthLabels[busiestMonthIdx] : '—',
+      busiestMonthCount,
+      topRated,
+    };
+  }, [tickets, letterboxdEntries, effectiveStatsYear, lang]);
 
   const handleDeleteClick = (id: string) => {
     if (confirmDeleteId === id) {
@@ -439,6 +552,248 @@ export function TicketsView({
         </motion.div>
       ) : (
         <div className="space-y-4 md:space-y-6">
+          {/* Local Cinema Stats & Expandable Year in Review */}
+          <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <BarChart3 className="w-4 h-4 text-[#C81E2B] shrink-0" />
+                <h2 className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                  {t.tickets.statsHeading}
+                </h2>
+                {effectiveStatsYear !== 'all' && (
+                  <span className="text-xs font-mono tabular-nums text-[#71717A]">
+                    · {effectiveStatsYear}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowYearReview((v) => !v)}
+                aria-expanded={showYearReview}
+                className="min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#141417] dark:text-[#F5F5F7] bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <span>
+                  {showYearReview ? t.tickets.hideYearInReviewBtn : t.tickets.yearInReviewBtn}
+                </span>
+                <motion.span
+                  animate={{rotate: showYearReview ? 180 : 0}}
+                  transition={TICKET_HOVER_SPRING}
+                  className="inline-flex items-center justify-center"
+                >
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </motion.span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 pt-1 border-t border-black/[0.06] dark:border-white/[0.06]">
+              <div className="space-y-0.5 pt-2">
+                <p className="text-[11px] font-medium text-[#71717A] dark:text-[#8E8E98]">
+                  {t.tickets.statsVisits}
+                </p>
+                <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7]">
+                  {cinemaStats.visits}
+                </p>
+                <p className="text-[11px] text-[#52525B] dark:text-[#A1A1AA] tabular-nums">
+                  {cinemaStats.filmsSeen} {t.tickets.statsFilmsSeen.toLowerCase()}
+                </p>
+              </div>
+
+              <div className="space-y-0.5 pt-2 min-w-0">
+                <p className="text-[11px] font-medium text-[#71717A] dark:text-[#8E8E98]">
+                  {t.tickets.statsFavoriteTheater}
+                </p>
+                <p
+                  className="text-sm sm:text-base font-semibold text-[#141417] dark:text-[#F5F5F7] truncate"
+                  title={cinemaStats.favoriteTheater || '—'}
+                >
+                  {cinemaStats.favoriteTheater || '—'}
+                </p>
+                {cinemaStats.favoriteTheaterCount > 0 && (
+                  <p className="text-[11px] font-mono tabular-nums text-[#52525B] dark:text-[#A1A1AA]">
+                    {cinemaStats.favoriteTheaterCount}×
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-0.5 pt-2">
+                <p className="text-[11px] font-medium text-[#71717A] dark:text-[#8E8E98]">
+                  {t.tickets.statsAvgRating}
+                </p>
+                <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1">
+                  {cinemaStats.avgRating !== null ? (
+                    <>
+                      <Star className="w-4 h-4 fill-amber-400 text-amber-400 shrink-0" />
+                      <span>
+                        {lang === 'sv'
+                          ? cinemaStats.avgRating.toFixed(1).replace('.', ',')
+                          : cinemaStats.avgRating.toFixed(1)}
+                      </span>
+                    </>
+                  ) : (
+                    <span>—</span>
+                  )}
+                </p>
+                <p className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
+                  {cinemaStats.ratedCount > 0
+                    ? `${cinemaStats.ratedCount} / ${cinemaStats.visits}`
+                    : t.tickets.statsNoRatingsYet}
+                </p>
+              </div>
+
+              <div className="space-y-0.5 pt-2">
+                <p className="text-[11px] font-medium text-[#71717A] dark:text-[#8E8E98]">
+                  {t.tickets.statsBusiestMonth}
+                </p>
+                <p className="text-lg sm:text-xl font-bold text-[#141417] dark:text-[#F5F5F7]">
+                  {cinemaStats.busiestMonthLabel}
+                </p>
+                {cinemaStats.busiestMonthCount > 0 && (
+                  <p className="text-[11px] font-mono tabular-nums text-[#52525B] dark:text-[#A1A1AA]">
+                    {cinemaStats.busiestMonthCount} {t.tickets.statsVisits.toLowerCase()}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <AnimatePresence initial={false}>
+              {showYearReview && (
+                <motion.div
+                  initial={{opacity: 0, height: 0}}
+                  animate={{opacity: 1, height: 'auto'}}
+                  exit={{opacity: 0, height: 0}}
+                  transition={{type: 'spring', stiffness: 360, damping: 34}}
+                  className="overflow-hidden"
+                >
+                  <div className="pt-4 border-t border-black/[0.06] dark:border-white/[0.06] space-y-5">
+                    {availableYears.length > 0 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedStatsYear('all')}
+                          className={`min-h-[40px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                            effectiveStatsYear === 'all'
+                              ? 'bg-[#C81E2B] text-white'
+                              : 'bg-[#F6F6F8] dark:bg-[#242429] text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                          }`}
+                        >
+                          {t.tickets.statsAllYears}
+                        </button>
+                        {availableYears.map((yr) => {
+                          const active = effectiveStatsYear === yr;
+                          return (
+                            <button
+                              key={yr}
+                              type="button"
+                              onClick={() => setSelectedStatsYear(yr)}
+                              className={`min-h-[40px] px-3 rounded-lg text-xs font-mono font-medium tabular-nums whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[#C81E2B] text-white'
+                                  : 'bg-[#F6F6F8] dark:bg-[#242429] text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                              }`}
+                            >
+                              {yr}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* 12-Month Activity Strip */}
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA]">
+                        {t.tickets.statsMonthlyTitle}
+                      </p>
+                      <div className="grid grid-cols-12 gap-1.5 sm:gap-2 items-end h-24 pt-2">
+                        {cinemaStats.monthCounts.map((count, mIdx) => {
+                          const ratio = count > 0 ? count / cinemaStats.maxMonthCount : 0;
+                          const barHeightClass =
+                            count === 0
+                              ? 'h-1.5'
+                              : ratio >= 0.9
+                                ? 'h-full'
+                                : ratio >= 0.75
+                                  ? 'h-5/6'
+                                  : ratio >= 0.58
+                                    ? 'h-2/3'
+                                    : ratio >= 0.42
+                                      ? 'h-1/2'
+                                      : ratio >= 0.25
+                                        ? 'h-1/3'
+                                        : 'h-1/4';
+                          return (
+                            <div
+                              key={cinemaStats.monthLabels[mIdx]}
+                              className="flex flex-col items-center justify-end gap-1 h-full"
+                              title={`${cinemaStats.monthLabels[mIdx]}: ${count}`}
+                            >
+                              <span className="text-[10px] font-mono tabular-nums text-[#71717A] leading-none">
+                                {count > 0 ? count : ''}
+                              </span>
+                              <div className="w-full flex-1 flex items-end">
+                                <div
+                                  className={`w-full rounded-t-md transition-all duration-300 ${barHeightClass} ${
+                                    count > 0
+                                      ? 'bg-[#C81E2B] dark:bg-[#E22B39]'
+                                      : 'bg-black/[0.06] dark:bg-white/[0.08]'
+                                  }`}
+                                />
+                              </div>
+                              <span className="text-[10px] text-[#71717A] leading-none">
+                                {cinemaStats.monthLabels[mIdx].slice(0, 3)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Top-Rated Films */}
+                    {cinemaStats.topRated.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA]">
+                          {t.tickets.statsTopRated}
+                        </p>
+                        <ol className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+                          {cinemaStats.topRated.map((item, idx) => (
+                            <li
+                              key={item.id}
+                              className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="font-mono tabular-nums text-[#71717A] w-4 shrink-0">
+                                  {idx + 1}.
+                                </span>
+                                <span className="font-medium text-[#141417] dark:text-[#F5F5F7] truncate">
+                                  {item.title}
+                                </span>
+                                {item.theaterName && (
+                                  <span className="hidden sm:inline text-[#71717A] truncate">
+                                    · {item.theaterName}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-[#141417] dark:text-[#F5F5F7] shrink-0">
+                                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                                <span>
+                                  {Number.isInteger(item.rating)
+                                    ? item.rating
+                                    : lang === 'sv'
+                                      ? item.rating.toFixed(1).replace('.', ',')
+                                      : item.rating.toFixed(1)}
+                                </span>
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
+
           {upcoming.length > 0 && (
             <section className="space-y-2.5 sm:space-y-3">
               <h2 className="text-sm font-semibold text-[#52525B] dark:text-[#A1A1AA]">

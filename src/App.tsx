@@ -376,6 +376,54 @@ export default function App() {
     [showToast, t.toasts.watchlistAdded, t.toasts.watchlistRemoved],
   );
 
+  const handleHealWatchlistMedia = useCallback((freshMovies: LiveMovie[]) => {
+    if (!freshMovies || freshMovies.length === 0) return;
+    setWatchlist((prev) => {
+      if (prev.length === 0) return prev;
+      const byId = new Map<string, LiveMovie>();
+      const byTitle = new Map<string, LiveMovie>();
+      for (const m of freshMovies) {
+        byId.set(m.id, m);
+        byTitle.set(m.title.trim().toLowerCase(), m);
+      }
+      let changed = false;
+      const next = prev.map((saved) => {
+        const match = byId.get(saved.id) || byTitle.get(saved.title.trim().toLowerCase());
+        if (!match) return saved;
+        const nextPoster = saved.posterUrl || match.posterUrl;
+        const nextYt = saved.youtubeKey || match.youtubeKey;
+        const nextPreview = saved.previewVideoUrl || match.previewVideoUrl;
+        const nextHasTrailer = Boolean(nextYt || nextPreview);
+        const nextImdbId = saved.imdbId || match.imdbId || null;
+        const nextImdbRating = saved.imdbRating ?? match.imdbRating ?? null;
+        const nextImdbVotes = saved.imdbVotes ?? match.imdbVotes ?? null;
+        if (
+          nextPoster !== saved.posterUrl ||
+          nextYt !== saved.youtubeKey ||
+          nextPreview !== saved.previewVideoUrl ||
+          nextHasTrailer !== saved.hasTrailer ||
+          nextImdbRating !== (saved.imdbRating ?? null) ||
+          nextImdbVotes !== (saved.imdbVotes ?? null) ||
+          nextImdbId !== (saved.imdbId ?? null)
+        ) {
+          changed = true;
+          return {
+            ...saved,
+            posterUrl: nextPoster,
+            youtubeKey: nextYt,
+            previewVideoUrl: nextPreview,
+            hasTrailer: nextHasTrailer,
+            imdbId: nextImdbId,
+            imdbRating: nextImdbRating,
+            imdbVotes: nextImdbVotes,
+          };
+        }
+        return saved;
+      });
+      return changed ? next : prev;
+    });
+  }, []);
+
   const handleTogglePremiereReminder = useCallback(
     async (movie: LiveMovie) => {
       const existing = premiereReminders.some((r) => r.movieId === movie.id);
@@ -927,6 +975,7 @@ export default function App() {
                   letterboxdEntries={letterboxdEntries}
                   seenTicketTitles={seenTicketTitles}
                   onToggleWatchlist={handleToggleWatchlist}
+                  onHealWatchlistMedia={handleHealWatchlistMedia}
                   onTogglePremiereReminder={handleTogglePremiereReminder}
                   onDismissPremiereAlert={handleDismissPremiereAlert}
                   privacyBlurDefault={prefs.privacyBlurDefault}
