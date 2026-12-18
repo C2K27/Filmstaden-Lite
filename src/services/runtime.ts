@@ -1,13 +1,14 @@
-// Unified runtime environment, live-backend API routing, and older-phone compatibility profiler
+// Unified runtime environment, self-contained native Android HTTP helpers, and older-phone compatibility profiler
 
-const DEFAULT_LIVE_BACKEND_URL =
-  'https://ais-pre-5x6gdfpxrmttsoxdq4j2dm-137734356986.europe-west2.run.app';
+const PRIVATE_PREVIEW_HOST_RE = /^ais-(pre|dev)-[a-z0-9-]+\.run\.app$/i;
 
 function sanitizeBackendOrigin(raw?: string | null): string | null {
   if (!raw || typeof raw !== 'string') return null;
   try {
     const u = new URL(raw.trim());
     if (u.protocol !== 'https:' || u.username || u.password) return null;
+    // Never route standalone Android APKs to auth-gated AI Studio preview URLs (they return 404 externally)
+    if (PRIVATE_PREVIEW_HOST_RE.test(u.hostname)) return null;
     return u.origin;
   } catch {
     return null;
@@ -22,8 +23,7 @@ const ENV_API_BASE_URL =
         .VITE_API_BASE_URL
     : '';
 
-export const LIVE_BACKEND_ORIGIN =
-  sanitizeBackendOrigin(ENV_API_BASE_URL) || DEFAULT_LIVE_BACKEND_URL;
+export const LIVE_BACKEND_ORIGIN: string | null = sanitizeBackendOrigin(ENV_API_BASE_URL);
 
 export function isNativeAndroidApp(): boolean {
   if (typeof window === 'undefined') return false;
@@ -49,15 +49,25 @@ export function isNativeAndroidApp(): boolean {
 }
 
 /**
- * Resolves an /api/* path:
- * - On Web (dev or hosted Cloud Run): keeps relative `/api/...`
- * - Inside packaged Capacitor Android APK: routes to the live hosted backend
- *   so IMDb ratings, full film credits, and official upcoming trailers match 100%.
+ * Returns true when an Express /api/* backend is available:
+ * - On Web (dev or hosted deployment): always true (relative /api/* routes)
+ * - Inside standalone Android APK: false by default (100% self-contained via native CapacitorHttp),
+ *   unless explicitly built with a public non-preview VITE_API_BASE_URL.
  */
-export function buildApiUrl(apiPath: string): string {
+export function hasServerApi(): boolean {
+  if (isNativeAndroidApp()) {
+    return Boolean(LIVE_BACKEND_ORIGIN);
+  }
+  return true;
+}
+
+/**
+ * Resolves an /api/* path or returns null in self-contained native Android mode.
+ */
+export function buildApiUrl(apiPath: string): string | null {
   const normalized = apiPath.startsWith('/') ? apiPath : `/${apiPath}`;
   if (isNativeAndroidApp()) {
-    return `${LIVE_BACKEND_ORIGIN}${normalized}`;
+    return LIVE_BACKEND_ORIGIN ? `${LIVE_BACKEND_ORIGIN}${normalized}` : null;
   }
   return normalized;
 }
@@ -66,6 +76,12 @@ export interface ApiFetchOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
   cache?: RequestCache;
+}
+
+function createAbortError(message = 'Aborted'): Error {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
 }
 
 /**
@@ -106,13 +122,63 @@ export async function fetchWithTimeout(
   }
 }
 
+/**
+ * CapacitorHttp-safe fetch wrapper:
+ * - On native Android (CapacitorHttp patched fetch), strips AbortSignal from the native call
+ *   and enforces timeout + external cancellation via Promise.race so older Android WebViews
+ *   and Capacitor 7 native HTTP never reject on AbortSignal quirks.
+ * - On Web / Node, delegates to standard AbortController timeout fetch.
+ */
+export async function fetchNativeSafe(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 7000,
+): Promise<Response> {
+  if (!isNativeAndroidApp()) {
+    return fetchWithTimeout(url, init, timeoutMs);
+  }
+
+  const {signal: externalSignal, ...nativeInit} = init;
+  if (externalSignal?.aborted) {
+    throw createAbortError();
+  }
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let onAbort: (() => void) | null = null;
+
+  const guardPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(createAbortError('Request timed out'));
+    }, timeoutMs);
+
+    if (externalSignal) {
+      onAbort = () => reject(createAbortError());
+      externalSignal.addEventListener('abort', onAbort, {once: true});
+    }
+  });
+
+  try {
+    return await Promise.race([fetch(url, nativeInit), guardPromise]);
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+    if (externalSignal && onAbort) {
+      externalSignal.removeEventListener('abort', onAbort);
+    }
+  }
+}
+
 export async function fetchApiResponse(
   apiPath: string,
   options: ApiFetchOptions = {},
 ): Promise<Response> {
   const url = buildApiUrl(apiPath);
+  if (!url) {
+    throw new Error('NO_SERVER_API');
+  }
   const timeoutMs = options.timeoutMs ?? (isNativeAndroidApp() ? 6500 : 12000);
-  return fetchWithTimeout(
+  return fetchNativeSafe(
     url,
     {
       headers: {Accept: 'application/json'},

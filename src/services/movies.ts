@@ -1,13 +1,20 @@
 import type {FilmDetails, LiveMovie, ResolvedLanguage} from '../types/cinema';
-import {fetchApiResponse, fetchWithTimeout} from './runtime';
+import {
+  enrichOnDeviceMoviesWithRatings,
+  enrichOnDeviceUpcomingFilm,
+  fetchOnDeviceFilmDetails,
+  runWithConcurrency,
+} from './nativeEnrichment';
+import {fetchApiResponse, fetchNativeSafe, hasServerApi} from './runtime';
 
-const MOVIES_CACHE_PREFIX = 'fslite_live_movies_v2_';
-const LEGACY_MOVIES_CACHE_PREFIXES = ['fslite_live_movies_v1_'];
-const UPCOMING_CACHE_PREFIX = 'fslite_upcoming_movies_v4_';
+const MOVIES_CACHE_PREFIX = 'fslite_live_movies_v3_';
+const LEGACY_MOVIES_CACHE_PREFIXES = ['fslite_live_movies_v1_', 'fslite_live_movies_v2_'];
+const UPCOMING_CACHE_PREFIX = 'fslite_upcoming_movies_v5_';
 const LEGACY_UPCOMING_CACHE_PREFIXES = [
   'fslite_upcoming_movies_v1_',
   'fslite_upcoming_movies_v2_',
   'fslite_upcoming_movies_v3_',
+  'fslite_upcoming_movies_v4_',
 ];
 const YOUTUBE_KEY_RE = /^[A-Za-z0-9_-]{11}$/;
 const ALLOWED_POSTER_HOST_RE =
@@ -92,6 +99,21 @@ export function buildPrivacyYoutubeEmbedUrl(
   return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtubeKey.trim())}?${params.toString()}`;
 }
 
+function purgeLegacyCatalogCaches(): void {
+  try {
+    for (const prefix of LEGACY_MOVIES_CACHE_PREFIXES) {
+      localStorage.removeItem(`${prefix}sv`);
+      localStorage.removeItem(`${prefix}en`);
+    }
+    for (const prefix of LEGACY_UPCOMING_CACHE_PREFIXES) {
+      localStorage.removeItem(`${prefix}sv`);
+      localStorage.removeItem(`${prefix}en`);
+    }
+  } catch {
+    // Ignore storage unavailability
+  }
+}
+
 export function loadCachedLiveMovies(lang: ResolvedLanguage): LiveMoviesPayload | null {
   try {
     const raw = localStorage.getItem(`${MOVIES_CACHE_PREFIX}${lang}`);
@@ -106,6 +128,7 @@ export function loadCachedLiveMovies(lang: ResolvedLanguage): LiveMoviesPayload 
 
 export function saveCachedLiveMovies(lang: ResolvedLanguage, payload: LiveMoviesPayload): void {
   try {
+    purgeLegacyCatalogCaches();
     localStorage.setItem(`${MOVIES_CACHE_PREFIX}${lang}`, JSON.stringify(payload));
   } catch {
     // Ignore quota errors gracefully
@@ -115,16 +138,9 @@ export function saveCachedLiveMovies(lang: ResolvedLanguage, payload: LiveMovies
 export function clearCachedLiveMovies(): void {
   localStorage.removeItem(`${MOVIES_CACHE_PREFIX}sv`);
   localStorage.removeItem(`${MOVIES_CACHE_PREFIX}en`);
-  for (const prefix of LEGACY_MOVIES_CACHE_PREFIXES) {
-    localStorage.removeItem(`${prefix}sv`);
-    localStorage.removeItem(`${prefix}en`);
-  }
   localStorage.removeItem(`${UPCOMING_CACHE_PREFIX}sv`);
   localStorage.removeItem(`${UPCOMING_CACHE_PREFIX}en`);
-  for (const prefix of LEGACY_UPCOMING_CACHE_PREFIXES) {
-    localStorage.removeItem(`${prefix}sv`);
-    localStorage.removeItem(`${prefix}en`);
-  }
+  purgeLegacyCatalogCaches();
 }
 
 export function loadCachedUpcomingMovies(lang: ResolvedLanguage): LiveMoviesPayload | null {
@@ -147,6 +163,7 @@ export function saveCachedUpcomingMovies(
   payload: LiveMoviesPayload,
 ): void {
   try {
+    purgeLegacyCatalogCaches();
     localStorage.setItem(`${UPCOMING_CACHE_PREFIX}${lang}`, JSON.stringify(payload));
   } catch {
     // Ignore quota errors gracefully
@@ -179,11 +196,13 @@ interface ItunesSearchItem {
   previewUrl?: string;
 }
 
-// Direct public Sweden catalog fallback for standalone packaged Android APK (no local Node server)
+// 100% self-contained on-device Sweden Now Playing fetch + live IMDb ratings (via CapacitorHttp)
 async function fetchDirectSwedenMovies(lang: ResolvedLanguage): Promise<LiveMoviesPayload> {
-  const res = await fetch('https://itunes.apple.com/se/rss/topmovies/limit=40/json', {
-    headers: {Accept: 'application/json'},
-  });
+  const res = await fetchNativeSafe(
+    'https://itunes.apple.com/se/rss/topmovies/limit=40/json',
+    {headers: {Accept: 'application/json'}},
+    8000,
+  );
   if (!res.ok) throw new Error(`DIRECT_HTTP_${res.status}`);
   const data = (await res.json()) as {feed?: {entry?: AppleRssEntry[]}};
   const entries = Array.isArray(data.feed?.entry) ? data.feed.entry : [];
@@ -228,10 +247,12 @@ async function fetchDirectSwedenMovies(lang: ResolvedLanguage): Promise<LiveMovi
     });
   }
 
+  const enrichedMovies = await enrichOnDeviceMoviesWithRatings(movies, 18);
+
   return {
     provider: 'apple',
     updatedAt: new Date().toISOString(),
-    movies,
+    movies: enrichedMovies,
   };
 }
 
@@ -241,7 +262,7 @@ async function searchDirectSwedenMovies(
   signal?: AbortSignal,
 ): Promise<LiveMoviesPayload> {
   const url = `https://itunes.apple.com/search?term=${encodeURIComponent(queryText)}&country=se&limit=40`;
-  const res = await fetch(url, {headers: {Accept: 'application/json'}, signal});
+  const res = await fetchNativeSafe(url, {headers: {Accept: 'application/json'}, signal}, 7500);
   if (!res.ok) throw new Error(`DIRECT_SEARCH_HTTP_${res.status}`);
   const data = (await res.json()) as {results?: ItunesSearchItem[]};
   const items = Array.isArray(data.results) ? data.results : [];
@@ -250,7 +271,12 @@ async function searchDirectSwedenMovies(
   const movies: LiveMovie[] = [];
 
   for (const item of items) {
-    if (item.kind !== 'feature-movie' || !item.trackId || !item.trackName || seen.has(item.trackId)) {
+    if (
+      item.kind !== 'feature-movie' ||
+      !item.trackId ||
+      !item.trackName ||
+      seen.has(item.trackId)
+    ) {
       continue;
     }
     seen.add(item.trackId);
@@ -292,10 +318,13 @@ async function searchDirectSwedenMovies(
     return (b.releaseYear || 0) - (a.releaseYear || 0);
   });
 
+  const topResults = movies.slice(0, 24);
+  const enriched = await enrichOnDeviceMoviesWithRatings(topResults, 12, signal);
+
   return {
     provider: 'apple',
     updatedAt: new Date().toISOString(),
-    movies: movies.slice(0, 24),
+    movies: enriched,
   };
 }
 
@@ -303,22 +332,24 @@ export async function fetchLiveMovies(
   lang: ResolvedLanguage,
   forceRefresh = false,
 ): Promise<LiveMoviesPayload> {
-  const query = new URLSearchParams({lang, v: '2'});
-  if (forceRefresh) query.set('refresh', '1');
-  try {
-    const res = await fetchApiResponse(`/api/movies?${query.toString()}`, {
-      cache: 'no-store',
-    });
-    const contentType = res.headers.get('content-type') || '';
-    if (res.ok && contentType.includes('application/json')) {
-      const data = (await res.json()) as LiveMoviesPayload;
-      if (Array.isArray(data.movies)) {
-        saveCachedLiveMovies(lang, data);
-        return data;
+  if (hasServerApi()) {
+    const query = new URLSearchParams({lang, v: '3'});
+    if (forceRefresh) query.set('refresh', '1');
+    try {
+      const res = await fetchApiResponse(`/api/movies?${query.toString()}`, {
+        cache: 'no-store',
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = (await res.json()) as LiveMoviesPayload;
+        if (Array.isArray(data.movies)) {
+          saveCachedLiveMovies(lang, data);
+          return data;
+        }
       }
+    } catch {
+      // Fall through to on-device catalog if web backend is unreachable
     }
-  } catch {
-    // Fall through to direct public Sweden catalog if backend is unreachable
   }
 
   const direct = await fetchDirectSwedenMovies(lang);
@@ -340,21 +371,23 @@ export async function searchLiveMovies(
     };
   }
 
-  try {
-    const params = new URLSearchParams({q: trimmed, lang});
-    const res = await fetchApiResponse(`/api/movies/search?${params.toString()}`, {
-      signal,
-    });
-    const contentType = res.headers.get('content-type') || '';
-    if (res.ok && contentType.includes('application/json')) {
-      const data = (await res.json()) as LiveMoviesPayload;
-      if (Array.isArray(data.movies)) {
-        return data;
+  if (hasServerApi()) {
+    try {
+      const params = new URLSearchParams({q: trimmed, lang});
+      const res = await fetchApiResponse(`/api/movies/search?${params.toString()}`, {
+        signal,
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = (await res.json()) as LiveMoviesPayload;
+        if (Array.isArray(data.movies)) {
+          return data;
+        }
       }
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      // Fall through to on-device Sweden search
     }
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    // Fall through to direct public Sweden search if backend is unreachable
   }
 
   return searchDirectSwedenMovies(trimmed, lang, signal);
@@ -375,6 +408,17 @@ const MONTH_NAME_TO_NUM: Record<string, number> = {
   december: 12,
 };
 
+function stripWikiMarkup(raw: string): string {
+  return raw
+    .replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, '')
+    .replace(/<ref[^>]*\/>/gi, '')
+    .replace(/\[\[(?:[^|\]]+\|)?([^\]]+)\]\]/g, '$1')
+    .replace(/''+/g, '')
+    .replace(/\{\{[^}]+\}\}/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function inferClientGenre(text: string, lang: ResolvedLanguage): string {
   const lower = text.toLowerCase();
   if (/\b(sci-fi|science fiction|space|dystopian)\b/.test(lower)) return 'Sci-Fi';
@@ -390,19 +434,32 @@ function inferClientGenre(text: string, lang: ResolvedLanguage): string {
   return lang === 'sv' ? 'Kommande premiär' : 'Upcoming Release';
 }
 
-// Direct CORS-friendly Wikipedia fallback for standalone packaged Android APK
+// 100% self-contained on-device Upcoming pipeline (Wikipedia + IMDb posters/ratings + YouTube official trailers)
 async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMoviesPayload> {
   const now = new Date();
   const currentYear = now.getFullYear();
   const nextYear = currentYear + 1;
   const todayISO = now.toISOString().slice(0, 10);
 
-  const rawItems: {wikiTitle: string; title: string; dateISO: string; director: string | null}[] = [];
+  const rawItems: {
+    wikiTitle: string;
+    title: string;
+    dateISO: string;
+    director: string | null;
+    studio: string | null;
+  }[] = [];
 
   for (const year of [currentYear, nextYear]) {
     try {
-      const res = await fetch(
+      const res = await fetchNativeSafe(
         `https://en.wikipedia.org/w/api.php?action=parse&page=List_of_American_films_of_${year}&prop=wikitext&format=json&origin=*`,
+        {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': 'FilmstadenLite/1.8.0 (https://github.com/C2K27/Filmstaden-Lite)',
+          },
+        },
+        8000,
       );
       if (!res.ok) continue;
       const data = (await res.json()) as {parse?: {wikitext?: {'*'?: string}}};
@@ -435,7 +492,20 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
         const dateISO = `${year}-${String(currentMonth).padStart(2, '0')}-${String(currentDay).padStart(2, '0')}`;
         if (!title || dateISO < todayISO) continue;
 
-        rawItems.push({wikiTitle, title, dateISO, director: null});
+        const afterTitle = row.slice((titleM.index || 0) + titleM[0].length);
+        const cells = afterTitle.split('||');
+        const studio = cells[1] ? stripWikiMarkup(cells[1]).slice(0, 80) : null;
+        const crewRaw = cells[2] ? stripWikiMarkup(cells[2]) : '';
+        const directorMatch = crewRaw.match(/^([^;(]{2,60})\s*\((?:[^)]*director[^)]*)\)/i);
+        const director = directorMatch ? directorMatch[1].replace(/,\s*$/, '').trim() : null;
+
+        rawItems.push({
+          wikiTitle,
+          title,
+          dateISO,
+          director: director || null,
+          studio: studio || null,
+        });
       }
     } catch {
       // Continue with remaining year
@@ -451,15 +521,22 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
       return true;
     })
     .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
-    .slice(0, 20);
+    .slice(0, 24);
 
-  // Enrich with Wikipedia fair-use posters (pilicense=any) and short synopses directly (CORS-friendly with origin=*)
+  // Batch enrich with Wikipedia fair-use posters (pilicense=any) & clean synopses
   const metaByWikiTitle = new Map<string, {posterUrl: string | null; synopsis: string}>();
   if (unique.length > 0) {
     try {
       const titlesParam = unique.map((item) => item.wikiTitle).join('|');
-      const infoRes = await fetch(
-        `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(titlesParam)}&prop=pageimages|extracts&piprop=thumbnail&pithumbsize=600&pilicense=any&exintro=1&explaintext=1&exsentences=2&redirects=1&format=json&origin=*`,
+      const infoRes = await fetchNativeSafe(
+        `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(titlesParam)}&prop=pageimages|extracts&piprop=thumbnail&pithumbsize=600&pilicense=any&exintro=1&explaintext=1&exsentences=3&redirects=1&format=json&origin=*`,
+        {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': 'FilmstadenLite/1.8.0 (https://github.com/C2K27/Filmstaden-Lite)',
+          },
+        },
+        8000,
       );
       if (infoRes.ok) {
         const infoJson = (await infoRes.json()) as {
@@ -475,21 +552,21 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
         const pageByTitle = new Map<string, {posterUrl: string | null; synopsis: string}>();
         for (const page of Object.values(infoJson.query?.pages || {})) {
           if (!page.title) continue;
-          pageByTitle.set(page.title, {
+          pageByTitle.set(page.title.toLowerCase(), {
             posterUrl: sanitizeDirectPosterUrl(page.thumbnail?.source),
-            synopsis: (page.extract || '').trim(),
+            synopsis: (page.extract || '').replace(/\s+/g, ' ').trim().slice(0, 420),
           });
         }
         const normalizedMap = new Map<string, string>();
         for (const n of infoJson.query?.normalized || []) {
-          normalizedMap.set(n.from, n.to);
+          normalizedMap.set(n.from.toLowerCase(), n.to.toLowerCase());
         }
         const redirectMap = new Map<string, string>();
         for (const r of infoJson.query?.redirects || []) {
-          redirectMap.set(r.from, r.to);
+          redirectMap.set(r.from.toLowerCase(), r.to.toLowerCase());
         }
         for (const item of unique) {
-          const step1 = normalizedMap.get(item.wikiTitle) || item.wikiTitle;
+          const step1 = normalizedMap.get(item.wikiTitle.toLowerCase()) || item.wikiTitle.toLowerCase();
           const finalTitle = redirectMap.get(step1) || step1;
           const found = pageByTitle.get(finalTitle);
           if (found) {
@@ -498,58 +575,27 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
         }
       }
     } catch {
-      // Keep base upcoming entries if enrichment fails
+      // Keep base upcoming entries if Wikipedia summary batch fails
     }
   }
 
-  // Enrich standalone direct upcoming entries with CORS-friendly Apple iTunes posters & trailers where available
-  const itunesByTitle = new Map<string, {posterUrl: string | null; previewVideoUrl: string | null}>();
-  const norm = (s: string) =>
-    s
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim();
-
-  await Promise.all(
-    unique.slice(0, 12).map(async (item) => {
-      try {
-        const releaseYear = Number(item.dateISO.slice(0, 4)) || null;
-        const res = await fetch(
-          `https://itunes.apple.com/search?term=${encodeURIComponent(item.title)}&media=movie&country=us&limit=5`,
-          {headers: {Accept: 'application/json'}},
-        );
-        if (!res.ok) return;
-        const json = (await res.json()) as {results?: ItunesSearchItem[]};
-        const target = norm(item.title);
-        const matched = (json.results || []).find((entry) => {
-          if (entry.kind !== 'feature-movie' || !entry.trackName) return false;
-          const cand = norm(entry.trackName);
-          if (cand !== target && !` ${cand} `.includes(` ${target} `)) return false;
-          const y = entry.releaseDate ? Number(entry.releaseDate.slice(0, 4)) : null;
-          if (releaseYear && y && !Number.isNaN(y) && Math.abs(y - releaseYear) > 1) return false;
-          return true;
-        });
-        if (!matched) return;
-        const rawPoster = matched.artworkUrl100
-          ? matched.artworkUrl100.replace(/\/\d+x\d+bb\.(jpg|png)$/i, '/600x900bb.jpg')
-          : null;
-        itunesByTitle.set(item.wikiTitle, {
-          posterUrl: sanitizeDirectPosterUrl(rawPoster),
-          previewVideoUrl: sanitizeDirectVideoUrl(matched.previewUrl),
-        });
-      } catch {
-        // Ignore individual enrichment failures
-      }
-    }),
-  );
+  // Enrich every upcoming film with IMDb portrait posters, live IMDb scores, and official YouTube trailers on device
+  const mediaList = await runWithConcurrency(unique, 5, async (item) => {
+    const releaseYear = Number(item.dateISO.slice(0, 4)) || null;
+    const wikiPoster = metaByWikiTitle.get(item.wikiTitle)?.posterUrl || null;
+    return enrichOnDeviceUpcomingFilm(
+      {title: item.title, studio: item.studio, director: item.director},
+      releaseYear,
+      wikiPoster,
+    );
+  });
 
   const movies: LiveMovie[] = unique.map((item, idx) => {
     const meta = metaByWikiTitle.get(item.wikiTitle);
-    const itunes = itunesByTitle.get(item.wikiTitle);
+    const media = mediaList[idx];
     const synopsis = meta?.synopsis || '';
-    const previewVideoUrl = itunes?.previewVideoUrl || null;
+    const youtubeKey = media?.youtubeKey || null;
+    const previewVideoUrl = media?.previewVideoUrl || null;
     return {
       id: `upcoming:${item.dateISO}:${idx}:${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
       provider: 'upcoming',
@@ -562,11 +608,14 @@ async function fetchDirectUpcomingMovies(lang: ResolvedLanguage): Promise<LiveMo
       releaseDateISO: item.dateISO,
       isUpcoming: true,
       director: item.director,
-      posterUrl: meta?.posterUrl || itunes?.posterUrl || null,
+      posterUrl: media?.posterUrl || meta?.posterUrl || null,
       officialSearchUrl: `https://www.filmstaden.se/sok/?q=${encodeURIComponent(item.title)}`,
       previewVideoUrl,
-      youtubeKey: null,
-      hasTrailer: Boolean(previewVideoUrl),
+      youtubeKey,
+      hasTrailer: Boolean(youtubeKey || previewVideoUrl),
+      imdbId: media?.imdbId || null,
+      imdbRating: media?.imdbRating ?? null,
+      imdbVotes: media?.imdbVotes ?? null,
     };
   });
 
@@ -581,22 +630,24 @@ export async function fetchUpcomingMovies(
   lang: ResolvedLanguage,
   forceRefresh = false,
 ): Promise<LiveMoviesPayload> {
-  const query = new URLSearchParams({lang, v: '4'});
-  if (forceRefresh) query.set('refresh', '1');
-  try {
-    const res = await fetchApiResponse(`/api/movies/upcoming?${query.toString()}`, {
-      cache: 'no-store',
-    });
-    const contentType = res.headers.get('content-type') || '';
-    if (res.ok && contentType.includes('application/json')) {
-      const data = (await res.json()) as LiveMoviesPayload;
-      if (Array.isArray(data.movies)) {
-        saveCachedUpcomingMovies(lang, data);
-        return data;
+  if (hasServerApi()) {
+    const query = new URLSearchParams({lang, v: '5'});
+    if (forceRefresh) query.set('refresh', '1');
+    try {
+      const res = await fetchApiResponse(`/api/movies/upcoming?${query.toString()}`, {
+        cache: 'no-store',
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = (await res.json()) as LiveMoviesPayload;
+        if (Array.isArray(data.movies)) {
+          saveCachedUpcomingMovies(lang, data);
+          return data;
+        }
       }
+    } catch {
+      // Fall through to on-device enrichment if web backend is unreachable
     }
-  } catch {
-    // Fall through to direct Wikipedia fetch if backend is unreachable
   }
 
   const direct = await fetchDirectUpcomingMovies(lang);
@@ -605,114 +656,6 @@ export async function fetchUpcomingMovies(
 }
 
 const filmDetailsMemoryCache = new Map<string, FilmDetails | null>();
-
-// On-device fallback when live backend is unreachable (combines IMDb suggestion + Apple iTunes)
-async function fetchDirectFilmDetails(
-  cleanTitle: string,
-  year: number | null,
-  signal?: AbortSignal,
-): Promise<FilmDetails | null> {
-  const slug = cleanTitle
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_|_$/g, '');
-
-  const [imdbMatch, itunesMatch] = await Promise.all([
-    (async () => {
-      if (!slug) return null;
-      try {
-        const res = await fetchWithTimeout(
-          `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
-          {headers: {Accept: 'application/json'}, signal},
-          4500,
-        );
-        if (!res.ok) return null;
-        const json = (await res.json()) as {
-          d?: {
-            id?: string;
-            l?: string;
-            qid?: string;
-            y?: number;
-            s?: string;
-            i?: {imageUrl?: string};
-          }[];
-        };
-        const items = Array.isArray(json.d) ? json.d : [];
-        return (
-          items.find(
-            (item) =>
-              item.id &&
-              /^tt\d{5,12}$/i.test(item.id) &&
-              (item.qid === 'movie' || item.qid === 'tvMovie') &&
-              (!year || !item.y || Math.abs(item.y - year) <= 1),
-          ) ||
-          items.find(
-            (item) =>
-              item.id &&
-              /^tt\d{5,12}$/i.test(item.id) &&
-              (item.qid === 'movie' || item.qid === 'tvMovie'),
-          ) ||
-          null
-        );
-      } catch {
-        return null;
-      }
-    })(),
-    (async () => {
-      try {
-        const res = await fetchWithTimeout(
-          `https://itunes.apple.com/search?term=${encodeURIComponent(cleanTitle)}&media=movie&country=se&limit=5`,
-          {headers: {Accept: 'application/json'}, signal},
-          4500,
-        );
-        if (!res.ok) return null;
-        const json = (await res.json()) as {results?: ItunesSearchItem[]};
-        return (json.results || []).find((entry) => entry.kind === 'feature-movie') || null;
-      } catch {
-        return null;
-      }
-    })(),
-  ]);
-
-  if (!imdbMatch && !itunesMatch) return null;
-
-  const castList =
-    typeof imdbMatch?.s === 'string' && imdbMatch.s.trim()
-      ? imdbMatch.s
-          .split(',')
-          .map((c) => c.trim())
-          .filter(Boolean)
-          .slice(0, 8)
-      : [];
-
-  const itunesPoster = itunesMatch?.artworkUrl100
-    ? sanitizeDirectPosterUrl(
-        itunesMatch.artworkUrl100.replace(/\/\d+x\d+bb\.(jpg|png)$/i, '/600x900bb.jpg'),
-      )
-    : null;
-  const imdbPoster = sanitizeDirectPosterUrl(imdbMatch?.i?.imageUrl);
-  const runtimeMinutes = itunesMatch?.trackTimeMillis
-    ? Math.max(1, Math.round(itunesMatch.trackTimeMillis / 60000))
-    : null;
-  const imdbId = imdbMatch?.id && /^tt\d{5,12}$/i.test(imdbMatch.id) ? imdbMatch.id : null;
-
-  return {
-    imdbId,
-    imdbRating: null,
-    imdbVotes: null,
-    runtimeMinutes,
-    ageRating: itunesMatch?.contentAdvisoryRating?.trim() || null,
-    genres: itunesMatch?.primaryGenreName ? [itunesMatch.primaryGenreName.trim()] : [],
-    director: itunesMatch?.artistName?.trim() || null,
-    writers: [],
-    cast: castList,
-    synopsis: (itunesMatch?.longDescription || itunesMatch?.shortDescription || '').trim() || null,
-    posterUrl: imdbPoster || itunesPoster,
-    youtubeKey: null,
-    previewVideoUrl: sanitizeDirectVideoUrl(itunesMatch?.previewUrl),
-    imdbUrl: imdbId ? `https://www.imdb.com/title/${imdbId}/` : null,
-  };
-}
 
 export async function fetchFilmDetails(
   title: string,
@@ -728,42 +671,48 @@ export async function fetchFilmDetails(
     return filmDetailsMemoryCache.get(cacheKey) || null;
   }
 
-  const params = new URLSearchParams({title: cleanTitle});
-  if (year) params.set('year', String(year));
-  if (needTrailer) params.set('needTrailer', '1');
+  if (hasServerApi()) {
+    const params = new URLSearchParams({title: cleanTitle});
+    if (year) params.set('year', String(year));
+    if (needTrailer) params.set('needTrailer', '1');
 
-  try {
-    const res = await fetchApiResponse(`/api/movies/details?${params.toString()}`, {
-      cache: 'no-cache',
-      signal: options?.signal,
-    });
-    const contentType = res.headers.get('content-type') || '';
-    if (res.ok && contentType.includes('application/json')) {
-      const json = (await res.json()) as {details?: FilmDetails | null};
-      const raw = json.details || null;
-      if (raw) {
-        const sanitized: FilmDetails = {
-          ...raw,
-          posterUrl: sanitizeDirectPosterUrl(raw.posterUrl),
-          previewVideoUrl: sanitizeDirectVideoUrl(raw.previewVideoUrl),
-          youtubeKey: isValidYoutubeKey(raw.youtubeKey) ? raw.youtubeKey : null,
-          imdbUrl:
-            raw.imdbUrl && /^https:\/\/www\.imdb\.com\/title\/tt\d{5,12}\/$/i.test(raw.imdbUrl)
-              ? raw.imdbUrl
-              : null,
-        };
-        filmDetailsMemoryCache.set(cacheKey, sanitized);
-        return sanitized;
+    try {
+      const res = await fetchApiResponse(`/api/movies/details?${params.toString()}`, {
+        cache: 'no-cache',
+        signal: options?.signal,
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const json = (await res.json()) as {details?: FilmDetails | null};
+        const raw = json.details || null;
+        if (raw) {
+          const sanitized: FilmDetails = {
+            ...raw,
+            posterUrl: sanitizeDirectPosterUrl(raw.posterUrl),
+            previewVideoUrl: sanitizeDirectVideoUrl(raw.previewVideoUrl),
+            youtubeKey: isValidYoutubeKey(raw.youtubeKey) ? raw.youtubeKey : null,
+            imdbUrl:
+              raw.imdbUrl && /^https:\/\/www\.imdb\.com\/title\/tt\d{5,12}\/$/i.test(raw.imdbUrl)
+                ? raw.imdbUrl
+                : null,
+          };
+          filmDetailsMemoryCache.set(cacheKey, sanitized);
+          return sanitized;
+        }
       }
+    } catch (err) {
+      if (options?.signal?.aborted) throw err;
     }
-  } catch (err) {
-    if (options?.signal?.aborted) throw err;
   }
 
-  const fallback = await fetchDirectFilmDetails(cleanTitle, year, options?.signal);
-  if (fallback) {
-    filmDetailsMemoryCache.set(cacheKey, fallback);
+  const directDetails = await fetchOnDeviceFilmDetails(
+    cleanTitle,
+    year,
+    needTrailer,
+    options?.signal,
+  );
+  if (directDetails) {
+    filmDetailsMemoryCache.set(cacheKey, directDetails);
   }
-  return fallback;
+  return directDetails;
 }
-

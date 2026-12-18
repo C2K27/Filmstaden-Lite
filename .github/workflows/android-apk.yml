@@ -42,7 +42,7 @@ jobs:
 
       - name: Install dependencies and build web bundle
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://ais-pre-5x6gdfpxrmttsoxdq4j2dm-137734356986.europe-west2.run.app' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: |
           npm install --legacy-peer-deps
           npm run build
@@ -106,8 +106,8 @@ jobs:
             Automated Android APK build for **Filmstaden Lite v${{ env.APP_VERSION }}** from commit `${{ github.sha }}`.
 
             ### What's included
-            - Full web-to-APK parity: connects to the live Filmstaden Lite backend for live IMDb scores, full film cast/credits, and official upcoming posters & trailers, with automatic on-device fallback when offline
-            - Automatic stale-cache & Service Worker cleanup on APK upgrade so newly installed builds always load immediately
+            - 100% self-contained Android APK with zero external preview-server dependency or 404 errors: fetches live IMDb scores, full film cast & credits, high-res upcoming portrait posters, and official YouTube trailers directly on device via native Capacitor HTTP
+            - Automatic stale-cache & Service Worker cleanup on APK upgrade so newly installed builds immediately show updated movie scores, posters, and trailers
             - Broad older-phone compatibility back to Android 8 (API 23+ / Chrome 80+) with adaptive Smooth Mode for low-memory and older devices
             - Muted autoplay trailers with one-tap unmute and smooth swipe-down dismissal on movie detail sheets
             - Privacy-first on-device Nearest theater sorting with one-tap directions, plus local Cinema Stats & Year in Review

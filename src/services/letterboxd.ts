@@ -1,5 +1,5 @@
 import type {LetterboxdEntry} from '../types/cinema';
-import {fetchApiResponse} from './runtime';
+import {fetchApiResponse, fetchNativeSafe, hasServerApi} from './runtime';
 
 const LETTERBOXD_CACHE_KEY = 'fslite_letterboxd_v1';
 const VALID_USERNAME_RE = /^[a-zA-Z0-9_]{1,30}$/;
@@ -134,34 +134,41 @@ export async function fetchLetterboxdFeed(rawUsername: string): Promise<Letterbo
     throw new Error('INVALID_USERNAME');
   }
 
-  // Primary: server proxy route (works cleanly in web dev & prod without CORS issues)
-  try {
-    const res = await fetchApiResponse(
-      `/api/letterboxd/rss?username=${encodeURIComponent(username)}`,
-    );
-    if (res.status === 404) {
-      throw new Error('USER_NOT_FOUND');
-    }
-    if (res.ok) {
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const data = (await res.json()) as LetterboxdFeedResult;
-        if (data && Array.isArray(data.entries)) {
-          saveCachedLetterboxd(data);
-          return data;
+  // Primary on Web: server proxy route (avoids browser CORS)
+  if (hasServerApi()) {
+    try {
+      const res = await fetchApiResponse(
+        `/api/letterboxd/rss?username=${encodeURIComponent(username)}`,
+      );
+      if (res.status === 404) {
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          throw new Error('USER_NOT_FOUND');
         }
       }
+      if (res.ok) {
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const data = (await res.json()) as LetterboxdFeedResult;
+          if (data && Array.isArray(data.entries)) {
+            saveCachedLetterboxd(data);
+            return data;
+          }
+        }
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === 'USER_NOT_FOUND') {
+        throw err;
+      }
+      // Fall through to direct fetch
     }
-  } catch (err) {
-    if (err instanceof Error && err.message === 'USER_NOT_FOUND') {
-      throw err;
-    }
-    // Fall through to direct fetch for standalone Android APK (CapacitorHttp)
   }
 
-  const directRes = await fetch(`https://letterboxd.com/${encodeURIComponent(username)}/rss/`, {
-    headers: {Accept: 'application/rss+xml, application/xml, text/xml'},
-  });
+  const directRes = await fetchNativeSafe(
+    `https://letterboxd.com/${encodeURIComponent(username)}/rss/`,
+    {headers: {Accept: 'application/rss+xml, application/xml, text/xml'}},
+    7500,
+  );
   if (directRes.status === 404) {
     throw new Error('USER_NOT_FOUND');
   }
