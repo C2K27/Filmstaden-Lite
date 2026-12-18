@@ -33,12 +33,10 @@
         try {
           var raw = localStorage.getItem('fslite_prefs_v1');
           var theme = raw ? JSON.parse(raw).theme : 'dark';
+          var sysDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           var useDark =
-            theme === 'dark' ||
-            (theme !== 'light' &&
-              (theme === 'system'
-                ? window.matchMedia('(prefers-color-scheme: dark)').matches
-                : true));
+            theme === 'dark' || (theme !== 'light' && (theme === 'system' ? sysDark : true));
           document.documentElement.classList.toggle('dark', useDark);
           document.documentElement.style.colorScheme = useDark ? 'dark' : 'light';
           var meta = document.querySelector('meta[name="theme-color"]');
@@ -49,6 +47,18 @@
             if (typeof bridge.setSystemBarTheme === 'function') {
               bridge.setSystemBarTheme(useDark);
             }
+          }
+          var ua = navigator.userAgent || '';
+          var cm = ua.match(/Chrome\/(\d+)/i);
+          var im = /iphone|ipad|ipod/i.test(ua) ? ua.match(/OS (\d+)_/i) : null;
+          var am = ua.match(/Android\s+(\d+)/i);
+          var lowMem = typeof navigator.deviceMemory === 'number' && navigator.deviceMemory > 0 && navigator.deviceMemory <= 3;
+          var legacy =
+            (cm && parseInt(cm[1], 10) > 0 && parseInt(cm[1], 10) < 105) ||
+            (im && parseInt(im[1], 10) > 0 && parseInt(im[1], 10) < 16) ||
+            (am && parseInt(am[1], 10) > 0 && parseInt(am[1], 10) <= 10);
+          if (legacy || lowMem) {
+            document.documentElement.classList.add('perf-lite');
           }
         } catch (e) {
           document.documentElement.classList.add('dark');

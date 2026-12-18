@@ -1,4 +1,5 @@
 import type {ImdbLookupResult} from '../types/cinema';
+import {fetchApiResponse} from './runtime';
 
 const VALID_IMDB_ID_RE = /^tt\d{5,12}$/i;
 
@@ -29,8 +30,7 @@ export async function lookupImdbMovie(
   if (year) params.set('year', String(year));
 
   try {
-    const res = await fetch(`/api/imdb/lookup?${params.toString()}`, {
-      headers: {Accept: 'application/json'},
+    const res = await fetchApiResponse(`/api/imdb/lookup?${params.toString()}`, {
       signal,
     });
     if (res.ok) {

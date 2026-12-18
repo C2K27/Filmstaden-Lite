@@ -1,4 +1,5 @@
 import type {FilmDetails, LiveMovie, ResolvedLanguage} from '../types/cinema';
+import {fetchApiResponse, fetchWithTimeout} from './runtime';
 
 const MOVIES_CACHE_PREFIX = 'fslite_live_movies_v2_';
 const LEGACY_MOVIES_CACHE_PREFIXES = ['fslite_live_movies_v1_'];
@@ -173,6 +174,7 @@ interface ItunesSearchItem {
   primaryGenreName?: string;
   releaseDate?: string;
   trackTimeMillis?: number;
+  contentAdvisoryRating?: string;
   artworkUrl100?: string;
   previewUrl?: string;
 }
@@ -304,8 +306,7 @@ export async function fetchLiveMovies(
   const query = new URLSearchParams({lang, v: '2'});
   if (forceRefresh) query.set('refresh', '1');
   try {
-    const res = await fetch(`/api/movies?${query.toString()}`, {
-      headers: {Accept: 'application/json'},
+    const res = await fetchApiResponse(`/api/movies?${query.toString()}`, {
       cache: 'no-store',
     });
     const contentType = res.headers.get('content-type') || '';
@@ -317,7 +318,7 @@ export async function fetchLiveMovies(
       }
     }
   } catch {
-    // Fall through to direct public Sweden catalog for standalone APK
+    // Fall through to direct public Sweden catalog if backend is unreachable
   }
 
   const direct = await fetchDirectSwedenMovies(lang);
@@ -341,8 +342,7 @@ export async function searchLiveMovies(
 
   try {
     const params = new URLSearchParams({q: trimmed, lang});
-    const res = await fetch(`/api/movies/search?${params.toString()}`, {
-      headers: {Accept: 'application/json'},
+    const res = await fetchApiResponse(`/api/movies/search?${params.toString()}`, {
       signal,
     });
     const contentType = res.headers.get('content-type') || '';
@@ -354,7 +354,7 @@ export async function searchLiveMovies(
     }
   } catch (err) {
     if (signal?.aborted) throw err;
-    // Fall through to direct public Sweden search for standalone APK
+    // Fall through to direct public Sweden search if backend is unreachable
   }
 
   return searchDirectSwedenMovies(trimmed, lang, signal);
@@ -584,8 +584,7 @@ export async function fetchUpcomingMovies(
   const query = new URLSearchParams({lang, v: '4'});
   if (forceRefresh) query.set('refresh', '1');
   try {
-    const res = await fetch(`/api/movies/upcoming?${query.toString()}`, {
-      headers: {Accept: 'application/json'},
+    const res = await fetchApiResponse(`/api/movies/upcoming?${query.toString()}`, {
       cache: 'no-store',
     });
     const contentType = res.headers.get('content-type') || '';
@@ -597,7 +596,7 @@ export async function fetchUpcomingMovies(
       }
     }
   } catch {
-    // Fall through to direct Wikipedia fetch for standalone APK
+    // Fall through to direct Wikipedia fetch if backend is unreachable
   }
 
   const direct = await fetchDirectUpcomingMovies(lang);
@@ -606,6 +605,114 @@ export async function fetchUpcomingMovies(
 }
 
 const filmDetailsMemoryCache = new Map<string, FilmDetails | null>();
+
+// On-device fallback when live backend is unreachable (combines IMDb suggestion + Apple iTunes)
+async function fetchDirectFilmDetails(
+  cleanTitle: string,
+  year: number | null,
+  signal?: AbortSignal,
+): Promise<FilmDetails | null> {
+  const slug = cleanTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+
+  const [imdbMatch, itunesMatch] = await Promise.all([
+    (async () => {
+      if (!slug) return null;
+      try {
+        const res = await fetchWithTimeout(
+          `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
+          {headers: {Accept: 'application/json'}, signal},
+          4500,
+        );
+        if (!res.ok) return null;
+        const json = (await res.json()) as {
+          d?: {
+            id?: string;
+            l?: string;
+            qid?: string;
+            y?: number;
+            s?: string;
+            i?: {imageUrl?: string};
+          }[];
+        };
+        const items = Array.isArray(json.d) ? json.d : [];
+        return (
+          items.find(
+            (item) =>
+              item.id &&
+              /^tt\d{5,12}$/i.test(item.id) &&
+              (item.qid === 'movie' || item.qid === 'tvMovie') &&
+              (!year || !item.y || Math.abs(item.y - year) <= 1),
+          ) ||
+          items.find(
+            (item) =>
+              item.id &&
+              /^tt\d{5,12}$/i.test(item.id) &&
+              (item.qid === 'movie' || item.qid === 'tvMovie'),
+          ) ||
+          null
+        );
+      } catch {
+        return null;
+      }
+    })(),
+    (async () => {
+      try {
+        const res = await fetchWithTimeout(
+          `https://itunes.apple.com/search?term=${encodeURIComponent(cleanTitle)}&media=movie&country=se&limit=5`,
+          {headers: {Accept: 'application/json'}, signal},
+          4500,
+        );
+        if (!res.ok) return null;
+        const json = (await res.json()) as {results?: ItunesSearchItem[]};
+        return (json.results || []).find((entry) => entry.kind === 'feature-movie') || null;
+      } catch {
+        return null;
+      }
+    })(),
+  ]);
+
+  if (!imdbMatch && !itunesMatch) return null;
+
+  const castList =
+    typeof imdbMatch?.s === 'string' && imdbMatch.s.trim()
+      ? imdbMatch.s
+          .split(',')
+          .map((c) => c.trim())
+          .filter(Boolean)
+          .slice(0, 8)
+      : [];
+
+  const itunesPoster = itunesMatch?.artworkUrl100
+    ? sanitizeDirectPosterUrl(
+        itunesMatch.artworkUrl100.replace(/\/\d+x\d+bb\.(jpg|png)$/i, '/600x900bb.jpg'),
+      )
+    : null;
+  const imdbPoster = sanitizeDirectPosterUrl(imdbMatch?.i?.imageUrl);
+  const runtimeMinutes = itunesMatch?.trackTimeMillis
+    ? Math.max(1, Math.round(itunesMatch.trackTimeMillis / 60000))
+    : null;
+  const imdbId = imdbMatch?.id && /^tt\d{5,12}$/i.test(imdbMatch.id) ? imdbMatch.id : null;
+
+  return {
+    imdbId,
+    imdbRating: null,
+    imdbVotes: null,
+    runtimeMinutes,
+    ageRating: itunesMatch?.contentAdvisoryRating?.trim() || null,
+    genres: itunesMatch?.primaryGenreName ? [itunesMatch.primaryGenreName.trim()] : [],
+    director: itunesMatch?.artistName?.trim() || null,
+    writers: [],
+    cast: castList,
+    synopsis: (itunesMatch?.longDescription || itunesMatch?.shortDescription || '').trim() || null,
+    posterUrl: imdbPoster || itunesPoster,
+    youtubeKey: null,
+    previewVideoUrl: sanitizeDirectVideoUrl(itunesMatch?.previewUrl),
+    imdbUrl: imdbId ? `https://www.imdb.com/title/${imdbId}/` : null,
+  };
+}
 
 export async function fetchFilmDetails(
   title: string,
@@ -626,8 +733,7 @@ export async function fetchFilmDetails(
   if (needTrailer) params.set('needTrailer', '1');
 
   try {
-    const res = await fetch(`/api/movies/details?${params.toString()}`, {
-      headers: {Accept: 'application/json'},
+    const res = await fetchApiResponse(`/api/movies/details?${params.toString()}`, {
       cache: 'no-cache',
       signal: options?.signal,
     });
@@ -654,6 +760,10 @@ export async function fetchFilmDetails(
     if (options?.signal?.aborted) throw err;
   }
 
-  return null;
+  const fallback = await fetchDirectFilmDetails(cleanTitle, year, options?.signal);
+  if (fallback) {
+    filmDetailsMemoryCache.set(cacheKey, fallback);
+  }
+  return fallback;
 }
 

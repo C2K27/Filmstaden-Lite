@@ -1,4 +1,5 @@
 import type {LetterboxdEntry} from '../types/cinema';
+import {fetchApiResponse} from './runtime';
 
 const LETTERBOXD_CACHE_KEY = 'fslite_letterboxd_v1';
 const VALID_USERNAME_RE = /^[a-zA-Z0-9_]{1,30}$/;
@@ -135,9 +136,9 @@ export async function fetchLetterboxdFeed(rawUsername: string): Promise<Letterbo
 
   // Primary: server proxy route (works cleanly in web dev & prod without CORS issues)
   try {
-    const res = await fetch(`/api/letterboxd/rss?username=${encodeURIComponent(username)}`, {
-      headers: {Accept: 'application/json'},
-    });
+    const res = await fetchApiResponse(
+      `/api/letterboxd/rss?username=${encodeURIComponent(username)}`,
+    );
     if (res.status === 404) {
       throw new Error('USER_NOT_FOUND');
     }

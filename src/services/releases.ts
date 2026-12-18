@@ -1,5 +1,6 @@
 import type {MouseEvent} from 'react';
 import type {ResolvedLanguage} from '../types/cinema';
+import {fetchApiResponse} from './runtime';
 
 const REPO_SLUG_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const ENV_GITHUB_REPO =
@@ -9,7 +10,7 @@ const ENV_GITHUB_REPO =
     ? (import.meta as ImportMeta & {env?: Record<string, string | undefined>}).env!.VITE_GITHUB_REPO!.trim()
     : '';
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 export const GITHUB_REPO = REPO_SLUG_RE.test(ENV_GITHUB_REPO)
   ? ENV_GITHUB_REPO
   : 'C2K27/Filmstaden-Lite';
@@ -17,7 +18,7 @@ export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const GITHUB_LATEST_RELEASE_URL = `https://github.com/${GITHUB_REPO}/releases/latest`;
 export const GITHUB_ACTIONS_URL = `https://github.com/${GITHUB_REPO}/actions`;
 export const GITHUB_LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk`;
-const RELEASE_CLIENT_CACHE_KEY = 'fslite_android_release_v3';
+const RELEASE_CLIENT_CACHE_KEY = 'fslite_android_release_v4';
 
 const ALLOWED_GITHUB_HOST_RE =
   /^(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)$/i;
@@ -154,6 +155,36 @@ export function formatReleaseDate(iso: string, lang: ResolvedLanguage): string {
   }).format(date);
 }
 
+/**
+ * Extracts a semver string (e.g. "1.5.0") from a GitHub Release name or tagName.
+ */
+export function extractReleaseSemver(release?: ReleaseInfo | null): string | null {
+  if (!release) return null;
+  const sources = [release.name, release.tagName, release.body];
+  for (const src of sources) {
+    if (!src) continue;
+    const match = src.match(/\bv?(\d+\.\d+\.\d+)\b/);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+/**
+ * Compares two semver strings. Returns -1 if a < b, 0 if equal, 1 if a > b.
+ */
+export function compareSemver(a: string, b: string): number {
+  const pa = a.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va < vb) return -1;
+    if (va > vb) return 1;
+  }
+  return 0;
+}
+
 interface RawGithubRelease {
   tag_name?: string;
   name?: string;
@@ -260,8 +291,7 @@ export async function fetchLatestAndroidRelease(
     params.set('refresh', '1');
   }
   try {
-    const res = await fetch(`/api/releases/latest?${params.toString()}`, {
-      headers: {Accept: 'application/json'},
+    const res = await fetchApiResponse(`/api/releases/latest?${params.toString()}`, {
       cache: forceRefresh ? 'no-store' : 'default',
     });
     const contentType = res.headers.get('content-type') || '';

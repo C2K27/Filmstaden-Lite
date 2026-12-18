@@ -583,7 +583,7 @@ async function fetchImdbRatingSummary(
           {
             headers: {
               Accept: 'application/json',
-              'User-Agent': 'FilmstadenLite/1.0',
+              'User-Agent': 'FilmstadenLite/1.7.0',
             },
             signal: AbortSignal.timeout(4000),
           },
@@ -670,7 +670,7 @@ async function fetchImdbUpcomingPoster(
       {
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'FilmstadenLite/1.0',
+          'User-Agent': 'FilmstadenLite/1.7.0',
         },
         signal: AbortSignal.timeout(4500),
       },
@@ -1025,7 +1025,7 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
   const todayISO = now.toISOString().slice(0, 10);
   const headers = {
     Accept: 'application/json',
-    'User-Agent': 'FilmstadenLite/1.6.0 (https://github.com/C2K27/Filmstaden-Lite)',
+    'User-Agent': 'FilmstadenLite/1.7.0 (https://github.com/C2K27/Filmstaden-Lite)',
   };
 
   const pagesToFetch = [
@@ -1180,7 +1180,7 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
   return entry;
 }
 
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const RAW_ENV_REPO = (process.env.GITHUB_REPO || '').trim();
 const GITHUB_REPO = GITHUB_REPO_RE.test(RAW_ENV_REPO) ? RAW_ENV_REPO : 'C2K27/Filmstaden-Lite';
@@ -1444,9 +1444,23 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
 
-  app.use('/api', (_req, res, next) => {
+  const ALLOWED_APK_ORIGIN_RE =
+    /^(https?:\/\/localhost(:\d+)?|capacitor:\/\/localhost|ionic:\/\/localhost|https:\/\/[a-z0-9-]+\.run\.app)$/i;
+
+  app.use('/api', (req, res, next) => {
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    if (origin && ALLOWED_APK_ORIGIN_RE.test(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Content-Type');
+    }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
     next();
   });
 
@@ -1568,7 +1582,7 @@ async function startServer() {
         const sugRes = await fetch(
           `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
           {
-            headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.0'},
+            headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.7.0'},
             signal: AbortSignal.timeout(4500),
           },
         ).catch(() => null);
@@ -1828,7 +1842,7 @@ async function startServer() {
       const rssRes = await fetch(`https://letterboxd.com/${encodeURIComponent(username)}/rss/`, {
         headers: {
           Accept: 'application/rss+xml, application/xml, text/xml',
-          'User-Agent': 'FilmstadenLite/1.6.0 (https://github.com/C2K27/Filmstaden-Lite)',
+          'User-Agent': 'FilmstadenLite/1.7.0 (https://github.com/C2K27/Filmstaden-Lite)',
         },
         signal: AbortSignal.timeout(8000),
       });
@@ -1904,7 +1918,7 @@ async function startServer() {
         {
           headers: {
             Accept: 'application/json',
-            'User-Agent': 'FilmstadenLite/1.0',
+            'User-Agent': 'FilmstadenLite/1.7.0',
           },
           signal: AbortSignal.timeout(6000),
         },

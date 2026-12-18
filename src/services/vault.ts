@@ -147,6 +147,7 @@ export function eraseAllLocalData(): void {
   localStorage.removeItem('fslite_android_release_v1');
   localStorage.removeItem('fslite_android_release_v2');
   localStorage.removeItem('fslite_android_release_v3');
+  localStorage.removeItem('fslite_android_release_v4');
 }
 
 export function isTicketUpcoming(ticket: StoredTicket): boolean {

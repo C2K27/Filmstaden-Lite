@@ -35,6 +35,13 @@
     color: #F5F5F7;
   }
 
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
@@ -58,6 +65,57 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.min-h-screen-safe {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.sheet-max-h {
+  max-height: 88vh;
+  max-height: 88dvh;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sheet-max-h-tall {
+  max-height: 92vh;
+  max-height: 92dvh;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Automatic fallback for Android 8–11 WebViews (Chrome < 108) & iOS 14–15.3 Safari where dvh is unsupported */
+@supports not (height: 100dvh) {
+  .min-h-\[100dvh\] {
+    min-height: 100vh;
+  }
+  .max-h-\[88dvh\] {
+    max-height: 88vh;
+  }
+  .max-h-\[90dvh\] {
+    max-height: 90vh;
+  }
+  .max-h-\[92dvh\] {
+    max-height: 92vh;
+  }
+}
+
+/* Adaptive Smooth Mode: removes expensive GPU backdrop-blur compositing on older / low-RAM phones only */
+html.perf-lite .backdrop-blur-xs,
+html.perf-lite .backdrop-blur-sm,
+html.perf-lite .backdrop-blur-md {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html.perf-lite header,
+html.perf-lite nav[aria-label] {
+  background-color: #F6F6F8;
+}
+
+html.dark.perf-lite header,
+html.dark.perf-lite nav[aria-label] {
+  background-color: #111113;
 }
 
 .pt-safe {

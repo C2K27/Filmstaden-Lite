@@ -15,6 +15,8 @@ import {useCallback, useEffect, useState} from 'react';
 import type {TranslationBundle} from '../i18n/translations';
 import {
   APP_VERSION,
+  compareSemver,
+  extractReleaseSemver,
   fetchLatestAndroidRelease,
   formatBytes,
   formatReleaseDate,
@@ -94,6 +96,9 @@ export function AndroidReleaseModal({
   const secondaryAssets = release
     ? release.assets.filter((asset) => !primaryApk || asset.id !== primaryApk.id)
     : [];
+  const publishedSemver = extractReleaseSemver(release);
+  const isGithubBehindBuild =
+    Boolean(publishedSemver) && compareSemver(publishedSemver!, APP_VERSION) < 0;
 
   return (
     <AnimatePresence>
@@ -334,7 +339,36 @@ export function AndroidReleaseModal({
                       </>
                     )}
                   </p>
+                  <p className="text-[11px] font-mono text-[#52525B] dark:text-[#A1A1AA] flex items-center flex-wrap gap-x-1.5 pt-1">
+                    <span>
+                      {t.settings.releaseCurrentBuildLabel}: v{APP_VERSION}
+                    </span>
+                    {publishedSemver && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {t.settings.releasePublishedBuildLabel}: v{publishedSemver}
+                        </span>
+                      </>
+                    )}
+                  </p>
                 </div>
+
+                {isGithubBehindBuild && (
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3.5 space-y-1.5">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <p className="text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                          {t.settings.releaseOutdatedNoticeTitle} (v{publishedSemver} → v{APP_VERSION})
+                        </p>
+                        <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#D4D4D8]">
+                          {t.settings.releaseOutdatedNoticeBody}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Instant Primary Android APK Download CTA */}
                 {primaryApk ? (

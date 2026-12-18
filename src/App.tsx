@@ -60,6 +60,7 @@ import {
   saveTickets,
   saveWatchlist,
 } from './services/vault';
+import {detectDeviceProfile, subscribeMediaQuery} from './services/runtime';
 import type {
   AppTab,
   CityId,
@@ -111,6 +112,7 @@ export default function App() {
 
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
   const isOnline = useOnlineStatus();
+  const deviceProfile = useMemo(() => detectDeviceProfile(), []);
 
   const lang = useMemo(() => resolveLanguage(prefs.language), [prefs.language]);
   const t = translations[lang];
@@ -208,13 +210,13 @@ export default function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  // Track OS theme changes reactively
+  // Track OS theme changes reactively (safe on iOS 14 Safari & Android 8 WebView)
   useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
     setSystemPrefersDark(media.matches);
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
+    return subscribeMediaQuery(media, onChange);
   }, []);
 
   // Apply Dark / Light mode cleanly across <html>, color-scheme, PWA theme-color, and Android system bars
@@ -663,8 +665,8 @@ export default function App() {
   ];
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="min-h-[100dvh] bg-[#F6F6F8] dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] transition-colors duration-200">
+    <MotionConfig reducedMotion={deviceProfile.isLiteDevice ? 'always' : 'user'}>
+      <div className="min-h-screen-safe bg-[#F6F6F8] dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] transition-colors duration-200">
         {/* Desktop Top Bar (3-Zone Contract) */}
         <header className="hidden md:block sticky top-0 z-30 bg-[#F6F6F8]/90 dark:bg-[#111113]/90 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
           <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">

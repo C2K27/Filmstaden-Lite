@@ -29,17 +29,17 @@ if (!fs.existsSync(androidMainDir)) {
 // 0. Sync Android app versionName and monotonically increasing versionCode from package.json
 const pkgPath = path.join(rootDir, 'package.json');
 const buildGradlePath = path.join(rootDir, 'android', 'app', 'build.gradle');
-let configuredVersionName = '1.6.0';
-let configuredVersionCode = 10600;
+let configuredVersionName = '1.7.0';
+let configuredVersionCode = 10700;
 if (fs.existsSync(pkgPath)) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const rawVer = typeof pkg.version === 'string' && pkg.version.trim() && pkg.version.trim() !== '0.0.0'
     ? pkg.version.trim()
-    : '1.6.0';
+    : '1.7.0';
   configuredVersionName = rawVer;
   const parts = rawVer.split('.').map((p) => Number.parseInt(p, 10));
   const major = Number.isFinite(parts[0]) ? parts[0] : 1;
-  const minor = Number.isFinite(parts[1]) ? parts[1] : 6;
+  const minor = Number.isFinite(parts[1]) ? parts[1] : 7;
   const patch = Number.isFinite(parts[2]) ? parts[2] : 0;
   const runNum = Number.parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10);
   const runOffset = Number.isFinite(runNum) && runNum > 0 ? runNum : 0;
@@ -50,6 +50,13 @@ if (fs.existsSync(buildGradlePath)) {
   gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${configuredVersionCode}`);
   gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${configuredVersionName}"`);
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
+}
+// Keep Android minSdkVersion at 23 (Android 6.0+, comfortably covering Android 8 / API 26+)
+const variablesGradlePath = path.join(rootDir, 'android', 'variables.gradle');
+if (fs.existsSync(variablesGradlePath)) {
+  let varsGradle = fs.readFileSync(variablesGradlePath, 'utf8');
+  varsGradle = varsGradle.replace(/minSdkVersion\s*=\s*\d+/, 'minSdkVersion = 23');
+  fs.writeFileSync(variablesGradlePath, varsGradle, 'utf8');
 }
 
 // 1. Configure Filmstaden Lite adaptive & legacy launcher icons
@@ -200,6 +207,8 @@ import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -215,6 +224,7 @@ import android.view.WindowManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
@@ -232,9 +242,40 @@ public class MainActivity extends BridgeActivity {
     private static final int CAMERA_PERMISSION_REQUEST_CODE = 4201;
     private static final int NOTIFICATION_PERMISSION_REQUEST_CODE = 4202;
     private static final String PREMIERE_CHANNEL_ID = "filmstaden_premieres";
+    private static final String RUNTIME_PREFS_NAME = "fslite_runtime_meta";
+    private static final String KEY_LAST_VERSION_CODE = "last_version_code";
     private PermissionRequest pendingCameraRequest = null;
 
     private volatile boolean currentIsDark = true;
+
+    @SuppressWarnings("deprecation")
+    private long getInstalledVersionCode() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return info.getLongVersionCode();
+            }
+            return info.versionCode;
+        } catch (Exception ignored) {
+            return -1L;
+        }
+    }
+
+    private void clearStaleWebViewCacheOnUpgrade(WebView webView) {
+        if (webView == null) return;
+        long currentCode = getInstalledVersionCode();
+        if (currentCode <= 0L) return;
+        try {
+            SharedPreferences prefs = getSharedPreferences(RUNTIME_PREFS_NAME, Context.MODE_PRIVATE);
+            long previousCode = prefs.getLong(KEY_LAST_VERSION_CODE, -1L);
+            if (previousCode != currentCode) {
+                webView.clearCache(true);
+                prefs.edit().putLong(KEY_LAST_VERSION_CODE, currentCode).apply();
+            }
+        } catch (Exception ignored) {
+            // Non-fatal
+        }
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -245,6 +286,12 @@ public class MainActivity extends BridgeActivity {
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
+            clearStaleWebViewCacheOnUpgrade(webView);
+            WebSettings settings = webView.getSettings();
+            if (settings != null) {
+                settings.setMediaPlaybackRequiresUserGesture(false);
+                settings.setDomStorageEnabled(true);
+            }
             webView.setBackgroundColor(Color.parseColor("#111113"));
             webView.setHapticFeedbackEnabled(true);
             webView.addJavascriptInterface(new AndroidAppBridge(), "FilmstadenAndroidBridge");

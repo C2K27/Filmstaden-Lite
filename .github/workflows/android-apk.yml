@@ -41,6 +41,8 @@ jobs:
           echo "Building Filmstaden Lite v${APP_VERSION}"
 
       - name: Install dependencies and build web bundle
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://ais-pre-5x6gdfpxrmttsoxdq4j2dm-137734356986.europe-west2.run.app' }}
         run: |
           npm install --legacy-peer-deps
           npm run build
@@ -104,13 +106,12 @@ jobs:
             Automated Android APK build for **Filmstaden Lite v${{ env.APP_VERSION }}** from commit `${{ github.sha }}`.
 
             ### What's included
-            - Live IMDb ratings on movie posters, list views, and full film detail modals (cast, director, writers, age rating)
-            - Official posters and muted autoplay trailers with instant one-tap unmute for both Now Playing and Upcoming films
-            - Smooth swipe/drag-down gesture to dismiss movie detail sheets on mobile and desktop
-            - Privacy-first on-device Nearest theater sorting with one-tap directions
-            - Local Cinema Stats and expandable Year in Review generated from your offline ticket vault
-            - Privacy-hardened in-app Filmstaden checkout with tracker blocking, automatic cookie wipe on close, and direct Swish & BankID handoff
-            - Interactive auditorium seat planner, configurable haptics & sounds, and offline QR / `.pkpass` ticket vault
+            - Full web-to-APK parity: connects to the live Filmstaden Lite backend for live IMDb scores, full film cast/credits, and official upcoming posters & trailers, with automatic on-device fallback when offline
+            - Automatic stale-cache & Service Worker cleanup on APK upgrade so newly installed builds always load immediately
+            - Broad older-phone compatibility back to Android 8 (API 23+ / Chrome 80+) with adaptive Smooth Mode for low-memory and older devices
+            - Muted autoplay trailers with one-tap unmute and smooth swipe-down dismissal on movie detail sheets
+            - Privacy-first on-device Nearest theater sorting with one-tap directions, plus local Cinema Stats & Year in Review
+            - Privacy-hardened in-app Filmstaden checkout with tracker blocking, automatic cookie wipe on close, Swish & BankID handoff, and offline QR / `.pkpass` ticket vault
 
             ### Install or upgrade on Android
             1. Download **Filmstaden-Lite.apk** below.

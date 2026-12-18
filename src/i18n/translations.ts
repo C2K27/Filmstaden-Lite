@@ -439,6 +439,12 @@ export const translations = {
       releaseInstallStep1: '1. Tryck på Ladda ned för att hämta Filmstaden-Lite.apk.',
       releaseInstallStep2:
         '2. Öppna den nedladdade filen och tillåt installation från din webbläsare.',
+      releaseCurrentBuildLabel: 'Denna version',
+      releasePublishedBuildLabel: 'Publicerad på GitHub',
+      releaseOutdatedNoticeTitle: 'GitHub-APK:n ligger efter denna version',
+      releaseOutdatedNoticeBody:
+        'Den publicerade APK-filen på GitHub är fortfarande en tidigare version. Synka/pusha koden till main på GitHub så bygger GitHub Actions automatiskt den nya APK-filen.',
+      releaseUpToDateLabel: 'GitHub-APK:n matchar senaste versionen',
       installIosBtn: 'Så installerar du på iPhone / iPad',
       installAndroidHint:
         'På Android i Chrome/Firefox: öppna webbläsarmenyn och välj "Installera app" eller "Lägg till på startskärmen".',
@@ -905,6 +911,12 @@ export const translations = {
       releaseInstallStep1: '1. Tap Download to save Filmstaden-Lite.apk.',
       releaseInstallStep2:
         '2. Open the downloaded file and allow installing from your browser.',
+      releaseCurrentBuildLabel: 'Current build',
+      releasePublishedBuildLabel: 'Published on GitHub',
+      releaseOutdatedNoticeTitle: 'GitHub APK is behind this build',
+      releaseOutdatedNoticeBody:
+        'The APK currently hosted on GitHub Releases is still an earlier build. Sync or push this code to main on GitHub and GitHub Actions will automatically compile and publish the new APK.',
+      releaseUpToDateLabel: 'GitHub APK matches the latest build',
       installIosBtn: 'How to install on iPhone / iPad',
       installAndroidHint:
         'On Android in Chrome or Firefox: open the browser menu and select "Install app" or "Add to Home screen".',

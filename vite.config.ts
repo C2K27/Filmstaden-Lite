@@ -53,6 +53,9 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
           runtimeCaching: [
             {
@@ -109,6 +112,10 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      target: ['es2019', 'chrome80', 'safari14'],
+      cssTarget: ['chrome80', 'safari14'],
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
