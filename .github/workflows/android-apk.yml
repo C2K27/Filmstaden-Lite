@@ -104,10 +104,13 @@ jobs:
             Automated Android APK build for **Filmstaden Lite v${{ env.APP_VERSION }}** from commit `${{ github.sha }}`.
 
             ### What's included
+            - Live IMDb ratings on movie posters, list views, and full film detail modals (cast, director, writers, age rating)
+            - Official posters and muted autoplay trailers with instant one-tap unmute for both Now Playing and Upcoming films
+            - Smooth swipe/drag-down gesture to dismiss movie detail sheets on mobile and desktop
+            - Privacy-first on-device Nearest theater sorting with one-tap directions
+            - Local Cinema Stats and expandable Year in Review generated from your offline ticket vault
             - Privacy-hardened in-app Filmstaden checkout with tracker blocking, automatic cookie wipe on close, and direct Swish & BankID handoff
-            - Interactive auditorium seat planner with animated checkout flow and 10-minute session timer
-            - Subtle haptic feedback and seat selection sounds (configurable in Settings)
-            - Clean first-launch favorites and full offline QR / `.pkpass` ticket vault
+            - Interactive auditorium seat planner, configurable haptics & sounds, and offline QR / `.pkpass` ticket vault
 
             ### Install or upgrade on Android
             1. Download **Filmstaden-Lite.apk** below.

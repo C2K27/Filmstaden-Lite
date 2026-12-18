@@ -14,6 +14,7 @@ import {AnimatePresence, motion} from 'motion/react';
 import {useCallback, useEffect, useState} from 'react';
 import type {TranslationBundle} from '../i18n/translations';
 import {
+  APP_VERSION,
   fetchLatestAndroidRelease,
   formatBytes,
   formatReleaseDate,
@@ -68,7 +69,7 @@ export function AndroidReleaseModal({
 
   useEffect(() => {
     if (!open) return;
-    loadRelease(false);
+    loadRelease(true);
   }, [open, loadRelease]);
 
   useEffect(() => {
@@ -131,7 +132,9 @@ export function AndroidReleaseModal({
                   <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
                     {t.settings.releaseModalSub}
                   </p>
-                  <p className="text-[11px] font-mono text-[#71717A] truncate">{repoLabel}</p>
+                  <p className="text-[11px] font-mono text-[#71717A] truncate">
+                    {repoLabel} · v{APP_VERSION}
+                  </p>
                 </div>
               </div>
 

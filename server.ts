@@ -1025,7 +1025,7 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
   const todayISO = now.toISOString().slice(0, 10);
   const headers = {
     Accept: 'application/json',
-    'User-Agent': 'FilmstadenLite/1.0 (https://github.com/C2K27/Filmstaden-Lite)',
+    'User-Agent': 'FilmstadenLite/1.6.0 (https://github.com/C2K27/Filmstaden-Lite)',
   };
 
   const pagesToFetch = [
@@ -1180,6 +1180,7 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
   return entry;
 }
 
+const APP_VERSION = '1.6.0';
 const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const RAW_ENV_REPO = (process.env.GITHUB_REPO || '').trim();
 const GITHUB_REPO = GITHUB_REPO_RE.test(RAW_ENV_REPO) ? RAW_ENV_REPO : 'C2K27/Filmstaden-Lite';
@@ -1188,7 +1189,7 @@ const GITHUB_ACTIONS_WEB_URL = `https://github.com/${GITHUB_REPO}/actions`;
 const GITHUB_LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk`;
 const ALLOWED_GITHUB_HOST_RE =
   /^(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)$/i;
-const RELEASE_CACHE_TTL_MS = 5 * 60 * 1000;
+const RELEASE_CACHE_TTL_MS = 60 * 1000;
 const RELEASE_EMPTY_CACHE_TTL_MS = 15 * 1000;
 
 interface ReleaseAssetDTO {
@@ -1214,6 +1215,7 @@ interface ReleaseInfoDTO {
 
 interface ReleaseResponseDTO {
   status: 'ok' | 'no_releases';
+  appVersion: string;
   repo: string;
   releasesUrl: string;
   actionsUrl: string;
@@ -1337,6 +1339,7 @@ async function fetchLatestGithubRelease(forceRefresh: boolean): Promise<ReleaseR
   const mapped = rawRelease ? mapGithubRelease(rawRelease) : null;
   const payload: ReleaseResponseDTO = {
     status: mapped ? 'ok' : 'no_releases',
+    appVersion: APP_VERSION,
     repo: GITHUB_REPO,
     releasesUrl: GITHUB_RELEASES_WEB_URL,
     actionsUrl: GITHUB_ACTIONS_WEB_URL,
@@ -1451,15 +1454,13 @@ async function startServer() {
     const forceRefresh = req.query.refresh === '1';
     try {
       const data = await fetchLatestGithubRelease(forceRefresh);
-      res.setHeader(
-        'Cache-Control',
-        forceRefresh || data.status !== 'ok' ? 'no-store' : 'public, max-age=120',
-      );
+      res.setHeader('Cache-Control', 'no-store');
       res.json(data);
     } catch {
       res.setHeader('Cache-Control', 'no-store');
       res.status(502).json({
         error: 'RELEASES_UNAVAILABLE',
+        appVersion: APP_VERSION,
         repo: GITHUB_REPO,
         releasesUrl: GITHUB_RELEASES_WEB_URL,
         actionsUrl: GITHUB_ACTIONS_WEB_URL,
@@ -1827,7 +1828,7 @@ async function startServer() {
       const rssRes = await fetch(`https://letterboxd.com/${encodeURIComponent(username)}/rss/`, {
         headers: {
           Accept: 'application/rss+xml, application/xml, text/xml',
-          'User-Agent': 'FilmstadenLite/1.0 (https://github.com/C2K27/Filmstaden-Lite)',
+          'User-Agent': 'FilmstadenLite/1.6.0 (https://github.com/C2K27/Filmstaden-Lite)',
         },
         signal: AbortSignal.timeout(8000),
       });

@@ -9,13 +9,15 @@ const ENV_GITHUB_REPO =
     ? (import.meta as ImportMeta & {env?: Record<string, string | undefined>}).env!.VITE_GITHUB_REPO!.trim()
     : '';
 
+export const APP_VERSION = '1.6.0';
 export const GITHUB_REPO = REPO_SLUG_RE.test(ENV_GITHUB_REPO)
   ? ENV_GITHUB_REPO
   : 'C2K27/Filmstaden-Lite';
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
+export const GITHUB_LATEST_RELEASE_URL = `https://github.com/${GITHUB_REPO}/releases/latest`;
 export const GITHUB_ACTIONS_URL = `https://github.com/${GITHUB_REPO}/actions`;
 export const GITHUB_LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk`;
-const RELEASE_CLIENT_CACHE_KEY = 'fslite_android_release_v2';
+const RELEASE_CLIENT_CACHE_KEY = 'fslite_android_release_v3';
 
 const ALLOWED_GITHUB_HOST_RE =
   /^(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)$/i;
@@ -83,6 +85,7 @@ export interface ReleaseInfo {
 
 export interface LatestReleaseResponse {
   status: 'ok' | 'no_releases';
+  appVersion?: string;
   repo: string;
   releasesUrl: string;
   actionsUrl: string;
@@ -237,6 +240,7 @@ async function fetchDirectGithubRelease(): Promise<LatestReleaseResponse> {
   const mapped = raw ? mapRawRelease(raw) : null;
   const payload: LatestReleaseResponse = {
     status: mapped ? 'ok' : 'no_releases',
+    appVersion: APP_VERSION,
     repo: GITHUB_REPO,
     releasesUrl: GITHUB_RELEASES_URL,
     actionsUrl: GITHUB_ACTIONS_URL,
@@ -251,10 +255,14 @@ async function fetchDirectGithubRelease(): Promise<LatestReleaseResponse> {
 export async function fetchLatestAndroidRelease(
   forceRefresh = false,
 ): Promise<LatestReleaseResponse> {
-  const query = forceRefresh ? '?refresh=1' : '';
+  const params = new URLSearchParams({v: APP_VERSION});
+  if (forceRefresh) {
+    params.set('refresh', '1');
+  }
   try {
-    const res = await fetch(`/api/releases/latest${query}`, {
+    const res = await fetch(`/api/releases/latest?${params.toString()}`, {
       headers: {Accept: 'application/json'},
+      cache: forceRefresh ? 'no-store' : 'default',
     });
     const contentType = res.headers.get('content-type') || '';
     if (res.ok && contentType.includes('application/json')) {
@@ -262,6 +270,7 @@ export async function fetchLatestAndroidRelease(
       if (data && (data.status === 'ok' || data.status === 'no_releases')) {
         const normalized: LatestReleaseResponse = {
           ...data,
+          appVersion: data.appVersion || APP_VERSION,
           latestApkUrl: data.latestApkUrl || GITHUB_LATEST_APK_URL,
         };
         saveCachedAndroidRelease(normalized);

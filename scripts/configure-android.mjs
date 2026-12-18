@@ -29,17 +29,17 @@ if (!fs.existsSync(androidMainDir)) {
 // 0. Sync Android app versionName and monotonically increasing versionCode from package.json
 const pkgPath = path.join(rootDir, 'package.json');
 const buildGradlePath = path.join(rootDir, 'android', 'app', 'build.gradle');
-let configuredVersionName = '1.4.0';
-let configuredVersionCode = 10400;
+let configuredVersionName = '1.6.0';
+let configuredVersionCode = 10600;
 if (fs.existsSync(pkgPath)) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const rawVer = typeof pkg.version === 'string' && pkg.version.trim() && pkg.version.trim() !== '0.0.0'
     ? pkg.version.trim()
-    : '1.4.0';
+    : '1.6.0';
   configuredVersionName = rawVer;
   const parts = rawVer.split('.').map((p) => Number.parseInt(p, 10));
   const major = Number.isFinite(parts[0]) ? parts[0] : 1;
-  const minor = Number.isFinite(parts[1]) ? parts[1] : 4;
+  const minor = Number.isFinite(parts[1]) ? parts[1] : 6;
   const patch = Number.isFinite(parts[2]) ? parts[2] : 0;
   const runNum = Number.parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10);
   const runOffset = Number.isFinite(runNum) && runNum > 0 ? runNum : 0;

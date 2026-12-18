@@ -25,7 +25,7 @@ import {type FormEvent, useState} from 'react';
 import type {TranslationBundle} from '../i18n/translations';
 import {emitHaptic, playSeatSound} from '../services/feedback';
 import {buildLetterboxdProfileUrl} from '../services/letterboxd';
-import {GITHUB_LATEST_APK_URL, handleApkDownloadClick} from '../services/releases';
+import {APP_VERSION, GITHUB_LATEST_APK_URL, handleApkDownloadClick} from '../services/releases';
 import type {BrowserNotificationState} from '../services/reminders';
 import {generateSalt, hashPin} from '../services/vault';
 import type {
@@ -665,7 +665,9 @@ export function SettingsView({
                   className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
                 >
                   <Download className="w-4 h-4 text-[#C81E2B] shrink-0" />
-                  <span>{t.settings.directApkShortcutBtn}</span>
+                  <span>
+                    {t.settings.directApkShortcutBtn} (v{APP_VERSION})
+                  </span>
                 </a>
               )}
 
