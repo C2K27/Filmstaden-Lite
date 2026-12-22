@@ -107,11 +107,12 @@ jobs:
             Automated Android APK build for **Filmstaden Lite v${{ env.APP_VERSION }}** from commit `${{ github.sha }}`.
 
             ### What's included
+            - Expanded Upcoming catalog to up to 44 verified releases with portrait posters, live IMDb ratings, and official trailers (matching web preview 1-for-1 on device)
+            - Hardened live auto-refresh for Now Playing and Upcoming on app resume, reconnect, and date rollover so new movies and premiere dates always stay current
+            - Clean YouTube trailer finish: immediately stops and unmounts the embed on completion with a Replay overlay so YouTube never plays another video
+            - Optional Monero (XMR) donation QR code with toggleable copyable address in Settings
             - Permanent stale-APK cache fix: purges legacy Chromium Service Worker & CacheStorage directories before WebView boot on upgrade and ships a self-destructing `sw.js` kill-switch (while preserving your tickets, watchlist, and preferences)
-            - Direct native Android HTTP (`CapacitorHttp.request`) for both GET and POST requests: loads live IMDb scores, full film cast & details, high-res upcoming portrait posters, and official YouTube trailers directly on device with zero 404 server errors
             - Broad older-phone compatibility back to Android 8 (API 23+ / Chrome 80+) with adaptive Smooth Mode for low-memory and older devices
-            - Muted autoplay trailers with one-tap unmute and smooth swipe-down dismissal on movie detail sheets
-            - Privacy-first on-device Nearest theater sorting with one-tap directions, plus local Cinema Stats & Year in Review
             - Privacy-hardened in-app Filmstaden checkout with tracker blocking, automatic cookie wipe on close, Swish & BankID handoff, and offline QR / `.pkpass` ticket vault
 
             ### Install or upgrade on Android

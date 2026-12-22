@@ -59,7 +59,7 @@ export async function lookupImdbMovie(
     if (!slug) return null;
     const directRes = await fetchNativeSafe(
       `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
-      {headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.9.0'}, signal},
+      {headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.11.0'}, signal},
       5000,
     );
     if (!directRes.ok) return null;

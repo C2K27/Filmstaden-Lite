@@ -74,7 +74,10 @@ let appleRssPoolCache: {expiresAt: number; lang: 'sv' | 'en'; movies: LiveMovieD
 
 const UPCOMING_CACHE_TTL_MS = 30 * 60 * 1000;
 const UPCOMING_MEDIA_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
-const MAX_UPCOMING_MEDIA_CACHE = 300;
+const MAX_UPCOMING_MEDIA_CACHE = 600;
+const UPCOMING_TARGET_COUNT = 44;
+const UPCOMING_CANDIDATE_POOL_LIMIT = 68;
+const WIKI_EXTRACT_BATCH_SIZE = 20;
 const YOUTUBE_KEY_RE = /^[A-Za-z0-9_-]{11}$/;
 const ALLOWED_POSTER_HOST_RE =
   /^(is[1-5]-ssl\.mzstatic\.com|upload\.wikimedia\.org|m\.media-amazon\.com)$/i;
@@ -236,7 +239,7 @@ async function getSwedenMovies(lang: 'sv' | 'en', forceRefresh: boolean): Promis
     appleRssPoolCache = null;
   }
   const pool = await fetchAppleSwedenRssPool(lang);
-  const topMovies = pool.slice(0, 18);
+  const topMovies = pool.slice(0, 20);
 
   // Enrich top Now Playing films concurrently with cached live IMDb ratings
   const ratings = await runWithConcurrency(topMovies, 6, async (movie) =>
@@ -583,7 +586,7 @@ async function fetchImdbRatingSummary(
           {
             headers: {
               Accept: 'application/json',
-              'User-Agent': 'FilmstadenLite/1.9.0',
+              'User-Agent': 'FilmstadenLite/1.11.0',
             },
             signal: AbortSignal.timeout(4000),
           },
@@ -670,7 +673,7 @@ async function fetchImdbUpcomingPoster(
       {
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'FilmstadenLite/1.9.0',
+          'User-Agent': 'FilmstadenLite/1.11.0',
         },
         signal: AbortSignal.timeout(4500),
       },
@@ -1014,45 +1017,49 @@ async function runWithConcurrency<T, R>(
 }
 
 async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Promise<MoviesCacheEntry> {
-  const cached = upcomingCache.get(lang);
-  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
-    return cached;
-  }
-
   const now = new Date();
   const currentYear = now.getFullYear();
   const nextYear = currentYear + 1;
   const todayISO = now.toISOString().slice(0, 10);
+
+  const cached = upcomingCache.get(lang);
+  const isSameDay = Boolean(cached && cached.updatedAt.slice(0, 10) === todayISO);
+  const hasPastItems = Boolean(
+    cached?.movies.some((m) => Boolean(m.releaseDateISO && m.releaseDateISO < todayISO)),
+  );
+  if (!forceRefresh && cached && cached.expiresAt > Date.now() && isSameDay && !hasPastItems) {
+    return cached;
+  }
+
   const headers = {
     Accept: 'application/json',
-    'User-Agent': 'FilmstadenLite/1.9.0 (https://github.com/C2K27/Filmstaden-Lite)',
+    'User-Agent': 'FilmstadenLite/1.11.0 (https://github.com/C2K27/Filmstaden-Lite)',
   };
 
-  const pagesToFetch = [
-    {year: currentYear, page: `List_of_American_films_of_${currentYear}`},
-    {year: nextYear, page: `List_of_American_films_of_${nextYear}`},
-  ];
+  const fetchYearWikiPage = async (year: number): Promise<RawUpcomingFilm[]> => {
+    const page = `List_of_American_films_of_${year}`;
+    try {
+      const res = await fetch(
+        `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=wikitext&format=json`,
+        {headers, signal: AbortSignal.timeout(8500)},
+      );
+      if (!res.ok) return [];
+      const data = (await res.json()) as {parse?: {wikitext?: {'*'?: string}}};
+      const wt = data.parse?.wikitext?.['*'] || '';
+      return parseWikipediaYearFilms(wt, year, todayISO);
+    } catch {
+      return [];
+    }
+  };
 
-  const pageResults = await Promise.all(
-    pagesToFetch.map(async ({year, page}) => {
-      try {
-        const res = await fetch(
-          `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=wikitext&format=json`,
-          {headers, signal: AbortSignal.timeout(8000)},
-        );
-        if (!res.ok) return [] as RawUpcomingFilm[];
-        const data = (await res.json()) as {parse?: {wikitext?: {'*'?: string}}};
-        const wt = data.parse?.wikitext?.['*'] || '';
-        return parseWikipediaYearFilms(wt, year, todayISO);
-      } catch {
-        return [] as RawUpcomingFilm[];
-      }
-    }),
-  );
+  const pageResults = await Promise.all([
+    fetchYearWikiPage(currentYear),
+    fetchYearWikiPage(nextYear),
+  ]);
 
   const seenTitles = new Set<string>();
   const upcomingRaw: RawUpcomingFilm[] = [];
-  for (const list of pageResults) {
+  const pushUnique = (list: RawUpcomingFilm[]) => {
     for (const item of list) {
       const key = item.displayTitle.toLowerCase();
       if (!seenTitles.has(key)) {
@@ -1060,79 +1067,94 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
         upcomingRaw.push(item);
       }
     }
+  };
+  for (const list of pageResults) pushUnique(list);
+
+  // Late in the year, pull one additional year ahead if we need more scheduled candidates
+  if (upcomingRaw.length < UPCOMING_CANDIDATE_POOL_LIMIT) {
+    const extraYearList = await fetchYearWikiPage(nextYear + 1);
+    pushUnique(extraYearList);
   }
 
   upcomingRaw.sort((a, b) => a.releaseDateISO.localeCompare(b.releaseDateISO));
-  const selected = upcomingRaw.slice(0, 24);
+  const candidatePool = upcomingRaw.slice(0, UPCOMING_CANDIDATE_POOL_LIMIT);
 
-  // Batch enrich selected titles in one MediaWiki query for fair-use posters (pilicense=any) & clean synopses
+  // Batch enrich candidates in 20-title MediaWiki chunks (respects MediaWiki exlimit=20)
   const enrichedByTitle = new Map<string, {posterUrl: string | null; extract: string}>();
-  if (selected.length > 0) {
-    try {
-      const titlesParam = selected.map((m) => m.wikiTitle).join('|');
-      const enrichUrl =
-        `https://en.wikipedia.org/w/api.php?action=query&prop=pageimages|extracts` +
-        `&piprop=thumbnail&pithumbsize=600&pilicense=any&exintro=1&explaintext=1&exsentences=3` +
-        `&redirects=1&format=json&titles=${encodeURIComponent(titlesParam)}`;
-      const enrichRes = await fetch(enrichUrl, {headers, signal: AbortSignal.timeout(8000)});
-      if (enrichRes.ok) {
-        const enrichData = (await enrichRes.json()) as {
-          query?: {
-            normalized?: {from: string; to: string}[];
-            redirects?: {from: string; to: string}[];
-            pages?: Record<
-              string,
-              {
-                title?: string;
-                thumbnail?: {source?: string};
-                extract?: string;
-              }
-            >;
-          };
-        };
-
-        const pages = Object.values(enrichData.query?.pages || {});
-        const pageByTitle = new Map<string, {posterUrl: string | null; extract: string}>();
-        for (const p of pages) {
-          if (!p.title) continue;
-          pageByTitle.set(p.title.toLowerCase(), {
-            posterUrl: sanitizePosterUrl(p.thumbnail?.source),
-            extract: (p.extract || '').replace(/\s+/g, ' ').trim().slice(0, 420),
-          });
-        }
-
-        const normMap = new Map<string, string>();
-        for (const n of enrichData.query?.normalized || []) {
-          normMap.set(n.from.toLowerCase(), n.to.toLowerCase());
-        }
-        const redirMap = new Map<string, string>();
-        for (const r of enrichData.query?.redirects || []) {
-          redirMap.set(r.from.toLowerCase(), r.to.toLowerCase());
-        }
-
-        for (const item of selected) {
-          let key = item.wikiTitle.toLowerCase();
-          if (normMap.has(key)) key = normMap.get(key)!;
-          if (redirMap.has(key)) key = redirMap.get(key)!;
-          const found = pageByTitle.get(key);
-          if (found) {
-            enrichedByTitle.set(item.wikiTitle, found);
-          }
-        }
-      }
-    } catch {
-      // Keep base upcoming records if enrichment temporarily fails
+  if (candidatePool.length > 0) {
+    const chunks: RawUpcomingFilm[][] = [];
+    for (let i = 0; i < candidatePool.length; i += WIKI_EXTRACT_BATCH_SIZE) {
+      chunks.push(candidatePool.slice(i, i + WIKI_EXTRACT_BATCH_SIZE));
     }
+
+    await Promise.all(
+      chunks.map(async (chunk) => {
+        try {
+          const titlesParam = chunk.map((m) => m.wikiTitle).join('|');
+          const enrichUrl =
+            `https://en.wikipedia.org/w/api.php?action=query&prop=pageimages|extracts` +
+            `&piprop=thumbnail&pithumbsize=600&pilicense=any&exintro=1&explaintext=1&exsentences=3&exlimit=20` +
+            `&redirects=1&format=json&titles=${encodeURIComponent(titlesParam)}`;
+          const enrichRes = await fetch(enrichUrl, {headers, signal: AbortSignal.timeout(8500)});
+          if (!enrichRes.ok) return;
+          const enrichData = (await enrichRes.json()) as {
+            query?: {
+              normalized?: {from: string; to: string}[];
+              redirects?: {from: string; to: string}[];
+              pages?: Record<
+                string,
+                {
+                  title?: string;
+                  thumbnail?: {source?: string};
+                  extract?: string;
+                }
+              >;
+            };
+          };
+
+          const pages = Object.values(enrichData.query?.pages || {});
+          const pageByTitle = new Map<string, {posterUrl: string | null; extract: string}>();
+          for (const p of pages) {
+            if (!p.title) continue;
+            pageByTitle.set(p.title.toLowerCase(), {
+              posterUrl: sanitizePosterUrl(p.thumbnail?.source),
+              extract: (p.extract || '').replace(/\s+/g, ' ').trim().slice(0, 420),
+            });
+          }
+
+          const normMap = new Map<string, string>();
+          for (const n of enrichData.query?.normalized || []) {
+            normMap.set(n.from.toLowerCase(), n.to.toLowerCase());
+          }
+          const redirMap = new Map<string, string>();
+          for (const r of enrichData.query?.redirects || []) {
+            redirMap.set(r.from.toLowerCase(), r.to.toLowerCase());
+          }
+
+          for (const item of chunk) {
+            let key = item.wikiTitle.toLowerCase();
+            if (normMap.has(key)) key = normMap.get(key)!;
+            if (redirMap.has(key)) key = redirMap.get(key)!;
+            const found = pageByTitle.get(key);
+            if (found) {
+              enrichedByTitle.set(item.wikiTitle, found);
+            }
+          }
+        } catch {
+          // Keep base upcoming records if one batch temporarily fails
+        }
+      }),
+    );
   }
 
-  // Enrich with online IMDb posters, verified YouTube official trailers, and iTunes fallback
-  const mediaList = await runWithConcurrency(selected, 6, async (item) => {
+  // Enrich candidates with IMDb portrait posters, verified YouTube official trailers, and iTunes fallback
+  const mediaList = await runWithConcurrency(candidatePool, 8, async (item) => {
     const releaseYear = Number(item.releaseDateISO.slice(0, 4)) || null;
     const wikiPoster = enrichedByTitle.get(item.wikiTitle)?.posterUrl || null;
     return enrichSingleUpcomingFilm(item, releaseYear, wikiPoster);
   });
 
-  const movies: LiveMovieDTO[] = selected.map((item, idx) => {
+  const allMapped: LiveMovieDTO[] = candidatePool.map((item, idx) => {
     const extra = enrichedByTitle.get(item.wikiTitle);
     const media = mediaList[idx];
     const synopsis =
@@ -1170,6 +1192,15 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
     };
   });
 
+  // Prioritize upcoming titles that have BOTH a verified poster and a playable trailer,
+  // then fill any remaining slots up to 44 and re-sort chronologically by premiere date.
+  const tierBoth = allMapped.filter((m) => Boolean(m.posterUrl && m.hasTrailer));
+  const tierEither = allMapped.filter((m) => Boolean((m.posterUrl || m.hasTrailer) && !(m.posterUrl && m.hasTrailer)));
+  const tierRest = allMapped.filter((m) => !m.posterUrl && !m.hasTrailer);
+  const movies = [...tierBoth, ...tierEither, ...tierRest]
+    .slice(0, UPCOMING_TARGET_COUNT)
+    .sort((a, b) => (a.releaseDateISO || '').localeCompare(b.releaseDateISO || ''));
+
   const entry: MoviesCacheEntry = {
     expiresAt: Date.now() + UPCOMING_CACHE_TTL_MS,
     provider: 'upcoming',
@@ -1180,7 +1211,7 @@ async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Pr
   return entry;
 }
 
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.11.0';
 const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const RAW_ENV_REPO = (process.env.GITHUB_REPO || '').trim();
 const GITHUB_REPO = GITHUB_REPO_RE.test(RAW_ENV_REPO) ? RAW_ENV_REPO : 'C2K27/Filmstaden-Lite';
@@ -1582,7 +1613,7 @@ async function startServer() {
         const sugRes = await fetch(
           `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
           {
-            headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.9.0'},
+            headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.11.0'},
             signal: AbortSignal.timeout(4500),
           },
         ).catch(() => null);
@@ -1842,7 +1873,7 @@ async function startServer() {
       const rssRes = await fetch(`https://letterboxd.com/${encodeURIComponent(username)}/rss/`, {
         headers: {
           Accept: 'application/rss+xml, application/xml, text/xml',
-          'User-Agent': 'FilmstadenLite/1.9.0 (https://github.com/C2K27/Filmstaden-Lite)',
+          'User-Agent': 'FilmstadenLite/1.11.0 (https://github.com/C2K27/Filmstaden-Lite)',
         },
         signal: AbortSignal.timeout(8000),
       });
@@ -1918,7 +1949,7 @@ async function startServer() {
         {
           headers: {
             Accept: 'application/json',
-            'User-Agent': 'FilmstadenLite/1.9.0',
+            'User-Agent': 'FilmstadenLite/1.11.0',
           },
           signal: AbortSignal.timeout(6000),
         },

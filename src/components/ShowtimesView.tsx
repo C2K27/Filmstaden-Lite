@@ -50,11 +50,14 @@ import {
   fetchFilmDetails,
   fetchLiveMovies,
   fetchUpcomingMovies,
+  isCatalogPayloadStale,
   isSafeVideoUrl,
   isValidYoutubeKey,
+  LIVE_MOVIES_FRESH_MS,
   loadCachedLiveMovies,
   loadCachedUpcomingMovies,
   searchLiveMovies,
+  UPCOMING_MOVIES_FRESH_MS,
 } from '../services/movies';
 import {isUpcomingRemindableDate} from '../services/reminders';
 import type {
@@ -252,8 +255,12 @@ export function ShowtimesView({
     return () => window.clearInterval(id);
   }, [upcomingTicket]);
 
+  const moviesInFlightRef = useRef(false);
+  const upcomingInFlightRef = useRef(false);
+
   const loadMovies = useCallback(
     async (forceRefresh = false) => {
+      if (moviesInFlightRef.current && !forceRefresh) return;
       const cached = loadCachedLiveMovies(lang);
       if (cached && cached.movies.length > 0 && !forceRefresh) {
         setLiveMovies(cached.movies);
@@ -263,6 +270,7 @@ export function ShowtimesView({
         setMoviesLoading(false);
         return;
       }
+      moviesInFlightRef.current = true;
       setMoviesLoading(true);
       setMoviesError(false);
       try {
@@ -275,6 +283,7 @@ export function ShowtimesView({
           setMoviesError(true);
         }
       } finally {
+        moviesInFlightRef.current = false;
         setMoviesLoading(false);
       }
     },
@@ -283,6 +292,7 @@ export function ShowtimesView({
 
   const loadUpcoming = useCallback(
     async (forceRefresh = false) => {
+      if (upcomingInFlightRef.current && !forceRefresh) return;
       const cached = loadCachedUpcomingMovies(lang);
       if (cached && cached.movies.length > 0 && !forceRefresh) {
         setUpcomingMovies(cached.movies);
@@ -291,6 +301,7 @@ export function ShowtimesView({
         setUpcomingLoading(false);
         return;
       }
+      upcomingInFlightRef.current = true;
       setUpcomingLoading(true);
       setUpcomingError(false);
       try {
@@ -302,11 +313,24 @@ export function ShowtimesView({
           setUpcomingError(true);
         }
       } finally {
+        upcomingInFlightRef.current = false;
         setUpcomingLoading(false);
       }
     },
     [lang, isOnline, onHealWatchlistMedia],
   );
+
+  const revalidateCatalogsIfStale = useCallback(() => {
+    if (hasImportedSchedule || !isOnline) return;
+    const cachedLive = loadCachedLiveMovies(lang);
+    const cachedUpcoming = loadCachedUpcomingMovies(lang);
+    if (isCatalogPayloadStale(cachedLive, LIVE_MOVIES_FRESH_MS, false)) {
+      void loadMovies(false);
+    }
+    if (isCatalogPayloadStale(cachedUpcoming, UPCOMING_MOVIES_FRESH_MS, true)) {
+      void loadUpcoming(false);
+    }
+  }, [hasImportedSchedule, isOnline, lang, loadMovies, loadUpcoming]);
 
   useEffect(() => {
     if (!hasImportedSchedule) {
@@ -315,11 +339,45 @@ export function ShowtimesView({
     }
   }, [hasImportedSchedule, loadMovies, loadUpcoming]);
 
-  // Reset tab-specific sub-filters cleanly when switching tabs
+  // Keep Now Playing and Upcoming fresh on foreground resume, reconnect, and midnight rollover
+  useEffect(() => {
+    if (hasImportedSchedule) return;
+
+    const handleResume = () => {
+      if (document.visibilityState === 'visible') {
+        revalidateCatalogsIfStale();
+      }
+    };
+    const handleOnline = () => {
+      void loadMovies(false);
+      void loadUpcoming(false);
+    };
+
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', revalidateCatalogsIfStale);
+    window.addEventListener('online', handleOnline);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        revalidateCatalogsIfStale();
+      }
+    }, LIVE_MOVIES_FRESH_MS);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', revalidateCatalogsIfStale);
+      window.removeEventListener('online', handleOnline);
+      window.clearInterval(intervalId);
+    };
+  }, [hasImportedSchedule, revalidateCatalogsIfStale, loadMovies, loadUpcoming]);
+
+  // Reset tab-specific sub-filters cleanly when switching tabs and refresh silently if stale
   const handleSelectMovieTab = (nextTab: MovieCatalogTab) => {
     setMovieTab(nextTab);
     setGenreFilter('ALL');
     setMonthFilter('ALL');
+    if (nextTab === 'now_playing' || nextTab === 'upcoming') {
+      revalidateCatalogsIfStale();
+    }
   };
 
   // Debounced full-catalog movie search (300ms + AbortController cancellation)

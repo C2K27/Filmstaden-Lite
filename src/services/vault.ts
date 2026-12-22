@@ -148,6 +148,8 @@ export function eraseAllLocalData(): void {
   localStorage.removeItem('fslite_live_movies_v3_en');
   localStorage.removeItem('fslite_live_movies_v4_sv');
   localStorage.removeItem('fslite_live_movies_v4_en');
+  localStorage.removeItem('fslite_live_movies_v5_sv');
+  localStorage.removeItem('fslite_live_movies_v5_en');
   localStorage.removeItem('fslite_upcoming_movies_v1_sv');
   localStorage.removeItem('fslite_upcoming_movies_v1_en');
   localStorage.removeItem('fslite_upcoming_movies_v2_sv');
@@ -160,12 +162,16 @@ export function eraseAllLocalData(): void {
   localStorage.removeItem('fslite_upcoming_movies_v5_en');
   localStorage.removeItem('fslite_upcoming_movies_v6_sv');
   localStorage.removeItem('fslite_upcoming_movies_v6_en');
+  localStorage.removeItem('fslite_upcoming_movies_v7_sv');
+  localStorage.removeItem('fslite_upcoming_movies_v7_en');
   localStorage.removeItem('fslite_android_release_v1');
   localStorage.removeItem('fslite_android_release_v2');
   localStorage.removeItem('fslite_android_release_v3');
   localStorage.removeItem('fslite_android_release_v4');
   localStorage.removeItem('fslite_android_release_v5');
   localStorage.removeItem('fslite_android_release_v6');
+  localStorage.removeItem('fslite_android_release_v7');
+  localStorage.removeItem('fslite_android_release_v8');
 }
 
 export function isTicketUpcoming(ticket: StoredTicket): boolean {

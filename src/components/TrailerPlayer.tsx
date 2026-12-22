@@ -3,6 +3,7 @@ import {
   Maximize2,
   Minimize2,
   Play,
+  RotateCcw,
   Shield,
   SkipBack,
   SkipForward,
@@ -10,7 +11,7 @@ import {
   VolumeX,
   WifiOff,
 } from 'lucide-react';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
 import type {TranslationBundle} from '../i18n/translations';
 import {
   buildPrivacyYoutubeEmbedUrl,
@@ -20,6 +21,10 @@ import {
 import type {TrailerMode} from '../types/cinema';
 
 const YOUTUBE_EMBED_ORIGIN = 'https://www.youtube-nocookie.com';
+const ALLOWED_YOUTUBE_ORIGINS = new Set([
+  'https://www.youtube-nocookie.com',
+  'https://www.youtube.com',
+]);
 
 interface TrailerPlayerProps {
   movieTitle: string;
@@ -65,11 +70,15 @@ export function TrailerPlayer({
   onToggleTheaterMode,
 }: TrailerPlayerProps) {
   const [userClickedPlay, setUserClickedPlay] = useState(autoStartOnOpen);
+  const [hasEnded, setHasEnded] = useState(false);
+  const [replayNonce, setReplayNonce] = useState(0);
   const [sessionMuted, setSessionMuted] = useState<boolean>(() =>
     trailerMode === 'auto' ? true : trailerMuted,
   );
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const ytHandshakeAckRef = useRef(false);
+  const playerWidgetId = useId();
 
   const validYt = isValidYoutubeKey(youtubeKey) ? youtubeKey : null;
   const validDirectVideo = !validYt && isSafeVideoUrl(previewVideoUrl) ? previewVideoUrl : null;
@@ -78,11 +87,15 @@ export function TrailerPlayer({
   const shouldMountPlayer =
     hasActiveTrailer &&
     isOnline &&
+    !hasEnded &&
     (trailerMode === 'auto' || (trailerMode === 'click' && userClickedPlay));
 
   // Sync play intent and start muted on auto-play whenever movie changes so browsers never block playback
   useEffect(() => {
     setUserClickedPlay(autoStartOnOpen);
+    setHasEnded(false);
+    setReplayNonce(0);
+    ytHandshakeAckRef.current = false;
     setSessionMuted(trailerMode === 'auto' ? true : trailerMuted);
   }, [movieTitle, validYt, validDirectVideo, trailerMode, autoStartOnOpen]);
 
@@ -93,22 +106,125 @@ export function TrailerPlayer({
     }
   }, [trailerMuted, trailerMode]);
 
-  const sendYoutubeCommand = useCallback((func: 'mute' | 'unMute' | 'playVideo') => {
+  const sendYoutubeCommand = useCallback(
+    (func: 'mute' | 'unMute' | 'playVideo' | 'stopVideo' | 'addEventListener', args: unknown[] = []) => {
+      const win = iframeRef.current?.contentWindow;
+      if (!win) return;
+      try {
+        win.postMessage(
+          JSON.stringify({event: 'command', func, args, id: playerWidgetId}),
+          YOUTUBE_EMBED_ORIGIN,
+        );
+      } catch {
+        // Ignore cross-origin messaging errors before iframe finishes bootstrapping
+      }
+    },
+    [playerWidgetId],
+  );
+
+  const registerYoutubeListener = useCallback(() => {
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
     try {
       win.postMessage(
-        JSON.stringify({event: 'command', func, args: []}),
+        JSON.stringify({event: 'listening', id: playerWidgetId, channel: 'widget'}),
+        YOUTUBE_EMBED_ORIGIN,
+      );
+      win.postMessage(
+        JSON.stringify({
+          event: 'command',
+          func: 'addEventListener',
+          args: ['onStateChange'],
+          id: playerWidgetId,
+        }),
         YOUTUBE_EMBED_ORIGIN,
       );
     } catch {
-      // Ignore cross-origin messaging errors before iframe finishes bootstrapping
+      // Ignore while iframe is still initializing
     }
+  }, [playerWidgetId]);
+
+  // Listen for YouTube IFrame API completion events so no next video or end-screen ever plays
+  useEffect(() => {
+    if (!shouldMountPlayer || !validYt) return;
+    ytHandshakeAckRef.current = false;
+
+    const handleYoutubeMessage = (event: MessageEvent) => {
+      if (!ALLOWED_YOUTUBE_ORIGINS.has(event.origin)) return;
+      const expectedWin = iframeRef.current?.contentWindow;
+      if (expectedWin && event.source && event.source !== expectedWin) return;
+
+      let payload: Record<string, unknown> | null = null;
+      if (typeof event.data === 'string') {
+        if (!event.data.startsWith('{')) return;
+        try {
+          payload = JSON.parse(event.data) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+      } else if (event.data && typeof event.data === 'object') {
+        payload = event.data as Record<string, unknown>;
+      }
+      if (!payload) return;
+
+      ytHandshakeAckRef.current = true;
+
+      const eventName = typeof payload.event === 'string' ? payload.event : '';
+      const info = payload.info as Record<string, unknown> | number | undefined;
+      const stateFromEvent =
+        eventName === 'onStateChange' && typeof info === 'number'
+          ? info
+          : eventName === 'infoDelivery' &&
+              info &&
+              typeof info === 'object' &&
+              typeof info.playerState === 'number'
+            ? info.playerState
+            : null;
+      const deliveredVideoId =
+        eventName === 'infoDelivery' &&
+        info &&
+        typeof info === 'object' &&
+        info.videoData &&
+        typeof info.videoData === 'object' &&
+        typeof (info.videoData as Record<string, unknown>).video_id === 'string'
+          ? ((info.videoData as Record<string, unknown>).video_id as string)
+          : null;
+
+      // YouTube playerState === 0 (ENDED) or any unexpected video switch: stop immediately and unmount iframe
+      if (stateFromEvent === 0 || (deliveredVideoId && deliveredVideoId !== validYt)) {
+        sendYoutubeCommand('stopVideo');
+        setHasEnded(true);
+      }
+    };
+
+    window.addEventListener('message', handleYoutubeMessage);
+
+    // Retry listening handshake briefly until YouTube acknowledges (handles slower Android WebViews)
+    let attempts = 0;
+    const handshakeTimer = window.setInterval(() => {
+      if (ytHandshakeAckRef.current || attempts >= 10) {
+        window.clearInterval(handshakeTimer);
+        return;
+      }
+      attempts += 1;
+      registerYoutubeListener();
+    }, 450);
+
+    return () => {
+      window.removeEventListener('message', handleYoutubeMessage);
+      window.clearInterval(handshakeTimer);
+    };
+  }, [shouldMountPlayer, validYt, sendYoutubeCommand, registerYoutubeListener]);
+
+  const handleReplayTrailer = useCallback(() => {
+    setHasEnded(false);
+    setUserClickedPlay(true);
+    setReplayNonce((n) => n + 1);
   }, []);
 
   // Build stable YouTube embed URL per video key (always starts muted when autoplaying so autoplay succeeds)
   // Toggling audio uses postMessage so the iframe never reloads back to 0:00
-  const initialIframeMuted = trailerMode === 'auto' ? true : trailerMuted;
+  const initialIframeMuted = trailerMode === 'auto' ? sessionMuted : trailerMuted;
   const embedUrl = useMemo(() => {
     if (!shouldMountPlayer || !validYt) return null;
     return buildPrivacyYoutubeEmbedUrl(validYt, {
@@ -118,7 +234,7 @@ export function TrailerPlayer({
     });
     // Intentionally omit `sessionMuted` so unmuting does not reload the iframe
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shouldMountPlayer, validYt, trailerMode]);
+  }, [shouldMountPlayer, validYt, trailerMode, replayNonce]);
 
   // Imperatively play direct <video> streams with automatic muted fallback if browser blocks unmuted autoplay
   useEffect(() => {
@@ -213,14 +329,54 @@ export function TrailerPlayer({
           <WifiOff className="w-4 h-4 shrink-0 text-amber-500" />
           <span>{t.showtimes.trailerOfflineNote}</span>
         </div>
+      ) : hasEnded ? (
+        <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-[#141418] border border-black/15 dark:border-white/10 flex items-center justify-center">
+          {posterUrl && (
+            <img
+              src={posterUrl}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover opacity-30 blur-[3px] scale-105"
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/35" />
+
+          <div className="relative z-10 flex flex-col items-center gap-3 px-4 text-center">
+            <p className="text-xs font-medium text-white/80 tracking-wide">
+              {t.showtimes.trailerEndedLabel}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleReplayTrailer}
+                className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] active:scale-[0.98] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg whitespace-nowrap transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <RotateCcw className="w-4 h-4 shrink-0" />
+                <span>{t.showtimes.replayTrailerBtn}</span>
+              </button>
+              {canSkipQueue && onNextTrailer && (
+                <button
+                  type="button"
+                  onClick={onNextTrailer}
+                  className="min-h-[44px] px-4 rounded-xl bg-white/12 hover:bg-white/20 active:scale-[0.98] text-white text-sm font-medium border border-white/15 backdrop-blur-xs inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                >
+                  <span>{t.showtimes.nextTrailerBtn}</span>
+                  <SkipForward className="w-4 h-4 shrink-0" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       ) : shouldMountPlayer ? (
         <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black border border-black/15 dark:border-white/10">
           {embedUrl ? (
             <iframe
-              key={validYt || embedUrl}
+              key={`${validYt || embedUrl}-${replayNonce}`}
               ref={iframeRef}
               src={embedUrl}
               title={`${movieTitle} trailer`}
+              onLoad={registerYoutubeListener}
               className="w-full h-full border-0"
               referrerPolicy="strict-origin-when-cross-origin"
               allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
@@ -228,13 +384,14 @@ export function TrailerPlayer({
             />
           ) : validDirectVideo ? (
             <video
-              key={validDirectVideo}
+              key={`${validDirectVideo}-${replayNonce}`}
               ref={videoRef}
               src={validDirectVideo}
               controls
               autoPlay
               muted={sessionMuted}
               playsInline
+              onEnded={() => setHasEnded(true)}
               onVolumeChange={(e) => {
                 const el = e.currentTarget;
                 setSessionMuted(el.muted || el.volume === 0);
@@ -258,7 +415,10 @@ export function TrailerPlayer({
       ) : (
         <button
           type="button"
-          onClick={() => setUserClickedPlay(true)}
+          onClick={() => {
+            setHasEnded(false);
+            setUserClickedPlay(true);
+          }}
           className="group relative aspect-video w-full overflow-hidden rounded-xl bg-[#141418] border border-black/15 dark:border-white/10 flex items-center justify-center text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C81E2B]"
         >
           {posterUrl && (

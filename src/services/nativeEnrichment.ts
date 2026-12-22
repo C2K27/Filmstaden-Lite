@@ -24,7 +24,7 @@ const DESKTOP_CHROME_UA =
 
 const ENRICHMENT_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_RATING_CACHE = 300;
-const MAX_UPCOMING_MEDIA_CACHE = 180;
+const MAX_UPCOMING_MEDIA_CACHE = 400;
 
 export interface OnDeviceImdbRatingSummary {
   imdbId: string | null;
@@ -236,7 +236,7 @@ export async function fetchOnDeviceImdbRatingSummary(
           {
             headers: {
               Accept: 'application/json',
-              'User-Agent': 'FilmstadenLite/1.9.0',
+              'User-Agent': 'FilmstadenLite/1.11.0',
             },
             signal,
           },
@@ -318,7 +318,7 @@ export async function fetchOnDeviceImdbUpcomingPoster(
       {
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'FilmstadenLite/1.9.0',
+          'User-Agent': 'FilmstadenLite/1.11.0',
         },
       },
       5000,
@@ -747,7 +747,7 @@ export async function fetchOnDeviceFilmDetails(
       const sugRes = await fetchNativeSafe(
         `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
         {
-          headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.9.0'},
+          headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.11.0'},
           signal,
         },
         4500,

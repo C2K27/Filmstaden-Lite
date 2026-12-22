@@ -1,10 +1,13 @@
 import {
   Bell,
+  Check,
   CheckCircle2,
   Clapperboard,
-  Coffee,
+  Copy,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   Film,
   Globe,
   Info,
@@ -21,13 +24,13 @@ import {
   X,
 } from 'lucide-react';
 import {AnimatePresence, motion} from 'motion/react';
-import {type FormEvent, useState} from 'react';
+import {type FormEvent, useEffect, useState} from 'react';
 import type {TranslationBundle} from '../i18n/translations';
 import {emitHaptic, playSeatSound} from '../services/feedback';
 import {buildLetterboxdProfileUrl} from '../services/letterboxd';
 import {APP_VERSION, GITHUB_LATEST_APK_URL, handleApkDownloadClick} from '../services/releases';
 import type {BrowserNotificationState} from '../services/reminders';
-import {generateSalt, hashPin} from '../services/vault';
+import {generateSalt, hashPin, renderQrDataUrl} from '../services/vault';
 import type {
   HapticsMode,
   HapticsStrength,
@@ -57,6 +60,32 @@ const SETTINGS_PRESS_SPRING = {
   stiffness: 520,
   damping: 28,
 };
+
+const MONERO_DONATION_ADDRESS =
+  '84mcKLoCHRAjUugKx7Ru5vQFkU671xZYac8qczU6BLtH4HRsp6JgcE5Zri1YEDgyRo2B2ex739BupUsG5jgdbyVdJt8eCVd';
+const MONERO_DONATION_URI = `monero:${MONERO_DONATION_ADDRESS}`;
+
+function MoneroEmblem({className = 'w-5 h-5'}: {className?: string}) {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <circle cx="16" cy="16" r="15" fill="#FF6600" />
+      <path
+        d="M7.2 21.8V10.6L16 19.4L24.8 10.6V21.8H28.3C26.2 26.2 21.5 29.3 16 29.3C10.5 29.3 5.8 26.2 3.7 21.8H7.2Z"
+        fill="#FFFFFF"
+      />
+      <path
+        d="M16 15.8L9.6 9.4V20.2H4.2C3.5 18.9 3.1 17.5 3.1 16C3.1 8.9 8.9 3.1 16 3.1C23.1 3.1 28.9 8.9 28.9 16C28.9 17.5 28.5 18.9 27.8 20.2H22.4V9.4L16 15.8Z"
+        fill="#FFFFFF"
+        fillOpacity="0.92"
+      />
+    </svg>
+  );
+}
 
 interface SettingsViewProps {
   prefs: UserPreferences;
@@ -111,8 +140,60 @@ export function SettingsView({
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [showReleaseModal, setShowReleaseModal] = useState(false);
   const [lbDraft, setLbDraft] = useState(prefs.letterboxdUsername || '');
+  const [showMoneroSupport, setShowMoneroSupport] = useState(true);
+  const [moneroQrDataUrl, setMoneroQrDataUrl] = useState<string>('/assets/monero-qr.png');
+  const [moneroCopied, setMoneroCopied] = useState(false);
 
   const hasPin = Boolean(prefs.pinHash && prefs.pinSalt);
+
+  useEffect(() => {
+    let active = true;
+    renderQrDataUrl(MONERO_DONATION_URI, 280)
+      .then((url) => {
+        if (active && url) setMoneroQrDataUrl(url);
+      })
+      .catch(() => {
+        // Keep static /assets/monero-qr.png fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCopyMoneroAddress = async () => {
+    let copied = false;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(MONERO_DONATION_ADDRESS);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = MONERO_DONATION_ADDRESS;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (copied) {
+      emitHaptic('confirm');
+      setMoneroCopied(true);
+      onNotify(t.toasts.moneroAddressCopied);
+      window.setTimeout(() => setMoneroCopied(false), 2200);
+    }
+  };
 
   const handleSetPin = async (e: FormEvent) => {
     e.preventDefault();
@@ -866,30 +947,89 @@ export function SettingsView({
           </ul>
         </section>
 
-        {/* Optional Support (Quiet, Non-Intrusive) */}
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
-          <div className="flex items-start gap-3">
-            <Coffee className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <h2 className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
-                {t.settings.supportTitle}
-              </h2>
-              <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
-                {t.settings.supportBody}
-              </p>
+        {/* Optional Support with Monero (Quiet, Non-Intrusive) */}
+        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 md:col-span-2 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
+            <div className="flex items-start gap-3">
+              <MoneroEmblem className="w-5 h-5 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                  {t.settings.supportTitle}
+                </h2>
+                <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
+                  {t.settings.supportBody}
+                </p>
+              </div>
             </div>
+
+            <motion.button
+              type="button"
+              whileTap={{scale: 0.97, transition: SETTINGS_PRESS_SPRING}}
+              onClick={() => {
+                emitHaptic('tap');
+                setShowMoneroSupport((prev) => !prev);
+              }}
+              aria-expanded={showMoneroSupport}
+              className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#FF6600]/60 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              {showMoneroSupport ? (
+                <EyeOff className="w-4 h-4 text-[#71717A] shrink-0" />
+              ) : (
+                <Eye className="w-4 h-4 text-[#FF6600] shrink-0" />
+              )}
+              <span>
+                {showMoneroSupport ? t.settings.supportHideBtn : t.settings.supportShowBtn}
+              </span>
+            </motion.button>
           </div>
 
-          <a
-            href="https://buymeacoffee.com/zhmurki"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-amber-500/60 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Coffee className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>{t.settings.supportBtn}</span>
-            <ExternalLink className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
-          </a>
+          {showMoneroSupport && (
+            <div className="pt-3.5 border-t border-black/[0.06] dark:border-white/[0.06] flex flex-col sm:flex-row items-center sm:items-start gap-4">
+              <div className="p-2.5 rounded-xl bg-white border border-black/10 shrink-0 shadow-xs">
+                <img
+                  src={moneroQrDataUrl}
+                  alt={t.settings.supportQrAlt}
+                  width={156}
+                  height={156}
+                  className="w-36 h-36 sm:w-40 sm:h-40 block rounded-lg"
+                />
+              </div>
+
+              <div className="w-full min-w-0 flex-1 space-y-2.5">
+                <p className="text-xs font-medium text-[#52525B] dark:text-[#A1A1AA]">
+                  {t.settings.supportAddressLabel}
+                </p>
+
+                <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.07] dark:border-white/[0.07] p-3">
+                  <p className="font-mono text-xs leading-relaxed break-all select-all text-[#141417] dark:text-[#F5F5F7]">
+                    {MONERO_DONATION_ADDRESS}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <motion.button
+                    type="button"
+                    whileTap={{scale: 0.97, transition: SETTINGS_PRESS_SPRING}}
+                    onClick={handleCopyMoneroAddress}
+                    className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      moneroCopied
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-[#141417] dark:bg-[#F5F5F7] text-white dark:text-[#141417] hover:opacity-90'
+                    }`}
+                  >
+                    {moneroCopied ? (
+                      <Check className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <Copy className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>
+                      {moneroCopied ? t.settings.supportCopiedBtn : t.settings.supportCopyBtn}
+                    </span>
+                  </motion.button>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       </div>
 
