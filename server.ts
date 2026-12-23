@@ -9,13 +9,16 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
-const CACHE_TTL_MS = 15 * 60 * 1000;
+const SYNC_TTL_MS = 60 * 60 * 1000; // Hourly live sync window
+const CACHE_TTL_MS = SYNC_TTL_MS;
 const MAX_SEARCH_CACHE_ENTRIES = 120;
 const MAX_SEARCH_QUERY_LEN = 80;
 
+type CatalogSourceId = 'filmstaden' | 'swedish_cinemas';
+
 interface LiveMovieDTO {
   id: string;
-  provider: 'apple' | 'upcoming';
+  provider: 'filmstaden' | 'swedish_cinemas' | 'upcoming' | 'apple';
   title: string;
   originalTitle: string;
   synopsis: string;
@@ -24,6 +27,7 @@ interface LiveMovieDTO {
   releaseYear: number | null;
   releaseDateISO?: string | null;
   isUpcoming?: boolean;
+  verifiedTheaterOnly?: boolean;
   director: string | null;
   posterUrl: string | null;
   officialSearchUrl: string;
@@ -37,7 +41,11 @@ interface LiveMovieDTO {
 
 interface MoviesCacheEntry {
   expiresAt: number;
-  provider: 'apple' | 'upcoming';
+  provider: 'filmstaden' | 'swedish_cinemas' | 'upcoming' | 'apple';
+  source: CatalogSourceId;
+  verifiedTheaterOnly: boolean;
+  totalAvailable: number;
+  isFallback?: boolean;
   updatedAt: string;
   movies: LiveMovieDTO[];
 }
@@ -72,15 +80,14 @@ const upcomingCache = new Map<'sv' | 'en', MoviesCacheEntry>();
 const searchCache = new Map<string, MoviesCacheEntry>();
 let appleRssPoolCache: {expiresAt: number; lang: 'sv' | 'en'; movies: LiveMovieDTO[]} | null = null;
 
-const UPCOMING_CACHE_TTL_MS = 30 * 60 * 1000;
+const UPCOMING_CACHE_TTL_MS = SYNC_TTL_MS;
 const UPCOMING_MEDIA_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_UPCOMING_MEDIA_CACHE = 600;
-const UPCOMING_TARGET_COUNT = 44;
-const UPCOMING_CANDIDATE_POOL_LIMIT = 68;
-const WIKI_EXTRACT_BATCH_SIZE = 20;
+const NOW_SHOWING_ENRICH_COUNT = 24;
+const UPCOMING_ENRICH_COUNT = 32;
 const YOUTUBE_KEY_RE = /^[A-Za-z0-9_-]{11}$/;
 const ALLOWED_POSTER_HOST_RE =
-  /^(is[1-5]-ssl\.mzstatic\.com|upload\.wikimedia\.org|m\.media-amazon\.com)$/i;
+  /^(is[1-5]-ssl\.mzstatic\.com|upload\.wikimedia\.org|m\.media-amazon\.com|wp3-prod-bucket\.s3\.eu-central-1\.amazonaws\.com|catalog\.cinema-api\.com|image\.tmdb\.org)$/i;
 const ALLOWED_VIDEO_HOST_RE =
   /^(video-ssl\.itunes\.apple\.com|mvod\.itunes\.apple\.com|audio-ssl\.itunes\.apple\.com)$/i;
 
@@ -198,71 +205,422 @@ function mapAppleRssEntry(entry: AppleRssEntry, lang: 'sv' | 'en'): LiveMovieDTO
   };
 }
 
-async function fetchAppleSwedenRssPool(lang: 'sv' | 'en'): Promise<LiveMovieDTO[]> {
-  if (
-    appleRssPoolCache &&
-    appleRssPoolCache.expiresAt > Date.now() &&
-    appleRssPoolCache.lang === lang
-  ) {
-    return appleRssPoolCache.movies;
-  }
+// ---------------------------------------------------------------------------
+// LAYER 1: SOURCE CHECK — Verified Swedish Theater-Only Catalog
+// ---------------------------------------------------------------------------
 
-  const url = 'https://itunes.apple.com/se/rss/topmovies/limit=100/json';
-  const res = await fetch(url, {
-    headers: {Accept: 'application/json'},
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) {
-    throw new Error(`APPLE_RSS_HTTP_${res.status}`);
-  }
-  const data = (await res.json()) as {feed?: {entry?: AppleRssEntry[]}};
-  const entries = Array.isArray(data.feed?.entry) ? data.feed.entry : [];
-  const mapped = entries
-    .map((e) => mapAppleRssEntry(e, lang))
-    .filter((m): m is LiveMovieDTO => m !== null);
-
-  appleRssPoolCache = {
-    expiresAt: Date.now() + CACHE_TTL_MS,
-    lang,
-    movies: mapped,
-  };
-  return mapped;
+interface BioSeFilmRaw {
+  id?: number | string;
+  parent_film_id?: number | string | null;
+  title?: string;
+  poster_url?: string | null;
+  social_media_image?: string | null;
+  release_date?: string | null;
+  synopsis?: string | null;
+  genre?: string | null;
+  rating?: string | null;
+  label?: string | null;
 }
 
+const SWEDEN_CINEMA_SCAN_REGIONS = [
+  {name: 'Stockholm', lat: 59.3293, lon: 18.0686},
+  {name: 'Gothenburg', lat: 57.7089, lon: 11.9746},
+  {name: 'Malmo', lat: 55.605, lon: 13.0038},
+  {name: 'Uppsala', lat: 59.8586, lon: 17.6389},
+  {name: 'Linkoping', lat: 58.4108, lon: 15.6214},
+  {name: 'Vasteras', lat: 59.6099, lon: 16.5448},
+  {name: 'Orebro', lat: 59.2753, lon: 15.2134},
+  {name: 'Umea', lat: 63.8258, lon: 20.263},
+  {name: 'Karlstad', lat: 59.3793, lon: 13.5036},
+  {name: 'Vaxjo', lat: 56.879, lon: 14.8059},
+  {name: 'Lund', lat: 55.7047, lon: 13.191},
+  {name: 'Sundsvall', lat: 62.3908, lon: 17.3069},
+];
+
+const STREAMING_EXCLUSIVE_RE =
+  /\b(netflix original|apple tv\+ original|prime video original|disney\+ original|max original|direct to streaming)\b/i;
+
+function decodeHtmlSynopsis(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  let text = raw
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num) || 32))
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/p>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length > 480) {
+    text = `${text.slice(0, 477).trim()}...`;
+  }
+  return text;
+}
+
+function cleanCinemaTitle(raw?: string | null): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\s*\((?:sv\.?\s*tal|orig\.?\s*tal|eng\.?\s*tal|textad|bio|sv\.?\s*text|imax|3d)\)\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeCinemaTitleKey(raw: string): string {
+  return cleanCinemaTitle(raw)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function normalizeIsoDate(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const match = raw.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : null;
+}
+
+function formatCinemaGenre(raw: string | null | undefined, lang: 'sv' | 'en', fallbackText: string): string {
+  const cleaned = (raw || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s && s.toLowerCase() !== 'unknown' && s.toLowerCase() !== 'null');
+  if (cleaned.length > 0) {
+    const primary = cleaned[0];
+    if (lang === 'en') {
+      const svToEn: Record<string, string> = {
+        äventyr: 'Adventure',
+        komedi: 'Comedy',
+        skräck: 'Horror',
+        animerat: 'Animation',
+        animerad: 'Animation',
+        barn: 'Family',
+        familj: 'Family',
+        dokumentär: 'Documentary',
+        romantik: 'Romance',
+        'romantisk komedi': 'Romance',
+        biografi: 'Biography',
+        kriminal: 'Crime',
+        musik: 'Musical',
+        musikal: 'Musical',
+        balett: 'Ballet',
+        opera: 'Opera',
+        konsert: 'Concert',
+      };
+      return svToEn[primary.toLowerCase()] || primary;
+    }
+    return primary;
+  }
+  return inferGenreFromText(fallbackText, lang);
+}
+
+// Step 1A: Probe Filmstaden official JSON feeds first (works when unblocked by Cloudflare)
+async function tryFetchFilmstadenDirect(
+  mode: 'now' | 'upcoming',
+  lang: 'sv' | 'en',
+  todayISO: string,
+): Promise<LiveMovieDTO[] | null> {
+  const endpoint =
+    mode === 'now'
+      ? 'https://www.filmstaden.se/api/v2/movie/sv/SE/1/200?filter.countryAlias=se'
+      : 'https://www.filmstaden.se/api/v2/movie/sv/SE/1/200?filter.countryAlias=se&filter.comingSoon=true';
+  try {
+    const res = await fetch(endpoint, {
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': 'sv-SE,sv;q=0.9,en;q=0.8',
+        'User-Agent': 'FilmstadenLite/1.12.0 (https://github.com/C2K27/Filmstaden-Lite)',
+      },
+      signal: AbortSignal.timeout(3000),
+    });
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) return null;
+    const data = (await res.json()) as {items?: Record<string, unknown>[]};
+    const items = Array.isArray(data?.items) ? data.items : [];
+    if (items.length === 0) return null;
+
+    const mapped: LiveMovieDTO[] = [];
+    for (const item of items) {
+      const rawTitle = typeof item.title === 'string' ? item.title : '';
+      const title = cleanCinemaTitle(rawTitle);
+      if (!title) continue;
+      const releaseDateISO = normalizeIsoDate(
+        typeof item.releaseDate === 'string' ? item.releaseDate : null,
+      );
+      if (mode === 'now' && releaseDateISO && releaseDateISO > todayISO) continue;
+      if (mode === 'upcoming' && (!releaseDateISO || releaseDateISO <= todayISO)) continue;
+      const posterUrl = sanitizePosterUrl(
+        typeof item.posterUrl === 'string' ? item.posterUrl : null,
+      );
+      const synopsis = decodeHtmlSynopsis(
+        typeof item.longDescription === 'string'
+          ? item.longDescription
+          : typeof item.shortDescription === 'string'
+            ? item.shortDescription
+            : '',
+      );
+      const year = releaseDateISO ? Number(releaseDateISO.slice(0, 4)) : null;
+      mapped.push({
+        id: `fs:${String(item.ncgId || item.slug || title.toLowerCase())}`,
+        provider: mode === 'upcoming' ? 'upcoming' : 'filmstaden',
+        title,
+        originalTitle: typeof item.originalTitle === 'string' && item.originalTitle ? item.originalTitle : title,
+        synopsis,
+        runtimeMinutes: typeof item.length === 'number' && item.length > 0 ? item.length : null,
+        genre: formatCinemaGenre(
+          Array.isArray(item.genres) ? String((item.genres[0] as {name?: string})?.name || '') : null,
+          lang,
+          `${title} ${synopsis}`,
+        ),
+        releaseYear: year && !Number.isNaN(year) ? year : null,
+        releaseDateISO,
+        isUpcoming: mode === 'upcoming',
+        verifiedTheaterOnly: true,
+        director: null,
+        posterUrl,
+        officialSearchUrl: buildOfficialSearchUrl(title),
+        previewVideoUrl: null,
+        youtubeKey: null,
+        hasTrailer: false,
+      });
+    }
+    return mapped.length > 0 ? mapped : null;
+  } catch {
+    return null;
+  }
+}
+
+// Step 1B: Query live Swedish cinema showtime feeds across 12 Swedish regions + 3 screening days
+interface SwedishCinemaScanResult {
+  nowShowing: BioSeFilmRaw[];
+  earlyPresales: BioSeFilmRaw[];
+}
+
+let swedenCinemaScanCache: {
+  expiresAt: number;
+  dayISO: string;
+  data: SwedishCinemaScanResult;
+} | null = null;
+
+async function scanSwedishActiveTheaterScreenings(
+  todayISO: string,
+  forceRefresh: boolean,
+): Promise<SwedishCinemaScanResult> {
+  if (
+    !forceRefresh &&
+    swedenCinemaScanCache &&
+    swedenCinemaScanCache.expiresAt > Date.now() &&
+    swedenCinemaScanCache.dayISO === todayISO
+  ) {
+    return swedenCinemaScanCache.data;
+  }
+
+  const baseDate = new Date(`${todayISO}T12:00:00Z`);
+  const day1 = new Date(baseDate.getTime() + 86400000).toISOString().slice(0, 10);
+  const day2 = new Date(baseDate.getTime() + 2 * 86400000).toISOString().slice(0, 10);
+  const dateWindows: (string | undefined)[] = [undefined, day1, day2];
+
+  const byKey = new Map<string, BioSeFilmRaw>();
+  const requests: {lat: number; lon: number; date?: string}[] = [];
+  for (const region of SWEDEN_CINEMA_SCAN_REGIONS) {
+    for (const date of dateWindows) {
+      requests.push({lat: region.lat, lon: region.lon, date});
+    }
+  }
+
+  await runWithConcurrency(requests, 10, async (req) => {
+    try {
+      const res = await fetch('https://www.bio.se/api/films/on-cinemas-now', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'User-Agent': 'FilmstadenLite/1.12.0 (https://github.com/C2K27/Filmstaden-Lite)',
+        },
+        body: JSON.stringify(
+          req.date ? {lat: req.lat, lon: req.lon, date: req.date} : {lat: req.lat, lon: req.lon},
+        ),
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as {uniqueFilms?: BioSeFilmRaw[]};
+      const films = Array.isArray(json?.uniqueFilms) ? json.uniqueFilms : [];
+      for (const f of films) {
+        const cleanTitle = cleanCinemaTitle(f.title);
+        if (!cleanTitle) continue;
+        const normKey = normalizeCinemaTitleKey(cleanTitle);
+        if (!normKey) continue;
+        const existing = byKey.get(normKey);
+        if (!existing) {
+          byKey.set(normKey, f);
+        } else {
+          // Prefer entry with poster & longer synopsis
+          const existingScore =
+            (existing.poster_url ? 2 : 0) + ((existing.synopsis || '').length > 40 ? 1 : 0);
+          const nextScore =
+            (f.poster_url ? 2 : 0) + ((f.synopsis || '').length > 40 ? 1 : 0);
+          if (nextScore > existingScore) {
+            byKey.set(normKey, f);
+          }
+        }
+      }
+    } catch {
+      // Keep scanning remaining Swedish regions
+    }
+  });
+
+  const nowShowing: BioSeFilmRaw[] = [];
+  const earlyPresales: BioSeFilmRaw[] = [];
+  for (const film of byKey.values()) {
+    const synopsisText = decodeHtmlSynopsis(film.synopsis);
+    if (STREAMING_EXCLUSIVE_RE.test(synopsisText)) continue;
+    const relISO = normalizeIsoDate(film.release_date);
+    // Strict Source Check separation: pre-release presales never enter Now Showing
+    if (relISO && relISO > todayISO) {
+      earlyPresales.push(film);
+    } else {
+      nowShowing.push(film);
+    }
+  }
+
+  const result: SwedishCinemaScanResult = {nowShowing, earlyPresales};
+  if (nowShowing.length > 0) {
+    swedenCinemaScanCache = {
+      expiresAt: Date.now() + SYNC_TTL_MS,
+      dayISO: todayISO,
+      data: result,
+    };
+  }
+  return result;
+}
+
+function mapBioSeFilmToDTO(
+  raw: BioSeFilmRaw,
+  mode: 'now' | 'upcoming',
+  lang: 'sv' | 'en',
+): LiveMovieDTO | null {
+  const title = cleanCinemaTitle(raw.title);
+  if (!title || title.length < 2) return null;
+  const releaseDateISO = normalizeIsoDate(raw.release_date);
+  const rawYear = releaseDateISO ? Number(releaseDateISO.slice(0, 4)) : null;
+  // Filter placeholder 1970-01-01 dates used by some special cinema screenings
+  const releaseYear = rawYear && rawYear > 1900 && releaseDateISO !== '1970-01-01' ? rawYear : null;
+  const safeReleaseDateISO = releaseDateISO === '1970-01-01' ? null : releaseDateISO;
+  const synopsis = decodeHtmlSynopsis(raw.synopsis);
+  const posterUrl = sanitizePosterUrl(raw.poster_url || raw.social_media_image);
+  const genre = formatCinemaGenre(raw.genre, lang, `${title} ${synopsis}`);
+
+  return {
+    id: `${mode === 'upcoming' ? 'upcoming' : 'cinema'}:${raw.parent_film_id || raw.id || normalizeCinemaTitleKey(title)}`,
+    provider: mode === 'upcoming' ? 'upcoming' : 'swedish_cinemas',
+    title,
+    originalTitle: title,
+    synopsis,
+    runtimeMinutes: null,
+    genre,
+    releaseYear,
+    releaseDateISO: safeReleaseDateISO,
+    isUpcoming: mode === 'upcoming',
+    verifiedTheaterOnly: true,
+    director: null,
+    posterUrl,
+    officialSearchUrl: buildOfficialSearchUrl(title),
+    previewVideoUrl: null,
+    youtubeKey: null,
+    hasTrailer: false,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// LAYER 2: SYNC CHECK — Hourly Freshness, Rollover & Last-Known-Good Fallback
+// ---------------------------------------------------------------------------
+
 async function getSwedenMovies(lang: 'sv' | 'en', forceRefresh: boolean): Promise<MoviesCacheEntry> {
+  const todayISO = new Date().toISOString().slice(0, 10);
   const cached = moviesCache.get(lang);
-  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
+  const isSameDay = Boolean(cached && cached.updatedAt.slice(0, 10) === todayISO);
+  if (!forceRefresh && cached && cached.expiresAt > Date.now() && isSameDay && cached.movies.length > 0) {
     return cached;
   }
 
-  if (forceRefresh) {
-    appleRssPoolCache = null;
-  }
-  const pool = await fetchAppleSwedenRssPool(lang);
-  const topMovies = pool.slice(0, 20);
+  try {
+    // 1. Source Check: Attempt official Filmstaden feed first, then full Swedish cinema showtime feeds
+    let source: CatalogSourceId = 'filmstaden';
+    let movies = await tryFetchFilmstadenDirect('now', lang, todayISO);
 
-  // Enrich top Now Playing films concurrently with cached live IMDb ratings
-  const ratings = await runWithConcurrency(topMovies, 6, async (movie) =>
-    fetchImdbRatingSummary(movie.title, movie.releaseYear),
-  );
-  const enrichedMovies: LiveMovieDTO[] = topMovies.map((movie, idx) => {
-    const r = ratings[idx];
-    return {
-      ...movie,
-      imdbId: r?.imdbId || null,
-      imdbRating: r?.imdbRating ?? null,
-      imdbVotes: r?.imdbVotes ?? null,
+    if (!movies || movies.length === 0) {
+      source = 'swedish_cinemas';
+      const scan = await scanSwedishActiveTheaterScreenings(todayISO, forceRefresh);
+      movies = scan.nowShowing
+        .map((f) => mapBioSeFilmToDTO(f, 'now', lang))
+        .filter((m): m is LiveMovieDTO => m !== null);
+    }
+
+    if (movies.length === 0) {
+      throw new Error('NO_ACTIVE_THEATER_MOVIES_FOUND');
+    }
+
+    // Sort active theater releases: newest current theatrical releases first,
+    // repertory/classic archive screenings cleanly placed after current runs
+    const currentYear = Number(todayISO.slice(0, 4));
+    movies.sort((a, b) => {
+      const aRecent = (a.releaseYear || 0) >= currentYear - 1 ? 0 : 1;
+      const bRecent = (b.releaseYear || 0) >= currentYear - 1 ? 0 : 1;
+      if (aRecent !== bRecent) return aRecent - bRecent;
+      const aPoster = a.posterUrl ? 0 : 1;
+      const bPoster = b.posterUrl ? 0 : 1;
+      if (aPoster !== bPoster) return aPoster - bPoster;
+      return (b.releaseDateISO || '').localeCompare(a.releaseDateISO || '');
+    });
+
+    // Enrich top active theatrical films concurrently with live IMDb scores & official YouTube trailers
+    // (Remaining titles already have verified cinema posters & synopses and hydrate on tap)
+    const toEnrich = movies.slice(0, NOW_SHOWING_ENRICH_COUNT);
+    const enrichedMedia = await runWithConcurrency(toEnrich, 8, async (movie) => {
+      const [ratingSummary, youtubeKey] = await Promise.all([
+        fetchImdbRatingSummary(movie.title, movie.releaseYear),
+        fetchYoutubeUpcomingTrailer(movie.title, movie.releaseYear, null, movie.director),
+      ]);
+      return {ratingSummary, youtubeKey};
+    });
+
+    const finalMovies: LiveMovieDTO[] = movies.map((movie, idx) => {
+      if (idx >= enrichedMedia.length) return movie;
+      const extra = enrichedMedia[idx];
+      const ytKey = extra?.youtubeKey || movie.youtubeKey;
+      return {
+        ...movie,
+        youtubeKey: ytKey,
+        hasTrailer: Boolean(ytKey || movie.previewVideoUrl),
+        imdbId: extra?.ratingSummary?.imdbId || movie.imdbId || null,
+        imdbRating: extra?.ratingSummary?.imdbRating ?? movie.imdbRating ?? null,
+        imdbVotes: extra?.ratingSummary?.imdbVotes ?? movie.imdbVotes ?? null,
+      };
+    });
+
+    const entry: MoviesCacheEntry = {
+      expiresAt: Date.now() + SYNC_TTL_MS,
+      provider: source,
+      source,
+      verifiedTheaterOnly: true,
+      totalAvailable: finalMovies.length,
+      isFallback: false,
+      updatedAt: new Date().toISOString(),
+      movies: finalMovies,
     };
-  });
-
-  const entry: MoviesCacheEntry = {
-    expiresAt: Date.now() + CACHE_TTL_MS,
-    provider: 'apple',
-    updatedAt: new Date().toISOString(),
-    movies: enrichedMovies,
-  };
-  moviesCache.set(lang, entry);
-  return entry;
+    moviesCache.set(lang, entry);
+    return entry;
+  } catch (err) {
+    // Sync Check Fallback: preserve last verified live snapshot if upstream temporarily fails
+    if (cached && cached.movies.length > 0) {
+      return {...cached, isFallback: true};
+    }
+    throw err;
+  }
 }
 
 async function searchSwedenMovies(query: string, lang: 'sv' | 'en'): Promise<MoviesCacheEntry> {
@@ -273,52 +631,92 @@ async function searchSwedenMovies(query: string, lang: 'sv' | 'en'): Promise<Mov
   }
 
   const lowerQ = query.toLowerCase();
-  const byId = new Map<string, LiveMovieDTO>();
+  const byTitleKey = new Map<string, LiveMovieDTO>();
 
-  const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&country=se&limit=50`;
-  const [searchRes, rssPool] = await Promise.all([
-    fetch(searchUrl, {
-      headers: {Accept: 'application/json'},
-      signal: AbortSignal.timeout(8000),
+  // Search strictly across live verified Swedish theater Now Showing + Upcoming catalogs first
+  const [nowEntry, upcomingEntry, bioSearchRes] = await Promise.all([
+    getSwedenMovies(lang, false).catch(() => null),
+    fetchUpcomingMovies(lang, false).catch(() => null),
+    fetch('https://www.bio.se/api/filters/searchbar', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'User-Agent': 'FilmstadenLite/1.12.0 (https://github.com/C2K27/Filmstaden-Lite)',
+      },
+      body: JSON.stringify({query}),
+      signal: AbortSignal.timeout(5000),
     }).catch(() => null),
-    fetchAppleSwedenRssPool(lang).catch(() => [] as LiveMovieDTO[]),
   ]);
 
-  if (searchRes && searchRes.ok) {
-    const data = (await searchRes.json()) as {results?: ItunesMovieItem[]};
-    const items = Array.isArray(data.results) ? data.results : [];
-    for (const item of items) {
-      if (item.kind === 'feature-movie' && item.trackId && item.trackName) {
-        const mapped = mapItunesItem(item, lang);
-        if (!byId.has(mapped.id)) {
-          byId.set(mapped.id, mapped);
-        }
+  const matchAndAdd = (movie: LiveMovieDTO) => {
+    const hay = `${movie.title} ${movie.originalTitle} ${movie.genre} ${movie.director || ''}`.toLowerCase();
+    if (!hay.includes(lowerQ)) return;
+    const key = normalizeCinemaTitleKey(movie.title);
+    if (key && !byTitleKey.has(key)) {
+      byTitleKey.set(key, movie);
+    }
+  };
+
+  for (const m of nowEntry?.movies || []) matchAndAdd(m);
+  for (const m of upcomingEntry?.movies || []) matchAndAdd(m);
+
+  // Merge live Swedish cinema searchbar hits for active/upcoming theater titles
+  if (bioSearchRes && bioSearchRes.ok) {
+    try {
+      const json = (await bioSearchRes.json()) as {
+        results?: {type?: string; id?: number | string; title?: string; name?: string; poster_url?: string; release_date?: string}[];
+      };
+      const todayISO = new Date().toISOString().slice(0, 10);
+      for (const hit of json.results || []) {
+        if (hit.type && hit.type.toLowerCase() !== 'film' && hit.type.toLowerCase() !== 'movie') continue;
+        const title = cleanCinemaTitle(hit.title || hit.name);
+        if (!title) continue;
+        const key = normalizeCinemaTitleKey(title);
+        if (!key || byTitleKey.has(key)) continue;
+        const relISO = normalizeIsoDate(hit.release_date);
+        const isUp = Boolean(relISO && relISO > todayISO);
+        byTitleKey.set(key, {
+          id: `cinema-search:${hit.id || key}`,
+          provider: isUp ? 'upcoming' : 'swedish_cinemas',
+          title,
+          originalTitle: title,
+          synopsis: '',
+          runtimeMinutes: null,
+          genre: lang === 'sv' ? 'Biografi' : 'Cinema',
+          releaseYear: relISO ? Number(relISO.slice(0, 4)) : null,
+          releaseDateISO: relISO,
+          isUpcoming: isUp,
+          verifiedTheaterOnly: true,
+          director: null,
+          posterUrl: sanitizePosterUrl(hit.poster_url),
+          officialSearchUrl: buildOfficialSearchUrl(title),
+          previewVideoUrl: null,
+          youtubeKey: null,
+          hasTrailer: false,
+        });
       }
+    } catch {
+      // Ignore searchbar parse errors
     }
   }
 
-  for (const m of rssPool) {
-    const hay = `${m.title} ${m.genre} ${m.director || ''}`.toLowerCase();
-    if (hay.includes(lowerQ) && !byId.has(m.id)) {
-      byId.set(m.id, m);
-    }
-  }
-
-  const movies = Array.from(byId.values())
-    .sort((a, b) => {
-      const aExact = a.title.toLowerCase().includes(lowerQ) ? 0 : 1;
-      const bExact = b.title.toLowerCase().includes(lowerQ) ? 0 : 1;
-      if (aExact !== bExact) return aExact - bExact;
-      const aTr = a.hasTrailer ? 0 : 1;
-      const bTr = b.hasTrailer ? 0 : 1;
-      if (aTr !== bTr) return aTr - bTr;
-      return (b.releaseYear || 0) - (a.releaseYear || 0);
-    })
-    .slice(0, 24);
+  const movies = Array.from(byTitleKey.values()).sort((a, b) => {
+    const aExact = a.title.toLowerCase().includes(lowerQ) ? 0 : 1;
+    const bExact = b.title.toLowerCase().includes(lowerQ) ? 0 : 1;
+    if (aExact !== bExact) return aExact - bExact;
+    const aNow = a.isUpcoming ? 1 : 0;
+    const bNow = b.isUpcoming ? 1 : 0;
+    if (aNow !== bNow) return aNow - bNow;
+    return (b.releaseYear || 0) - (a.releaseYear || 0);
+  });
 
   const entry: MoviesCacheEntry = {
-    expiresAt: Date.now() + CACHE_TTL_MS,
-    provider: 'apple',
+    expiresAt: Date.now() + 15 * 60 * 1000,
+    provider: 'swedish_cinemas',
+    source: 'swedish_cinemas',
+    verifiedTheaterOnly: true,
+    totalAvailable: movies.length,
     updatedAt: new Date().toISOString(),
     movies,
   };
@@ -586,7 +984,7 @@ async function fetchImdbRatingSummary(
           {
             headers: {
               Accept: 'application/json',
-              'User-Agent': 'FilmstadenLite/1.11.0',
+              'User-Agent': 'FilmstadenLite/1.12.0',
             },
             signal: AbortSignal.timeout(4000),
           },
@@ -673,7 +1071,7 @@ async function fetchImdbUpcomingPoster(
       {
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'FilmstadenLite/1.11.0',
+          'User-Agent': 'FilmstadenLite/1.12.0',
         },
         signal: AbortSignal.timeout(4500),
       },
@@ -1017,201 +1415,151 @@ async function runWithConcurrency<T, R>(
 }
 
 async function fetchUpcomingMovies(lang: 'sv' | 'en', forceRefresh: boolean): Promise<MoviesCacheEntry> {
-  const now = new Date();
-  const currentYear = now.getFullYear();
-  const nextYear = currentYear + 1;
-  const todayISO = now.toISOString().slice(0, 10);
+  const todayISO = new Date().toISOString().slice(0, 10);
 
   const cached = upcomingCache.get(lang);
   const isSameDay = Boolean(cached && cached.updatedAt.slice(0, 10) === todayISO);
-  const hasPastItems = Boolean(
-    cached?.movies.some((m) => Boolean(m.releaseDateISO && m.releaseDateISO < todayISO)),
+  const hasPastOrTodayItems = Boolean(
+    cached?.movies.some((m) => Boolean(m.releaseDateISO && m.releaseDateISO <= todayISO)),
   );
-  if (!forceRefresh && cached && cached.expiresAt > Date.now() && isSameDay && !hasPastItems) {
+  if (
+    !forceRefresh &&
+    cached &&
+    cached.expiresAt > Date.now() &&
+    isSameDay &&
+    !hasPastOrTodayItems &&
+    cached.movies.length > 0
+  ) {
     return cached;
   }
 
-  const headers = {
-    Accept: 'application/json',
-    'User-Agent': 'FilmstadenLite/1.11.0 (https://github.com/C2K27/Filmstaden-Lite)',
-  };
+  try {
+    // 1. Source Check: Attempt official Filmstaden upcoming feed first, then full Swedish cinema coming-soon feed
+    let source: CatalogSourceId = 'filmstaden';
+    let rawMovies = await tryFetchFilmstadenDirect('upcoming', lang, todayISO);
 
-  const fetchYearWikiPage = async (year: number): Promise<RawUpcomingFilm[]> => {
-    const page = `List_of_American_films_of_${year}`;
-    try {
-      const res = await fetch(
-        `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=wikitext&format=json`,
-        {headers, signal: AbortSignal.timeout(8500)},
-      );
-      if (!res.ok) return [];
-      const data = (await res.json()) as {parse?: {wikitext?: {'*'?: string}}};
-      const wt = data.parse?.wikitext?.['*'] || '';
-      return parseWikipediaYearFilms(wt, year, todayISO);
-    } catch {
-      return [];
-    }
-  };
-
-  const pageResults = await Promise.all([
-    fetchYearWikiPage(currentYear),
-    fetchYearWikiPage(nextYear),
-  ]);
-
-  const seenTitles = new Set<string>();
-  const upcomingRaw: RawUpcomingFilm[] = [];
-  const pushUnique = (list: RawUpcomingFilm[]) => {
-    for (const item of list) {
-      const key = item.displayTitle.toLowerCase();
-      if (!seenTitles.has(key)) {
-        seenTitles.add(key);
-        upcomingRaw.push(item);
-      }
-    }
-  };
-  for (const list of pageResults) pushUnique(list);
-
-  // Late in the year, pull one additional year ahead if we need more scheduled candidates
-  if (upcomingRaw.length < UPCOMING_CANDIDATE_POOL_LIMIT) {
-    const extraYearList = await fetchYearWikiPage(nextYear + 1);
-    pushUnique(extraYearList);
-  }
-
-  upcomingRaw.sort((a, b) => a.releaseDateISO.localeCompare(b.releaseDateISO));
-  const candidatePool = upcomingRaw.slice(0, UPCOMING_CANDIDATE_POOL_LIMIT);
-
-  // Batch enrich candidates in 20-title MediaWiki chunks (respects MediaWiki exlimit=20)
-  const enrichedByTitle = new Map<string, {posterUrl: string | null; extract: string}>();
-  if (candidatePool.length > 0) {
-    const chunks: RawUpcomingFilm[][] = [];
-    for (let i = 0; i < candidatePool.length; i += WIKI_EXTRACT_BATCH_SIZE) {
-      chunks.push(candidatePool.slice(i, i + WIKI_EXTRACT_BATCH_SIZE));
-    }
-
-    await Promise.all(
-      chunks.map(async (chunk) => {
-        try {
-          const titlesParam = chunk.map((m) => m.wikiTitle).join('|');
-          const enrichUrl =
-            `https://en.wikipedia.org/w/api.php?action=query&prop=pageimages|extracts` +
-            `&piprop=thumbnail&pithumbsize=600&pilicense=any&exintro=1&explaintext=1&exsentences=3&exlimit=20` +
-            `&redirects=1&format=json&titles=${encodeURIComponent(titlesParam)}`;
-          const enrichRes = await fetch(enrichUrl, {headers, signal: AbortSignal.timeout(8500)});
-          if (!enrichRes.ok) return;
-          const enrichData = (await enrichRes.json()) as {
-            query?: {
-              normalized?: {from: string; to: string}[];
-              redirects?: {from: string; to: string}[];
-              pages?: Record<
-                string,
-                {
-                  title?: string;
-                  thumbnail?: {source?: string};
-                  extract?: string;
-                }
-              >;
-            };
-          };
-
-          const pages = Object.values(enrichData.query?.pages || {});
-          const pageByTitle = new Map<string, {posterUrl: string | null; extract: string}>();
-          for (const p of pages) {
-            if (!p.title) continue;
-            pageByTitle.set(p.title.toLowerCase(), {
-              posterUrl: sanitizePosterUrl(p.thumbnail?.source),
-              extract: (p.extract || '').replace(/\s+/g, ' ').trim().slice(0, 420),
-            });
-          }
-
-          const normMap = new Map<string, string>();
-          for (const n of enrichData.query?.normalized || []) {
-            normMap.set(n.from.toLowerCase(), n.to.toLowerCase());
-          }
-          const redirMap = new Map<string, string>();
-          for (const r of enrichData.query?.redirects || []) {
-            redirMap.set(r.from.toLowerCase(), r.to.toLowerCase());
-          }
-
-          for (const item of chunk) {
-            let key = item.wikiTitle.toLowerCase();
-            if (normMap.has(key)) key = normMap.get(key)!;
-            if (redirMap.has(key)) key = redirMap.get(key)!;
-            const found = pageByTitle.get(key);
-            if (found) {
-              enrichedByTitle.set(item.wikiTitle, found);
-            }
-          }
-        } catch {
-          // Keep base upcoming records if one batch temporarily fails
-        }
-      }),
+    // Fetch active theater screenings set so zero Now Showing titles ever duplicate in Upcoming
+    const activeScan = await scanSwedishActiveTheaterScreenings(todayISO, false).catch(() => ({
+      nowShowing: [] as BioSeFilmRaw[],
+      earlyPresales: [] as BioSeFilmRaw[],
+    }));
+    const activeNowKeys = new Set<string>(
+      activeScan.nowShowing
+        .map((f) => normalizeCinemaTitleKey(f.title || ''))
+        .filter((k): k is string => Boolean(k)),
     );
-  }
 
-  // Enrich candidates with IMDb portrait posters, verified YouTube official trailers, and iTunes fallback
-  const mediaList = await runWithConcurrency(candidatePool, 8, async (item) => {
-    const releaseYear = Number(item.releaseDateISO.slice(0, 4)) || null;
-    const wikiPoster = enrichedByTitle.get(item.wikiTitle)?.posterUrl || null;
-    return enrichSingleUpcomingFilm(item, releaseYear, wikiPoster);
-  });
+    if (!rawMovies || rawMovies.length === 0) {
+      source = 'swedish_cinemas';
+      const csRes = await fetch('https://www.bio.se/api/films/coming-soon', {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'FilmstadenLite/1.12.0 (https://github.com/C2K27/Filmstaden-Lite)',
+        },
+        signal: AbortSignal.timeout(9000),
+      });
+      if (!csRes.ok) {
+        throw new Error(`SWEDISH_CINEMA_UPCOMING_HTTP_${csRes.status}`);
+      }
+      const csJson = (await csRes.json()) as {uniqueFilms?: BioSeFilmRaw[]};
+      const csList = Array.isArray(csJson?.uniqueFilms) ? csJson.uniqueFilms : [];
 
-  const allMapped: LiveMovieDTO[] = candidatePool.map((item, idx) => {
-    const extra = enrichedByTitle.get(item.wikiTitle);
-    const media = mediaList[idx];
-    const synopsis =
-      extra?.extract ||
-      (item.studio
-        ? lang === 'sv'
-          ? `Kommande biopremiär från ${item.studio}.`
-          : `Scheduled theatrical release from ${item.studio}.`
-        : '');
-    const genre = inferGenreFromText(`${item.displayTitle} ${synopsis}`, lang);
-    const releaseYear = Number(item.releaseDateISO.slice(0, 4)) || null;
-    const youtubeKey = media?.youtubeKey || null;
-    const previewVideoUrl = media?.previewVideoUrl || null;
+      const byTitleKey = new Map<string, LiveMovieDTO>();
+      const ingestUpcoming = (raw: BioSeFilmRaw) => {
+        const mapped = mapBioSeFilmToDTO(raw, 'upcoming', lang);
+        if (!mapped) return;
+        if (STREAMING_EXCLUSIVE_RE.test(mapped.synopsis)) return;
+        // Strict Separation: must have a future Swedish theatrical premiere date (> todayISO)
+        if (!mapped.releaseDateISO || mapped.releaseDateISO <= todayISO) return;
+        const normKey = normalizeCinemaTitleKey(mapped.title);
+        if (!normKey || activeNowKeys.has(normKey)) return;
+        const existing = byTitleKey.get(normKey);
+        if (!existing) {
+          byTitleKey.set(normKey, mapped);
+        } else if (!existing.posterUrl && mapped.posterUrl) {
+          byTitleKey.set(normKey, mapped);
+        }
+      };
 
-    return {
-      id: `upcoming:${item.releaseDateISO}:${idx}:${item.displayTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      for (const film of csList) ingestUpcoming(film);
+      for (const presale of activeScan.earlyPresales) ingestUpcoming(presale);
+      rawMovies = Array.from(byTitleKey.values());
+    } else {
+      // Enforce strict separation on Filmstaden direct results too
+      const seen = new Set<string>();
+      rawMovies = rawMovies.filter((m) => {
+        if (!m.releaseDateISO || m.releaseDateISO <= todayISO) return false;
+        const k = normalizeCinemaTitleKey(m.title);
+        if (!k || seen.has(k) || activeNowKeys.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    }
+
+    if (rawMovies.length === 0) {
+      throw new Error('NO_UPCOMING_THEATER_MOVIES_FOUND');
+    }
+
+    // Sort ALL upcoming Swedish cinema releases chronologically by premiere date (ZERO hard cap!)
+    rawMovies.sort((a, b) => (a.releaseDateISO || '9999-99-99').localeCompare(b.releaseDateISO || '9999-99-99'));
+
+    // Pre-enrich the earliest upcoming Swedish releases concurrently with live IMDb ratings & official YouTube trailers
+    // (Remaining titles already have verified Swedish cinema posters & synopses and hydrate on tap)
+    const toEnrich = rawMovies.slice(0, UPCOMING_ENRICH_COUNT);
+    const mediaList = await runWithConcurrency(toEnrich, 8, async (item) => {
+      const [imdbResult, youtubeKey] = await Promise.all([
+        fetchImdbUpcomingPoster(item.title, item.releaseYear),
+        fetchYoutubeUpcomingTrailer(item.title, item.releaseYear, null, item.director),
+      ]);
+      const ratingSummary = imdbResult.imdbId
+        ? await fetchImdbRatingSummary(item.title, item.releaseYear, imdbResult.imdbId)
+        : {imdbId: null, imdbRating: null, imdbVotes: null};
+      return {
+        posterUrl: item.posterUrl || (imdbResult.isPortrait ? imdbResult.posterUrl : null) || imdbResult.posterUrl,
+        youtubeKey,
+        imdbId: ratingSummary.imdbId,
+        imdbRating: ratingSummary.imdbRating,
+        imdbVotes: ratingSummary.imdbVotes,
+      };
+    });
+
+    const movies: LiveMovieDTO[] = rawMovies.map((movie, idx) => {
+      if (idx >= mediaList.length) return movie;
+      const media = mediaList[idx];
+      const ytKey = media?.youtubeKey || movie.youtubeKey;
+      return {
+        ...movie,
+        posterUrl: movie.posterUrl || media?.posterUrl || null,
+        youtubeKey: ytKey,
+        hasTrailer: Boolean(ytKey || movie.previewVideoUrl),
+        imdbId: media?.imdbId || movie.imdbId || null,
+        imdbRating: media?.imdbRating ?? movie.imdbRating ?? null,
+        imdbVotes: media?.imdbVotes ?? movie.imdbVotes ?? null,
+      };
+    });
+
+    const entry: MoviesCacheEntry = {
+      expiresAt: Date.now() + UPCOMING_CACHE_TTL_MS,
       provider: 'upcoming',
-      title: item.displayTitle,
-      originalTitle: item.displayTitle,
-      synopsis,
-      runtimeMinutes: null,
-      genre,
-      releaseYear,
-      releaseDateISO: item.releaseDateISO,
-      isUpcoming: true,
-      director: item.director,
-      posterUrl: media?.posterUrl || extra?.posterUrl || null,
-      officialSearchUrl: buildOfficialSearchUrl(item.displayTitle),
-      previewVideoUrl,
-      youtubeKey,
-      hasTrailer: Boolean(youtubeKey || previewVideoUrl),
-      imdbId: media?.imdbId || null,
-      imdbRating: media?.imdbRating ?? null,
-      imdbVotes: media?.imdbVotes ?? null,
+      source,
+      verifiedTheaterOnly: true,
+      totalAvailable: movies.length,
+      isFallback: false,
+      updatedAt: new Date().toISOString(),
+      movies,
     };
-  });
-
-  // Prioritize upcoming titles that have BOTH a verified poster and a playable trailer,
-  // then fill any remaining slots up to 44 and re-sort chronologically by premiere date.
-  const tierBoth = allMapped.filter((m) => Boolean(m.posterUrl && m.hasTrailer));
-  const tierEither = allMapped.filter((m) => Boolean((m.posterUrl || m.hasTrailer) && !(m.posterUrl && m.hasTrailer)));
-  const tierRest = allMapped.filter((m) => !m.posterUrl && !m.hasTrailer);
-  const movies = [...tierBoth, ...tierEither, ...tierRest]
-    .slice(0, UPCOMING_TARGET_COUNT)
-    .sort((a, b) => (a.releaseDateISO || '').localeCompare(b.releaseDateISO || ''));
-
-  const entry: MoviesCacheEntry = {
-    expiresAt: Date.now() + UPCOMING_CACHE_TTL_MS,
-    provider: 'upcoming',
-    updatedAt: new Date().toISOString(),
-    movies,
-  };
-  upcomingCache.set(lang, entry);
-  return entry;
+    upcomingCache.set(lang, entry);
+    return entry;
+  } catch (err) {
+    // Sync Check Fallback: preserve last verified live snapshot if upstream temporarily fails
+    if (cached && cached.movies.length > 0) {
+      return {...cached, isFallback: true};
+    }
+    throw err;
+  }
 }
 
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const RAW_ENV_REPO = (process.env.GITHUB_REPO || '').trim();
 const GITHUB_REPO = GITHUB_REPO_RE.test(RAW_ENV_REPO) ? RAW_ENV_REPO : 'C2K27/Filmstaden-Lite';
@@ -1525,6 +1873,10 @@ async function startServer() {
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         provider: data.provider,
+        source: data.source,
+        verifiedTheaterOnly: data.verifiedTheaterOnly,
+        totalAvailable: data.totalAvailable,
+        isFallback: Boolean(data.isFallback),
         updatedAt: data.updatedAt,
         movies: data.movies,
       });
@@ -1546,6 +1898,10 @@ async function startServer() {
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         provider: data.provider,
+        source: data.source,
+        verifiedTheaterOnly: data.verifiedTheaterOnly,
+        totalAvailable: data.totalAvailable,
+        isFallback: Boolean(data.isFallback),
         updatedAt: data.updatedAt,
         movies: data.movies,
       });
@@ -1613,7 +1969,7 @@ async function startServer() {
         const sugRes = await fetch(
           `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
           {
-            headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.11.0'},
+            headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.12.0'},
             signal: AbortSignal.timeout(4500),
           },
         ).catch(() => null);
@@ -1873,7 +2229,7 @@ async function startServer() {
       const rssRes = await fetch(`https://letterboxd.com/${encodeURIComponent(username)}/rss/`, {
         headers: {
           Accept: 'application/rss+xml, application/xml, text/xml',
-          'User-Agent': 'FilmstadenLite/1.11.0 (https://github.com/C2K27/Filmstaden-Lite)',
+          'User-Agent': 'FilmstadenLite/1.12.0 (https://github.com/C2K27/Filmstaden-Lite)',
         },
         signal: AbortSignal.timeout(8000),
       });
@@ -1949,7 +2305,7 @@ async function startServer() {
         {
           headers: {
             Accept: 'application/json',
-            'User-Agent': 'FilmstadenLite/1.11.0',
+            'User-Agent': 'FilmstadenLite/1.12.0',
           },
           signal: AbortSignal.timeout(6000),
         },

@@ -7,7 +7,7 @@ import {fetchNativeSafe} from './runtime';
 const YOUTUBE_KEY_RE = /^[A-Za-z0-9_-]{11}$/;
 const IMDB_ID_RE = /^tt\d{5,12}$/i;
 const ALLOWED_POSTER_HOST_RE =
-  /^(is[1-5]-ssl\.mzstatic\.com|upload\.wikimedia\.org|m\.media-amazon\.com)$/i;
+  /^(is[1-5]-ssl\.mzstatic\.com|upload\.wikimedia\.org|m\.media-amazon\.com|wp3-prod-bucket\.s3\.eu-central-1\.amazonaws\.com|catalog\.cinema-api\.com|image\.tmdb\.org)$/i;
 const ALLOWED_VIDEO_HOST_RE =
   /^(video-ssl\.itunes\.apple\.com|mvod\.itunes\.apple\.com|audio-ssl\.itunes\.apple\.com)$/i;
 
@@ -236,7 +236,7 @@ export async function fetchOnDeviceImdbRatingSummary(
           {
             headers: {
               Accept: 'application/json',
-              'User-Agent': 'FilmstadenLite/1.11.0',
+              'User-Agent': 'FilmstadenLite/1.12.0',
             },
             signal,
           },
@@ -318,7 +318,7 @@ export async function fetchOnDeviceImdbUpcomingPoster(
       {
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'FilmstadenLite/1.11.0',
+          'User-Agent': 'FilmstadenLite/1.12.0',
         },
       },
       5000,
@@ -747,7 +747,7 @@ export async function fetchOnDeviceFilmDetails(
       const sugRes = await fetchNativeSafe(
         `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
         {
-          headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.11.0'},
+          headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.12.0'},
           signal,
         },
         4500,

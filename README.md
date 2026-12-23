@@ -11,10 +11,10 @@
 
 <p align="center">
   <a href="https://github.com/C2K27/Filmstaden-Lite/releases/latest/download/Filmstaden-Lite.apk">
-    <img src="https://img.shields.io/badge/Download_Android_APK-v1.11.0-C81E2B?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK v1.11.0" />
+    <img src="https://img.shields.io/badge/Download_Android_APK-v1.12.0-C81E2B?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK v1.12.0" />
   </a>
   <a href="https://github.com/C2K27/Filmstaden-Lite/releases/latest">
-    <img src="https://img.shields.io/badge/Latest_Release-v1.11.0-18181B?style=for-the-badge&logo=github&logoColor=white" alt="Latest Release v1.11.0" />
+    <img src="https://img.shields.io/badge/Latest_Release-v1.12.0-18181B?style=for-the-badge&logo=github&logoColor=white" alt="Latest Release v1.12.0" />
   </a>
   <a href="https://github.com/C2K27/Filmstaden-Lite/releases">
     <img src="https://img.shields.io/badge/All_Releases-Archive-27272A?style=for-the-badge&logo=github&logoColor=white" alt="All Releases" />
@@ -32,17 +32,18 @@
 
 ## Download (Android)
 
-1. Tap **[Download Filmstaden-Lite.apk (v1.11.0)](https://github.com/C2K27/Filmstaden-Lite/releases/latest/download/Filmstaden-Lite.apk)** on your Android phone.
+1. Tap **[Download Filmstaden-Lite.apk (v1.12.0)](https://github.com/C2K27/Filmstaden-Lite/releases/latest/download/Filmstaden-Lite.apk)** on your Android phone.
 2. Open the downloaded file and approve installing apps from your browser when prompted.
 3. Upgrading over an older version clears stale WebView caches automatically while keeping your tickets, watchlist, and settings safe.
 
-Direct links: [Latest APK (v1.11.0)](https://github.com/C2K27/Filmstaden-Lite/releases/latest/download/Filmstaden-Lite.apk) · [Release Notes](https://github.com/C2K27/Filmstaden-Lite/releases/latest) · [Automated Builds](https://github.com/C2K27/Filmstaden-Lite/actions/workflows/android-apk.yml)
+Direct links: [Latest APK (v1.12.0)](https://github.com/C2K27/Filmstaden-Lite/releases/latest/download/Filmstaden-Lite.apk) · [Release Notes](https://github.com/C2K27/Filmstaden-Lite/releases/latest) · [Automated Builds](https://github.com/C2K27/Filmstaden-Lite/actions/workflows/android-apk.yml)
 
 ---
 
 ## Highlights
 
-- **Live Swedish Catalog & IMDb Ratings:** Auto-refreshing Now Playing, 44+ Upcoming premieres with posters and trailers, live search, gold-star IMDb scores, and full cast/crew details.
+- **Verified Swedish Theater-Only Catalog:** Live Now Playing and full Upcoming Swedish cinema catalogs verified directly against active theater screenings (zero Netflix exclusives or expired VOD rentals), strictly separated with zero overlap.
+- **Hourly Live Sync & Full Pagination:** Automatic hourly refresh with a visible Last Updated timestamp, graceful fallback banner if a feed drops, and Load More / Show All pagination across the entire catalog.
 - **Private Autoplay Trailers:** Muted `youtube-nocookie.com` trailers with one-tap unmute, clean Replay stop on finish (never auto-plays another video), and drag-down sheet dismissal.
 - **17 Cinemas Across 10 Cities:** Nearest theater sorting, favorite pinning, format filters (IMAX, Dolby Atmos, VIP, 3D), and interactive seat planning.
 - **Offline Ticket Vault:** Scan or import QR screenshots, Apple Wallet `.pkpass` files, or manual tickets with optional local PIN lock and privacy blur.

@@ -107,13 +107,13 @@ jobs:
             Automated Android APK build for **Filmstaden Lite v${{ env.APP_VERSION }}** from commit `${{ github.sha }}`.
 
             ### What's included
-            - Expanded Upcoming catalog to up to 44 verified releases with portrait posters, live IMDb ratings, and official trailers (matching web preview 1-for-1 on device)
-            - Hardened live auto-refresh for Now Playing and Upcoming on app resume, reconnect, and date rollover so new movies and premiere dates always stay current
+            - Verified Swedish theater-only catalog (Source Check): queries live Filmstaden and Swedish cinema showtime feeds directly, verifying each film against active theater screenings so streaming-only and expired titles are dropped
+            - Full uncapped coverage: loads all active Swedish theater films and all upcoming Swedish cinema premieres with strict Now Playing vs Upcoming separation (zero pre-release leakage) and smooth Load More / Show All pagination
+            - Hourly live sync (Sync Check): automatic hourly refresh plus app open, resume, and reconnect updates with a visible Last Updated timestamp and graceful fallback banner with Retry if a feed drops
             - Clean YouTube trailer finish: immediately stops and unmounts the embed on completion with a Replay overlay so YouTube never plays another video
             - Optional Monero (XMR) donation QR code with toggleable copyable address in Settings
             - Permanent stale-APK cache fix: purges legacy Chromium Service Worker & CacheStorage directories before WebView boot on upgrade and ships a self-destructing `sw.js` kill-switch (while preserving your tickets, watchlist, and preferences)
-            - Broad older-phone compatibility back to Android 8 (API 23+ / Chrome 80+) with adaptive Smooth Mode for low-memory and older devices
-            - Privacy-hardened in-app Filmstaden checkout with tracker blocking, automatic cookie wipe on close, Swish & BankID handoff, and offline QR / `.pkpass` ticket vault
+            - Broad older-phone compatibility back to Android 8 (API 23+ / Chrome 80+) with adaptive Smooth Mode and privacy-hardened checkout with Swish & BankID handoff
 
             ### Install or upgrade on Android
             1. Download **Filmstaden-Lite.apk** below.

@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Bell,
   BellRing,
   Bookmark,
@@ -56,6 +57,7 @@ import {
   LIVE_MOVIES_FRESH_MS,
   loadCachedLiveMovies,
   loadCachedUpcomingMovies,
+  normalizeTheaterTitle,
   searchLiveMovies,
   UPCOMING_MOVIES_FRESH_MS,
 } from '../services/movies';
@@ -101,6 +103,33 @@ const MOVIE_PRESS_SPRING = {
   stiffness: 520,
   damping: 28,
 };
+
+const CATALOG_PAGE_SIZE = 24;
+
+function formatSyncTimestamp(iso: string | null, lang: ResolvedLanguage): string | null {
+  if (!iso) return null;
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return null;
+  const locale = lang === 'sv' ? 'sv-SE' : 'en-GB';
+  const timeStr = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(dt);
+  const now = new Date();
+  const sameDay =
+    dt.getFullYear() === now.getFullYear() &&
+    dt.getMonth() === now.getMonth() &&
+    dt.getDate() === now.getDate();
+  if (sameDay) return timeStr;
+  const dateStr = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+  })
+    .format(dt)
+    .replace(/\./g, '');
+  return `${dateStr} ${timeStr}`;
+}
 
 interface ShowtimesViewProps {
   catalog: CatalogBundle;
@@ -213,22 +242,49 @@ export function ShowtimesView({
     theater: Theater;
   } | null>(null);
 
-  // Real Swedish now-playing movies state + local cache
+  // Real verified Swedish theater-only now-playing movies state + local cache
   const [liveMovies, setLiveMovies] = useState<LiveMovie[]>(() => {
     return loadCachedLiveMovies(lang)?.movies || [];
   });
-  const [liveProvider, setLiveProvider] = useState<'apple' | 'upcoming' | null>(() => {
+  const [liveProvider, setLiveProvider] = useState<
+    'filmstaden' | 'swedish_cinemas' | 'upcoming' | 'apple' | null
+  >(() => {
     return loadCachedLiveMovies(lang)?.provider || null;
+  });
+  const [liveSource, setLiveSource] = useState<'filmstaden' | 'swedish_cinemas' | null>(() => {
+    const cached = loadCachedLiveMovies(lang);
+    return cached?.source || (cached?.provider === 'filmstaden' ? 'filmstaden' : cached ? 'swedish_cinemas' : null);
+  });
+  const [liveUpdatedAt, setLiveUpdatedAt] = useState<string | null>(() => {
+    return loadCachedLiveMovies(lang)?.updatedAt || null;
+  });
+  const [liveIsFallback, setLiveIsFallback] = useState<boolean>(() => {
+    return Boolean(loadCachedLiveMovies(lang)?.isFallback);
   });
   const [moviesLoading, setMoviesLoading] = useState(false);
   const [moviesError, setMoviesError] = useState(false);
 
-  // Real upcoming theatrical releases state + local cache
+  // Real verified upcoming Swedish theatrical releases state + local cache
   const [upcomingMovies, setUpcomingMovies] = useState<LiveMovie[]>(() => {
     return loadCachedUpcomingMovies(lang)?.movies || [];
   });
+  const [upcomingSource, setUpcomingSource] = useState<'filmstaden' | 'swedish_cinemas' | null>(
+    () => {
+      const cached = loadCachedUpcomingMovies(lang);
+      return cached?.source || (cached ? 'swedish_cinemas' : null);
+    },
+  );
+  const [upcomingUpdatedAt, setUpcomingUpdatedAt] = useState<string | null>(() => {
+    return loadCachedUpcomingMovies(lang)?.updatedAt || null;
+  });
+  const [upcomingIsFallback, setUpcomingIsFallback] = useState<boolean>(() => {
+    return Boolean(loadCachedUpcomingMovies(lang)?.isFallback);
+  });
   const [upcomingLoading, setUpcomingLoading] = useState(false);
   const [upcomingError, setUpcomingError] = useState(false);
+
+  // Full-catalog pagination state (loads 24 at a time or lets user show all)
+  const [visibleCount, setVisibleCount] = useState(CATALOG_PAGE_SIZE);
 
   // Full-catalog live search state
   const [catalogSearchResults, setCatalogSearchResults] = useState<LiveMovie[]>([]);
@@ -265,6 +321,10 @@ export function ShowtimesView({
       if (cached && cached.movies.length > 0 && !forceRefresh) {
         setLiveMovies(cached.movies);
         setLiveProvider(cached.provider);
+        setLiveSource(
+          cached.source || (cached.provider === 'filmstaden' ? 'filmstaden' : 'swedish_cinemas'),
+        );
+        setLiveUpdatedAt(cached.updatedAt || null);
       }
       if (!isOnline) {
         setMoviesLoading(false);
@@ -277,9 +337,16 @@ export function ShowtimesView({
         const res = await fetchLiveMovies(lang, forceRefresh);
         setLiveMovies(res.movies);
         setLiveProvider(res.provider);
+        setLiveSource(
+          res.source || (res.provider === 'filmstaden' ? 'filmstaden' : 'swedish_cinemas'),
+        );
+        setLiveUpdatedAt(res.updatedAt || null);
+        setLiveIsFallback(Boolean(res.isFallback));
         onHealWatchlistMedia(res.movies);
       } catch {
-        if (!cached || cached.movies.length === 0) {
+        if (cached && cached.movies.length > 0) {
+          setLiveIsFallback(true);
+        } else {
           setMoviesError(true);
         }
       } finally {
@@ -296,6 +363,8 @@ export function ShowtimesView({
       const cached = loadCachedUpcomingMovies(lang);
       if (cached && cached.movies.length > 0 && !forceRefresh) {
         setUpcomingMovies(cached.movies);
+        setUpcomingSource(cached.source || 'swedish_cinemas');
+        setUpcomingUpdatedAt(cached.updatedAt || null);
       }
       if (!isOnline) {
         setUpcomingLoading(false);
@@ -307,9 +376,14 @@ export function ShowtimesView({
       try {
         const res = await fetchUpcomingMovies(lang, forceRefresh);
         setUpcomingMovies(res.movies);
+        setUpcomingSource(res.source || 'swedish_cinemas');
+        setUpcomingUpdatedAt(res.updatedAt || null);
+        setUpcomingIsFallback(Boolean(res.isFallback));
         onHealWatchlistMedia(res.movies);
       } catch {
-        if (!cached || cached.movies.length === 0) {
+        if (cached && cached.movies.length > 0) {
+          setUpcomingIsFallback(true);
+        } else {
           setUpcomingError(true);
         }
       } finally {
@@ -452,13 +526,40 @@ export function ShowtimesView({
     [catalog.movies],
   );
 
+  // Defensive client-side strict separation: Now Playing vs Upcoming (zero pre-release leak or overlap)
+  const separatedLiveMovies = useMemo(() => {
+    const todayISO = toLocalISODate(new Date());
+    return liveMovies.filter(
+      (m) => !m.isUpcoming && (!m.releaseDateISO || m.releaseDateISO <= todayISO),
+    );
+  }, [liveMovies]);
+
+  const activeNowShowingTitleSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of separatedLiveMovies) {
+      const k = normalizeTheaterTitle(m.title);
+      if (k) set.add(k);
+    }
+    return set;
+  }, [separatedLiveMovies]);
+
+  const separatedUpcomingMovies = useMemo(() => {
+    const todayISO = toLocalISODate(new Date());
+    return upcomingMovies.filter((m) => {
+      if (!m.releaseDateISO || m.releaseDateISO <= todayISO) return false;
+      const k = normalizeTheaterTitle(m.title);
+      if (k && activeNowShowingTitleSet.has(k)) return false;
+      return true;
+    });
+  }, [upcomingMovies, activeNowShowingTitleSet]);
+
   // Base movie list for the selected tab (Now Playing, Upcoming, or Watchlist)
   const tabBaseMovies = useMemo(() => {
     const q = trimmedSearch.toLowerCase();
 
     if (movieTab === 'upcoming') {
-      if (!q) return upcomingMovies;
-      return upcomingMovies.filter((m) => {
+      if (!q) return separatedUpcomingMovies;
+      return separatedUpcomingMovies.filter((m) => {
         const hay = `${m.title} ${m.originalTitle} ${m.genre} ${m.director || ''}`.toLowerCase();
         return hay.includes(q);
       });
@@ -472,9 +573,9 @@ export function ShowtimesView({
       });
     }
 
-    if (!q) return liveMovies;
+    if (!q) return separatedLiveMovies;
 
-    const localMatches = liveMovies.filter((m) => {
+    const localMatches = separatedLiveMovies.filter((m) => {
       const hay = `${m.title} ${m.originalTitle} ${m.genre} ${m.director || ''}`.toLowerCase();
       return hay.includes(q);
     });
@@ -506,9 +607,9 @@ export function ShowtimesView({
   }, [
     movieTab,
     trimmedSearch,
-    upcomingMovies,
+    separatedUpcomingMovies,
     watchlist,
-    liveMovies,
+    separatedLiveMovies,
     isCatalogSearchActive,
     isOnline,
     catalogSearchError,
@@ -609,6 +710,16 @@ export function ShowtimesView({
     movieTab,
     movieSort,
   ]);
+
+  // Reset pagination cleanly whenever tab, filters, sort, or search changes
+  useEffect(() => {
+    setVisibleCount(CATALOG_PAGE_SIZE);
+  }, [movieTab, genreFilter, monthFilter, movieSort, onlyWithTrailers, hideSeen, trimmedSearch]);
+
+  const paginatedMovies = useMemo(
+    () => filteredLiveMovies.slice(0, visibleCount),
+    [filteredLiveMovies, visibleCount],
+  );
 
   // Active trailer queue for Previous / Next skipping inside the player
   const trailerQueue = useMemo(
@@ -888,22 +999,44 @@ export function ShowtimesView({
 
   const activeTabLoading =
     movieTab === 'upcoming'
-      ? upcomingLoading && upcomingMovies.length === 0
+      ? upcomingLoading && separatedUpcomingMovies.length === 0
       : movieTab === 'now_playing'
-        ? (moviesLoading && liveMovies.length === 0) ||
+        ? (moviesLoading && separatedLiveMovies.length === 0) ||
           (isCatalogSearchActive && isSearchingCatalog && filteredLiveMovies.length === 0)
         : false;
 
   const activeTabError =
     movieTab === 'upcoming'
-      ? upcomingError && upcomingMovies.length === 0
+      ? upcomingError && separatedUpcomingMovies.length === 0
       : movieTab === 'now_playing'
-        ? moviesError && liveMovies.length === 0 && !isCatalogSearchActive
+        ? moviesError && separatedLiveMovies.length === 0 && !isCatalogSearchActive
         : false;
 
+  const activeSyncUpdatedAt =
+    movieTab === 'upcoming'
+      ? upcomingUpdatedAt
+      : movieTab === 'now_playing'
+        ? liveUpdatedAt
+        : null;
+  const activeSyncFormattedTime = formatSyncTimestamp(activeSyncUpdatedAt, lang);
+  const activeSyncSource =
+    movieTab === 'upcoming'
+      ? upcomingSource
+      : movieTab === 'now_playing'
+        ? liveSource
+        : null;
+  const activeSyncSourceLabel =
+    activeSyncSource === 'filmstaden'
+      ? t.showtimes.providerFilmstaden
+      : t.showtimes.providerSwedishCinemas;
+  const activeIsFallback =
+    !isCatalogSearchActive &&
+    ((movieTab === 'upcoming' && upcomingIsFallback && separatedUpcomingMovies.length > 0) ||
+      (movieTab === 'now_playing' && liveIsFallback && separatedLiveMovies.length > 0));
+
   const catalogTabs: {id: MovieCatalogTab; label: string; count: number}[] = [
-    {id: 'now_playing', label: t.showtimes.tabNowPlaying, count: liveMovies.length},
-    {id: 'upcoming', label: t.showtimes.tabUpcoming, count: upcomingMovies.length},
+    {id: 'now_playing', label: t.showtimes.tabNowPlaying, count: separatedLiveMovies.length},
+    {id: 'upcoming', label: t.showtimes.tabUpcoming, count: separatedUpcomingMovies.length},
     {id: 'watchlist', label: t.showtimes.tabWatchlist, count: watchlist.length},
   ];
 
@@ -1898,7 +2031,23 @@ export function ShowtimesView({
                   </div>
                 </div>
 
-                {/* Section Context Subtitle (compact on mobile, full on desktop) */}
+                {/* Mobile Visible Last-Updated & Source Line (unboxed clean metadata) */}
+                {!isCatalogSearchActive && movieTab !== 'watchlist' && activeSyncFormattedTime && (
+                  <p className="md:hidden text-[11px] text-[#71717A] dark:text-[#A1A1AA] flex items-center flex-wrap gap-x-1.5 px-0.5 tabular-nums">
+                    <Clock className="w-3 h-3 shrink-0" />
+                    <span>
+                      {t.showtimes.lastUpdatedLabel} {activeSyncFormattedTime}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {!isOnline ? t.showtimes.cachedOfflineLabel : activeSyncSourceLabel}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{t.showtimes.verifiedTheaterOnlyLabel}</span>
+                  </p>
+                )}
+
+                {/* Section Context Subtitle (desktop) */}
                 <div className="hidden md:flex items-baseline justify-between gap-2 flex-wrap">
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
@@ -1917,7 +2066,7 @@ export function ShowtimesView({
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] mt-0.5 flex items-center flex-wrap gap-x-1.5">
+                    <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] mt-0.5 flex items-center flex-wrap gap-x-1.5 tabular-nums">
                       {isCatalogSearchActive ? (
                         isSearchingCatalog ? (
                           <span>{t.showtimes.searchingCatalog}</span>
@@ -1926,30 +2075,32 @@ export function ShowtimesView({
                         ) : catalogSearchError ? (
                           <span>{t.showtimes.searchCatalogError}</span>
                         ) : (
-                          <span>{t.showtimes.providerApple}</span>
+                          <span>{t.showtimes.providerSwedishCinemas}</span>
                         )
-                      ) : movieTab === 'upcoming' ? (
-                        <>
-                          <span>{t.showtimes.upcomingSub}</span>
-                          {!isOnline && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span>{t.showtimes.cachedOfflineLabel}</span>
-                            </>
-                          )}
-                        </>
                       ) : movieTab === 'watchlist' ? (
                         <span>{t.showtimes.watchlistSub}</span>
                       ) : (
                         <>
-                          <span>{t.showtimes.nowPlayingSub}</span>
-                          {liveProvider && (
+                          <span>
+                            {movieTab === 'upcoming'
+                              ? t.showtimes.upcomingSub
+                              : t.showtimes.nowPlayingSub}
+                          </span>
+                          {(liveProvider || activeSyncSource) && (
                             <>
                               <span aria-hidden="true">·</span>
                               <span>
                                 {!isOnline
                                   ? t.showtimes.cachedOfflineLabel
-                                  : t.showtimes.providerApple}
+                                  : activeSyncSourceLabel}
+                              </span>
+                            </>
+                          )}
+                          {activeSyncFormattedTime && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                {t.showtimes.lastUpdatedLabel} {activeSyncFormattedTime}
                               </span>
                             </>
                           )}
@@ -1958,6 +2109,31 @@ export function ShowtimesView({
                     </p>
                   </div>
                 </div>
+
+                {/* Layer 2 Sync Fallback Banner (shown cleanly when live feed fails and cached verified data is displayed) */}
+                {activeIsFallback && (
+                  <div
+                    role="status"
+                    className="rounded-xl bg-amber-500/10 dark:bg-amber-400/10 border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 text-xs text-amber-900 dark:text-amber-200">
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span className="leading-snug">{t.showtimes.syncFallbackNotice}</span>
+                    </div>
+                    {isOnline && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          movieTab === 'upcoming' ? loadUpcoming(true) : loadMovies(true)
+                        }
+                        disabled={movieTab === 'upcoming' ? upcomingLoading : moviesLoading}
+                        className="min-h-[44px] px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {t.showtimes.retrySyncBtn}
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* Desktop Inline Genre & Premiere Month Filter Rails */}
                 {(availableGenres.length > 1 || availableMonths.length > 1) && (
@@ -2186,7 +2362,7 @@ export function ShowtimesView({
                 ) : movieViewMode === 'list' ? (
                   <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] divide-y divide-black/[0.07] dark:divide-white/[0.07] overflow-hidden">
                     <AnimatePresence mode="popLayout" initial={false}>
-                      {filteredLiveMovies.map((movie, idx) => {
+                      {paginatedMovies.map((movie, idx) => {
                         const isSaved = watchlistIds.has(movie.id);
                         const premiereCountdown = movie.releaseDateISO
                           ? formatPremiereCountdown(movie.releaseDateISO, lang)
@@ -2372,7 +2548,7 @@ export function ShowtimesView({
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3.5">
                     <AnimatePresence mode="popLayout" initial={false}>
-                      {filteredLiveMovies.map((movie, idx) => {
+                      {paginatedMovies.map((movie, idx) => {
                         const isSaved = watchlistIds.has(movie.id);
                         const premiereCountdown = movie.releaseDateISO
                           ? formatPremiereCountdown(movie.releaseDateISO, lang)
@@ -2540,6 +2716,35 @@ export function ShowtimesView({
                     </AnimatePresence>
                   </div>
                 )}
+
+                {/* Full-Catalog Pagination Controls (Load 24 more / Show all) */}
+                {!activeTabLoading &&
+                  !activeTabError &&
+                  filteredLiveMovies.length > paginatedMovies.length && (
+                    <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+                      <p className="text-xs text-[#71717A] dark:text-[#A1A1AA] tabular-nums">
+                        {t.showtimes.showingCountOfTotal
+                          .replace('{shown}', String(paginatedMovies.length))
+                          .replace('{total}', String(filteredLiveMovies.length))}
+                      </p>
+                      <div className="flex items-center gap-2 w-full sm:w-auto">
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount((c) => c + CATALOG_PAGE_SIZE)}
+                          className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-xs font-medium transition-colors cursor-pointer"
+                        >
+                          {t.showtimes.loadMoreMoviesBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount(filteredLiveMovies.length)}
+                          className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] tabular-nums transition-colors cursor-pointer"
+                        >
+                          {t.showtimes.showAllMoviesBtn} ({filteredLiveMovies.length})
+                        </button>
+                      </div>
+                    </div>
+                  )}
               </section>
 
               {/* Verified Real Filmstaden Venues for Selected City / Theater */}

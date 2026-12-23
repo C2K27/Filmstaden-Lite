@@ -63,7 +63,7 @@ export interface Movie {
 
 export interface LiveMovie {
   id: string;
-  provider: 'apple' | 'upcoming';
+  provider: 'filmstaden' | 'swedish_cinemas' | 'upcoming' | 'apple';
   title: string;
   originalTitle: string;
   synopsis: string;
@@ -72,6 +72,7 @@ export interface LiveMovie {
   releaseYear: number | null;
   releaseDateISO?: string | null;
   isUpcoming?: boolean;
+  verifiedTheaterOnly?: boolean;
   director: string | null;
   posterUrl: string | null;
   officialSearchUrl: string;
