@@ -172,7 +172,6 @@ export function TheatersView({
         <p className="text-xs sm:text-sm text-[#52525B] dark:text-[#A1A1AA]">{t.theaters.subtitle}</p>
       </div>
 
-      {/* Filters & Nearest Me */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.07] dark:border-white/[0.07] overflow-x-auto no-scrollbar max-w-full">

@@ -28,6 +28,7 @@ import {type FormEvent, useEffect, useState} from 'react';
 import type {TranslationBundle} from '../i18n/translations';
 import {emitHaptic, playSeatSound} from '../services/feedback';
 import {buildLetterboxdProfileUrl} from '../services/letterboxd';
+import type {LiveUpdaterState} from '../services/liveUpdater';
 import {APP_VERSION, GITHUB_LATEST_APK_URL, handleApkDownloadClick} from '../services/releases';
 import type {BrowserNotificationState} from '../services/reminders';
 import {generateSalt, hashPin, renderQrDataUrl} from '../services/vault';
@@ -96,6 +97,7 @@ interface SettingsViewProps {
   isInstallable: boolean;
   isInstalled: boolean;
   isIOS: boolean;
+  liveUpdate: LiveUpdaterState;
   letterboxdCount: number;
   letterboxdLoading: boolean;
   letterboxdError: string | null;
@@ -120,6 +122,7 @@ export function SettingsView({
   isInstallable,
   isInstalled,
   isIOS,
+  liveUpdate,
   letterboxdCount,
   letterboxdLoading,
   letterboxdError,
@@ -153,7 +156,7 @@ export function SettingsView({
         if (active && url) setMoneroQrDataUrl(url);
       })
       .catch(() => {
-        // Keep static /assets/monero-qr.png fallback
+
       });
     return () => {
       active = false;
@@ -239,7 +242,7 @@ export function SettingsView({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-        {/* Language Section */}
+
         <motion.section
           initial={{opacity: 0, y: 10}}
           animate={{opacity: 1, y: 0}}
@@ -293,7 +296,6 @@ export function SettingsView({
           </div>
         </motion.section>
 
-        {/* Theme Section */}
         <motion.section
           initial={{opacity: 0, y: 10}}
           animate={{opacity: 1, y: 0}}
@@ -355,7 +357,6 @@ export function SettingsView({
           </div>
         </motion.section>
 
-        {/* Haptics & Sound Feedback */}
         <motion.section
           initial={{opacity: 0, y: 10}}
           animate={{opacity: 1, y: 0}}
@@ -528,7 +529,6 @@ export function SettingsView({
           </div>
         </motion.section>
 
-        {/* Letterboxd Sync (Compact, Optional, Zero-Login RSS + CSV Export) */}
         <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
           <div className="flex items-start gap-3">
             <Clapperboard className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
@@ -610,7 +610,6 @@ export function SettingsView({
           )}
         </section>
 
-        {/* Trailers & Playback Preferences */}
         <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
           <div className="flex items-start gap-3">
             <Film className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
@@ -689,7 +688,6 @@ export function SettingsView({
           )}
         </section>
 
-        {/* Install Phone / Desktop PWA */}
         <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
           <div className="flex items-start gap-3">
             <Smartphone className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
@@ -763,6 +761,72 @@ export function SettingsView({
               )}
             </div>
 
+            <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#141417] border border-black/[0.07] dark:border-white/[0.07] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                    {t.settings.liveUpdateTitle}
+                  </p>
+                  <span className="text-[11px] font-mono text-[#52525B] dark:text-[#A1A1AA]">
+                    v{liveUpdate.activeVersion}
+                    {liveUpdate.isRunningLiveBundle ? ` (${t.settings.liveUpdateActiveBadge})` : ''}
+                  </span>
+                </div>
+                <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
+                  {liveUpdate.status === 'available' && liveUpdate.availableVersion
+                    ? `${t.settings.liveUpdateBannerTitle} (v${liveUpdate.availableVersion})`
+                    : liveUpdate.status === 'up_to_date'
+                      ? `${t.settings.liveUpdateUpToDate} (v${liveUpdate.activeVersion})`
+                      : liveUpdate.status === 'error'
+                        ? t.settings.liveUpdateError
+                        : t.settings.liveUpdateBody}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {liveUpdate.status === 'available' || liveUpdate.status === 'updating' ? (
+                  <button
+                    type="button"
+                    disabled={liveUpdate.status === 'updating' || !isOnline}
+                    onClick={() => {
+                      void liveUpdate.applyUpdate();
+                    }}
+                    className="min-h-[42px] px-3.5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] disabled:opacity-60 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    {liveUpdate.status === 'updating' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {liveUpdate.status === 'updating'
+                        ? t.settings.liveUpdateUpdatingBtn
+                        : t.settings.liveUpdateApplyBtn}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={liveUpdate.status === 'checking' || !isOnline}
+                    onClick={() => {
+                      void liveUpdate.checkForUpdates(true);
+                    }}
+                    className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#1F1F24] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] disabled:opacity-60 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 text-[#C81E2B] ${
+                        liveUpdate.status === 'checking' ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span>
+                      {liveUpdate.status === 'checking'
+                        ? t.settings.liveUpdateCheckingBtn
+                        : t.settings.liveUpdateCheckBtn}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+
             {!isInstalled && !isInstallable && !isIOS && (
               <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
                 {t.settings.installAndroidHint}
@@ -771,7 +835,6 @@ export function SettingsView({
           </div>
         </section>
 
-        {/* Privacy & Ticket Protection */}
         <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4 sm:space-y-5">
           <div className="flex items-start gap-3">
             <Shield className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
@@ -855,7 +918,6 @@ export function SettingsView({
           </div>
         </section>
 
-        {/* Local Storage & Premiere Reminders */}
         <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 flex flex-col justify-between gap-4 sm:gap-5">
           <div className="space-y-4">
             <div>
@@ -932,7 +994,6 @@ export function SettingsView({
           </motion.button>
         </section>
 
-        {/* Transparency & API Limitations */}
         <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-2.5 sm:space-y-3 md:col-span-2">
           <div className="flex items-center gap-2">
             <Info className="w-5 h-5 text-[#C81E2B] shrink-0" />
@@ -947,7 +1008,6 @@ export function SettingsView({
           </ul>
         </section>
 
-        {/* Optional Support with Monero (Quiet, Non-Intrusive) */}
         <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 md:col-span-2 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
             <div className="flex items-start gap-3">
@@ -1033,7 +1093,6 @@ export function SettingsView({
         </section>
       </div>
 
-      {/* iOS Safari Install Guide Modal */}
       <AnimatePresence>
         {showIOSGuide && (
           <motion.div
@@ -1085,7 +1144,6 @@ export function SettingsView({
         )}
       </AnimatePresence>
 
-      {/* Android APK GitHub Release Inspector Modal */}
       <AndroidReleaseModal
         open={showReleaseModal}
         lang={lang}

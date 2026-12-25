@@ -52,7 +52,7 @@ export function loadPremiereReminders(now = new Date()): PremiereReminder[] {
         return false;
       }
       const diff = getLocalDayDiff(item.releaseDateISO, now);
-      // Automatically prune reminders more than 3 days past premiere
+
       return diff !== null && diff >= -3;
     });
   } catch {
@@ -64,7 +64,7 @@ export function savePremiereReminders(reminders: PremiereReminder[]): void {
   try {
     localStorage.setItem(PREMIERE_REMINDERS_KEY, JSON.stringify(reminders));
   } catch {
-    // Ignore quota errors
+
   }
 }
 
@@ -107,7 +107,7 @@ export function getNotificationPermissionState(): BrowserNotificationState {
         return state;
       }
     } catch {
-      // Fall through to web Notification API
+
     }
   }
 
@@ -227,7 +227,7 @@ export async function sendLocalPremiereNotification(
       }
     }
   } catch {
-    // Fall back to standard Web Notification API
+
   }
 
   try {

@@ -76,7 +76,6 @@ export function LiveQrScannerModal({
   const [duplicateTicket, setDuplicateTicket] = useState<StoredTicket | null>(null);
   const [capturedData, setCapturedData] = useState<ParsedQrTicketData | null>(null);
 
-  // Review form fields (when Instant Save is off)
   const [movieTitle, setMovieTitle] = useState('');
   const [theaterName, setTheaterName] = useState('');
   const [cityLabel, setCityLabel] = useState('');
@@ -92,7 +91,6 @@ export function LiveQrScannerModal({
   const scanningLockRef = useRef(false);
   const mountedRef = useRef(false);
 
-  // Keep latest props available inside async scan callbacks without restarting camera
   const ticketsRef = useRef(tickets);
   ticketsRef.current = tickets;
   const instantSaveRef = useRef(instantSave);
@@ -380,7 +378,6 @@ export function LiveQrScannerModal({
       >
         <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto md:hidden" />
 
-        {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <h2 className="text-lg font-bold text-[#141417] dark:text-[#F5F5F7]">
@@ -412,7 +409,6 @@ export function LiveQrScannerModal({
           </button>
         </div>
 
-        {/* Instant Save Mode Switch */}
         <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] px-3.5 py-2.5">
           <div className="flex items-center gap-2 text-xs font-medium text-[#141417] dark:text-[#F5F5F7]">
             <Zap
@@ -442,7 +438,6 @@ export function LiveQrScannerModal({
           </button>
         </div>
 
-        {/* Live Camera Viewfinder */}
         {isLiveViewVisible && (
           <div className="space-y-3">
             <div className="relative overflow-hidden rounded-2xl bg-black aspect-[4/3] sm:aspect-[16/11]">
@@ -454,7 +449,6 @@ export function LiveQrScannerModal({
                 className="w-full h-full object-cover"
               />
 
-              {/* Top Camera Action Scrim */}
               <div className="absolute inset-x-0 top-0 p-3 flex items-center justify-end gap-2 bg-gradient-to-b from-black/70 via-black/30 to-transparent">
                 {torchSupported && (
                   <button
@@ -489,16 +483,14 @@ export function LiveQrScannerModal({
                 )}
               </div>
 
-              {/* Target Reticle Frame */}
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <div className="relative w-52 h-52 sm:w-56 sm:h-56 shadow-[0_0_0_999px_rgba(0,0,0,0.48)] rounded-2xl">
-                  {/* Corner Brackets */}
+
                   <span className="absolute top-0 left-0 w-7 h-7 border-t-[3px] border-l-[3px] border-white rounded-tl-xl" />
                   <span className="absolute top-0 right-0 w-7 h-7 border-t-[3px] border-r-[3px] border-white rounded-tr-xl" />
                   <span className="absolute bottom-0 left-0 w-7 h-7 border-b-[3px] border-l-[3px] border-white rounded-bl-xl" />
                   <span className="absolute bottom-0 right-0 w-7 h-7 border-b-[3px] border-r-[3px] border-white rounded-br-xl" />
 
-                  {/* Smooth compositor scan line */}
                   {phase === 'scanning' && (
                     <div className="absolute inset-x-3 top-3 bottom-3 overflow-hidden">
                       <div className="h-0.5 w-full bg-gradient-to-r from-transparent via-[#FF4D5A] to-transparent animate-qr-scan" />
@@ -507,7 +499,6 @@ export function LiveQrScannerModal({
                 </div>
               </div>
 
-              {/* Bottom Caption Scrim */}
               <div className="pointer-events-none absolute inset-x-0 bottom-0 px-4 py-3 bg-gradient-to-t from-black/80 via-black/45 to-transparent text-center">
                 <p className="text-xs font-medium text-white">
                   {phase === 'starting'
@@ -536,7 +527,6 @@ export function LiveQrScannerModal({
           </div>
         )}
 
-        {/* Saved Immediately Confirmation State */}
         {phase === 'saved' && lastSavedTicket && (
           <div className="space-y-4">
             <div className="rounded-2xl bg-[#F6F6F8] dark:bg-[#242429] p-4 sm:p-5 flex items-start justify-between gap-4">
@@ -643,7 +633,6 @@ export function LiveQrScannerModal({
           </div>
         )}
 
-        {/* Review Before Saving Form */}
         {phase === 'review' && capturedData && (
           <form onSubmit={handleSaveReviewForm} className="space-y-4">
             <div className="rounded-2xl bg-[#F6F6F8] dark:bg-[#242429] p-4 flex items-center justify-between gap-4">
@@ -782,7 +771,6 @@ export function LiveQrScannerModal({
           </form>
         )}
 
-        {/* Duplicate QR Guard */}
         {phase === 'duplicate' && duplicateTicket && (
           <div className="space-y-4">
             <div className="rounded-2xl bg-amber-500/10 border border-amber-500/25 p-4 space-y-2">
@@ -832,7 +820,6 @@ export function LiveQrScannerModal({
           </div>
         )}
 
-        {/* Camera Permission / Device Error Fallback */}
         {phase === 'error' && (
           <div className="rounded-2xl bg-[#F6F6F8] dark:bg-[#242429] p-5 text-center space-y-4">
             <div className="w-11 h-11 rounded-2xl bg-red-500/12 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">

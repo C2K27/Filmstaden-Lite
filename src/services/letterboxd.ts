@@ -57,7 +57,7 @@ export function saveCachedLetterboxd(data: LetterboxdFeedResult): void {
   try {
     localStorage.setItem(LETTERBOXD_CACHE_KEY, JSON.stringify(data));
   } catch {
-    // Ignore storage quota errors
+
   }
 }
 
@@ -65,7 +65,7 @@ export function clearCachedLetterboxd(): void {
   try {
     localStorage.removeItem(LETTERBOXD_CACHE_KEY);
   } catch {
-    // Ignore
+
   }
 }
 
@@ -134,7 +134,6 @@ export async function fetchLetterboxdFeed(rawUsername: string): Promise<Letterbo
     throw new Error('INVALID_USERNAME');
   }
 
-  // Primary on Web: server proxy route (avoids browser CORS)
   if (hasServerApi()) {
     try {
       const res = await fetchApiResponse(
@@ -160,7 +159,7 @@ export async function fetchLetterboxdFeed(rawUsername: string): Promise<Letterbo
       if (err instanceof Error && err.message === 'USER_NOT_FOUND') {
         throw err;
       }
-      // Fall through to direct fetch
+
     }
   }
 

@@ -1,7 +1,8 @@
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
+import {VALID_CITY_IDS} from '../data/catalog';
 import {toLocalISODate} from '../i18n/translations';
-import type {LiveMovie, StoredTicket, UserPreferences} from '../types/cinema';
+import type {CityId, LiveMovie, RegionScope, StoredTicket, UserPreferences} from '../types/cinema';
 
 const TICKETS_KEY = 'fslite_tickets_vault_v1';
 const PREFS_KEY = 'fslite_prefs_v1';
@@ -11,7 +12,7 @@ const TRAILER_AUTOPLAY_MIGRATION_KEY = 'fslite_trailer_autoplay_v2_migrated';
 export const DEFAULT_PREFERENCES: UserPreferences = {
   language: 'system',
   theme: 'dark',
-  selectedCity: 'stockholm',
+  selectedCity: 'all',
   selectedTheaterId: 'all',
   favoriteTheaterIds: [],
   privacyBlurDefault: false,
@@ -22,6 +23,14 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   hapticsStrength: 'medium',
   seatSoundEnabled: true,
 };
+
+function sanitizeRegionScope(value: unknown): RegionScope {
+  if (value === 'all') return 'all';
+  if (typeof value === 'string' && VALID_CITY_IDS.has(value as CityId)) {
+    return value as CityId;
+  }
+  return 'all';
+}
 
 export function loadPreferences(): UserPreferences {
   try {
@@ -52,7 +61,6 @@ export function loadPreferences(): UserPreferences {
         ? parsed.trailerMuted
         : DEFAULT_PREFERENCES.trailerMuted;
 
-    // One-time migration from legacy default ('click') to muted autoplay ('auto')
     try {
       if (!localStorage.getItem(TRAILER_AUTOPLAY_MIGRATION_KEY)) {
         if (trailerMode === 'click') {
@@ -62,12 +70,13 @@ export function loadPreferences(): UserPreferences {
         localStorage.setItem(TRAILER_AUTOPLAY_MIGRATION_KEY, '1');
       }
     } catch {
-      // Ignore storage availability errors
+
     }
 
     return {
       ...DEFAULT_PREFERENCES,
       ...parsed,
+      selectedCity: sanitizeRegionScope(parsed.selectedCity),
       trailerMode,
       trailerMuted,
       movieViewMode: parsed.movieViewMode === 'list' ? 'list' : 'grid',
@@ -90,7 +99,7 @@ export function savePreferences(prefs: UserPreferences): void {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
   } catch {
-    // Storage quota exceeded or unavailable
+
   }
 }
 
@@ -109,7 +118,7 @@ export function saveTickets(tickets: StoredTicket[]): void {
   try {
     localStorage.setItem(TICKETS_KEY, JSON.stringify(tickets));
   } catch {
-    // Handle quota error gracefully
+
   }
 }
 
@@ -128,7 +137,7 @@ export function saveWatchlist(items: LiveMovie[]): void {
   try {
     localStorage.setItem(WATCHLIST_KEY, JSON.stringify(items));
   } catch {
-    // Handle quota error gracefully
+
   }
 }
 
@@ -140,43 +149,13 @@ export function eraseAllLocalData(): void {
   localStorage.removeItem('fslite_letterboxd_v1');
   localStorage.removeItem('fslite_imdb_entries_v1');
   localStorage.removeItem('fslite_custom_catalog_v1');
-  localStorage.removeItem('fslite_live_movies_v1_sv');
-  localStorage.removeItem('fslite_live_movies_v1_en');
-  localStorage.removeItem('fslite_live_movies_v2_sv');
-  localStorage.removeItem('fslite_live_movies_v2_en');
-  localStorage.removeItem('fslite_live_movies_v3_sv');
-  localStorage.removeItem('fslite_live_movies_v3_en');
-  localStorage.removeItem('fslite_live_movies_v4_sv');
-  localStorage.removeItem('fslite_live_movies_v4_en');
-  localStorage.removeItem('fslite_live_movies_v5_sv');
-  localStorage.removeItem('fslite_live_movies_v5_en');
-  localStorage.removeItem('fslite_live_movies_v6_sv');
-  localStorage.removeItem('fslite_live_movies_v6_en');
-  localStorage.removeItem('fslite_upcoming_movies_v1_sv');
-  localStorage.removeItem('fslite_upcoming_movies_v1_en');
-  localStorage.removeItem('fslite_upcoming_movies_v2_sv');
-  localStorage.removeItem('fslite_upcoming_movies_v2_en');
-  localStorage.removeItem('fslite_upcoming_movies_v3_sv');
-  localStorage.removeItem('fslite_upcoming_movies_v3_en');
-  localStorage.removeItem('fslite_upcoming_movies_v4_sv');
-  localStorage.removeItem('fslite_upcoming_movies_v4_en');
-  localStorage.removeItem('fslite_upcoming_movies_v5_sv');
-  localStorage.removeItem('fslite_upcoming_movies_v5_en');
-  localStorage.removeItem('fslite_upcoming_movies_v6_sv');
-  localStorage.removeItem('fslite_upcoming_movies_v6_en');
-  localStorage.removeItem('fslite_upcoming_movies_v7_sv');
-  localStorage.removeItem('fslite_upcoming_movies_v7_en');
-  localStorage.removeItem('fslite_upcoming_movies_v8_sv');
-  localStorage.removeItem('fslite_upcoming_movies_v8_en');
-  localStorage.removeItem('fslite_android_release_v1');
-  localStorage.removeItem('fslite_android_release_v2');
-  localStorage.removeItem('fslite_android_release_v3');
-  localStorage.removeItem('fslite_android_release_v4');
-  localStorage.removeItem('fslite_android_release_v5');
-  localStorage.removeItem('fslite_android_release_v6');
-  localStorage.removeItem('fslite_android_release_v7');
-  localStorage.removeItem('fslite_android_release_v8');
-  localStorage.removeItem('fslite_android_release_v9');
+  for (let v = 1; v <= 10; v++) {
+    localStorage.removeItem(`fslite_live_movies_v${v}_sv`);
+    localStorage.removeItem(`fslite_live_movies_v${v}_en`);
+    localStorage.removeItem(`fslite_upcoming_movies_v${v}_sv`);
+    localStorage.removeItem(`fslite_upcoming_movies_v${v}_en`);
+    localStorage.removeItem(`fslite_android_release_v${v}`);
+  }
 }
 
 export function isTicketUpcoming(ticket: StoredTicket): boolean {
@@ -186,7 +165,7 @@ export function isTicketUpcoming(ticket: StoredTicket): boolean {
   const now = new Date();
   const [h, m] = ticket.time.split(':').map(Number);
   if (Number.isNaN(h) || Number.isNaN(m)) return true;
-  const ticketMins = h * 60 + m + 90; // Allow late entry window
+  const ticketMins = h * 60 + m + 90;
   const nowMins = now.getHours() * 60 + now.getMinutes();
   return ticketMins >= nowMins;
 }
@@ -199,7 +178,7 @@ export async function hashPin(pin: string, salt: string): Promise<string> {
     const bytes = Array.from(new Uint8Array(hashBuffer));
     return bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
-  // Fallback deterministic digest if Web Crypto subtle is unavailable in insecure HTTP context
+
   let h = 2166136261;
   for (let i = 0; i < data.length; i++) {
     h ^= data[i];
@@ -253,7 +232,6 @@ export async function processUploadedTicketImage(file: File): Promise<DecodedIma
     el.src = dataUrl;
   });
 
-  // Scale down gently to keep localStorage fast while preserving sharp QR modules
   const maxDim = 960;
   const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
   const w = Math.max(1, Math.round(img.width * scale));
@@ -271,7 +249,6 @@ export async function processUploadedTicketImage(file: File): Promise<DecodedIma
   const imageData = ctx.getImageData(0, 0, w, h);
   const detected = jsQR(imageData.data, w, h, {inversionAttempts: 'attemptBoth'});
 
-  // Compress saved preview image to keep local vault lightweight
   const compressedDataUrl = canvas.toDataURL('image/webp', 0.86);
 
   return {

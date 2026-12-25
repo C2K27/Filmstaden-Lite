@@ -50,6 +50,7 @@ import {
 import {
   fetchFilmDetails,
   fetchLiveMovies,
+  fetchLiveMovieShowtimes,
   fetchUpcomingMovies,
   isCatalogPayloadStale,
   isSafeVideoUrl,
@@ -59,21 +60,25 @@ import {
   loadCachedUpcomingMovies,
   normalizeTheaterTitle,
   searchLiveMovies,
+  toStockholmTodayISO,
   UPCOMING_MOVIES_FRESH_MS,
+  type SyncErrorReason,
 } from '../services/movies';
 import {isUpcomingRemindableDate} from '../services/reminders';
 import type {
   CatalogBundle,
-  CityId,
   FilmDetails,
   ImdbLookupResult,
   LetterboxdEntry,
   LiveMovie,
+  LiveMovieShowtimesPayload,
   Movie,
   MovieCatalogTab,
+  MovieSortOption,
   MovieViewMode,
   PremiereReminder,
   PremiereReminderStage,
+  RegionScope,
   ResolvedLanguage,
   Screening,
   ScreeningFormat,
@@ -139,7 +144,7 @@ interface ShowtimesViewProps {
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
   onFocusHeaderSearch: () => void;
-  selectedCity: CityId;
+  selectedCity: RegionScope;
   selectedTheaterId: string | 'all';
   favoriteTheaterIds: string[];
   upcomingTicket: StoredTicket | null;
@@ -159,7 +164,7 @@ interface ShowtimesViewProps {
   onChangeTrailerMode: (mode: TrailerMode) => void;
   onToggleTrailerMuted: () => void;
   onChangeMovieViewMode: (mode: MovieViewMode) => void;
-  onSelectCity: (city: CityId) => void;
+  onSelectCity: (city: RegionScope) => void;
   onSelectTheater: (theaterId: string | 'all') => void;
   onToggleFavorite: (theaterId: string) => void;
   onOpenTicketPass: (ticket: StoredTicket) => void;
@@ -225,7 +230,7 @@ export function ShowtimesView({
   const [movieTab, setMovieTab] = useState<MovieCatalogTab>('now_playing');
   const [genreFilter, setGenreFilter] = useState<string>('ALL');
   const [monthFilter, setMonthFilter] = useState<string>('ALL');
-  const [movieSort, setMovieSort] = useState<'default' | 'trailer' | 'title'>('default');
+  const [movieSort, setMovieSort] = useState<MovieSortOption>('default');
   const [onlyWithTrailers, setOnlyWithTrailers] = useState(false);
   const [hideSeen, setHideSeen] = useState(false);
   const [activeImportedMovie, setActiveImportedMovie] = useState<Movie | null>(null);
@@ -233,6 +238,10 @@ export function ShowtimesView({
   const [activeImdbLookup, setActiveImdbLookup] = useState<ImdbLookupResult | null>(null);
   const [activeFilmDetails, setActiveFilmDetails] = useState<FilmDetails | null>(null);
   const [filmDetailsLoading, setFilmDetailsLoading] = useState(false);
+  const [activeShowtimes, setActiveShowtimes] = useState<LiveMovieShowtimesPayload | null>(null);
+  const [showtimesLoading, setShowtimesLoading] = useState(false);
+  const [selectedShowtimeDate, setSelectedShowtimeDate] = useState<string>('');
+  const [showAllShowtimeCinemas, setShowAllShowtimeCinemas] = useState(false);
   const [autoStartTrailer, setAutoStartTrailer] = useState(false);
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -242,12 +251,11 @@ export function ShowtimesView({
     theater: Theater;
   } | null>(null);
 
-  // Real verified Swedish theater-only now-playing movies state + local cache
   const [liveMovies, setLiveMovies] = useState<LiveMovie[]>(() => {
     return loadCachedLiveMovies(lang)?.movies || [];
   });
   const [liveProvider, setLiveProvider] = useState<
-    'filmstaden' | 'swedish_cinemas' | 'upcoming' | 'apple' | null
+    'filmstaden' | 'swedish_cinemas' | 'upcoming' | null
   >(() => {
     return loadCachedLiveMovies(lang)?.provider || null;
   });
@@ -261,10 +269,11 @@ export function ShowtimesView({
   const [liveIsFallback, setLiveIsFallback] = useState<boolean>(() => {
     return Boolean(loadCachedLiveMovies(lang)?.isFallback);
   });
+  const [liveErrorReason, setLiveErrorReason] = useState<SyncErrorReason | null>(null);
+  const [moviesRetrying, setMoviesRetrying] = useState(false);
   const [moviesLoading, setMoviesLoading] = useState(false);
   const [moviesError, setMoviesError] = useState(false);
 
-  // Real verified upcoming Swedish theatrical releases state + local cache
   const [upcomingMovies, setUpcomingMovies] = useState<LiveMovie[]>(() => {
     return loadCachedUpcomingMovies(lang)?.movies || [];
   });
@@ -280,13 +289,13 @@ export function ShowtimesView({
   const [upcomingIsFallback, setUpcomingIsFallback] = useState<boolean>(() => {
     return Boolean(loadCachedUpcomingMovies(lang)?.isFallback);
   });
+  const [upcomingErrorReason, setUpcomingErrorReason] = useState<SyncErrorReason | null>(null);
+  const [upcomingRetrying, setUpcomingRetrying] = useState(false);
   const [upcomingLoading, setUpcomingLoading] = useState(false);
   const [upcomingError, setUpcomingError] = useState(false);
 
-  // Full-catalog pagination state (loads 24 at a time or lets user show all)
   const [visibleCount, setVisibleCount] = useState(CATALOG_PAGE_SIZE);
 
-  // Full-catalog live search state
   const [catalogSearchResults, setCatalogSearchResults] = useState<LiveMovie[]>([]);
   const [catalogSearchQueryDone, setCatalogSearchQueryDone] = useState('');
   const [isSearchingCatalog, setIsSearchingCatalog] = useState(false);
@@ -304,7 +313,6 @@ export function ShowtimesView({
     [premiereReminders],
   );
 
-  // Keep Home sidebar ticket countdown fresh every 30s
   useEffect(() => {
     if (!upcomingTicket) return;
     const id = window.setInterval(() => setNowTick(Date.now()), 30000);
@@ -313,6 +321,8 @@ export function ShowtimesView({
 
   const moviesInFlightRef = useRef(false);
   const upcomingInFlightRef = useRef(false);
+  const moviesAbortRef = useRef<AbortController | null>(null);
+  const upcomingAbortRef = useRef<AbortController | null>(null);
 
   const loadMovies = useCallback(
     async (forceRefresh = false) => {
@@ -328,13 +338,31 @@ export function ShowtimesView({
       }
       if (!isOnline) {
         setMoviesLoading(false);
+        setMoviesRetrying(false);
+        if (cached && cached.movies.length > 0) {
+          setLiveIsFallback(true);
+          setLiveErrorReason('offline');
+        }
         return;
       }
+      moviesAbortRef.current?.abort();
+      const controller = new AbortController();
+      moviesAbortRef.current = controller;
       moviesInFlightRef.current = true;
       setMoviesLoading(true);
+      setMoviesRetrying(forceRefresh && liveIsFallback);
       setMoviesError(false);
       try {
-        const res = await fetchLiveMovies(lang, forceRefresh);
+        const res = await fetchLiveMovies(lang, forceRefresh, {
+          signal: controller.signal,
+          onRetry: (_attempt, reason) => {
+            if (!controller.signal.aborted) {
+              setMoviesRetrying(true);
+              setLiveErrorReason(reason);
+            }
+          },
+        });
+        if (controller.signal.aborted) return;
         setLiveMovies(res.movies);
         setLiveProvider(res.provider);
         setLiveSource(
@@ -342,19 +370,32 @@ export function ShowtimesView({
         );
         setLiveUpdatedAt(res.updatedAt || null);
         setLiveIsFallback(Boolean(res.isFallback));
+        setLiveErrorReason(res.isFallback ? res.errorReason || 'upstream_error' : null);
         onHealWatchlistMedia(res.movies);
-      } catch {
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const reason: SyncErrorReason =
+          err instanceof Error && err.message.toLowerCase().includes('timeout')
+            ? 'timeout'
+            : !isOnline
+              ? 'offline'
+              : 'upstream_error';
         if (cached && cached.movies.length > 0) {
           setLiveIsFallback(true);
+          setLiveErrorReason(reason);
         } else {
           setMoviesError(true);
+          setLiveErrorReason(reason);
         }
       } finally {
-        moviesInFlightRef.current = false;
-        setMoviesLoading(false);
+        if (!controller.signal.aborted) {
+          moviesInFlightRef.current = false;
+          setMoviesLoading(false);
+          setMoviesRetrying(false);
+        }
       }
     },
-    [lang, isOnline, onHealWatchlistMedia],
+    [lang, isOnline, liveIsFallback, onHealWatchlistMedia],
   );
 
   const loadUpcoming = useCallback(
@@ -368,31 +409,69 @@ export function ShowtimesView({
       }
       if (!isOnline) {
         setUpcomingLoading(false);
+        setUpcomingRetrying(false);
+        if (cached && cached.movies.length > 0) {
+          setUpcomingIsFallback(true);
+          setUpcomingErrorReason('offline');
+        }
         return;
       }
+      upcomingAbortRef.current?.abort();
+      const controller = new AbortController();
+      upcomingAbortRef.current = controller;
       upcomingInFlightRef.current = true;
       setUpcomingLoading(true);
+      setUpcomingRetrying(forceRefresh && upcomingIsFallback);
       setUpcomingError(false);
       try {
-        const res = await fetchUpcomingMovies(lang, forceRefresh);
+        const res = await fetchUpcomingMovies(lang, forceRefresh, {
+          signal: controller.signal,
+          onRetry: (_attempt, reason) => {
+            if (!controller.signal.aborted) {
+              setUpcomingRetrying(true);
+              setUpcomingErrorReason(reason);
+            }
+          },
+        });
+        if (controller.signal.aborted) return;
         setUpcomingMovies(res.movies);
         setUpcomingSource(res.source || 'swedish_cinemas');
         setUpcomingUpdatedAt(res.updatedAt || null);
         setUpcomingIsFallback(Boolean(res.isFallback));
+        setUpcomingErrorReason(res.isFallback ? res.errorReason || 'upstream_error' : null);
         onHealWatchlistMedia(res.movies);
-      } catch {
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const reason: SyncErrorReason =
+          err instanceof Error && err.message.toLowerCase().includes('timeout')
+            ? 'timeout'
+            : !isOnline
+              ? 'offline'
+              : 'upstream_error';
         if (cached && cached.movies.length > 0) {
           setUpcomingIsFallback(true);
+          setUpcomingErrorReason(reason);
         } else {
           setUpcomingError(true);
+          setUpcomingErrorReason(reason);
         }
       } finally {
-        upcomingInFlightRef.current = false;
-        setUpcomingLoading(false);
+        if (!controller.signal.aborted) {
+          upcomingInFlightRef.current = false;
+          setUpcomingLoading(false);
+          setUpcomingRetrying(false);
+        }
       }
     },
-    [lang, isOnline, onHealWatchlistMedia],
+    [lang, isOnline, upcomingIsFallback, onHealWatchlistMedia],
   );
+
+  useEffect(() => {
+    return () => {
+      moviesAbortRef.current?.abort();
+      upcomingAbortRef.current?.abort();
+    };
+  }, []);
 
   const revalidateCatalogsIfStale = useCallback(() => {
     if (hasImportedSchedule || !isOnline) return;
@@ -413,7 +492,6 @@ export function ShowtimesView({
     }
   }, [hasImportedSchedule, loadMovies, loadUpcoming]);
 
-  // Keep Now Playing and Upcoming fresh on foreground resume, reconnect, and midnight rollover
   useEffect(() => {
     if (hasImportedSchedule) return;
 
@@ -444,7 +522,6 @@ export function ShowtimesView({
     };
   }, [hasImportedSchedule, revalidateCatalogsIfStale, loadMovies, loadUpcoming]);
 
-  // Reset tab-specific sub-filters cleanly when switching tabs and refresh silently if stale
   const handleSelectMovieTab = (nextTab: MovieCatalogTab) => {
     setMovieTab(nextTab);
     setGenreFilter('ALL');
@@ -454,7 +531,6 @@ export function ShowtimesView({
     }
   };
 
-  // Debounced full-catalog movie search (300ms + AbortController cancellation)
   useEffect(() => {
     if (!isCatalogSearchActive) {
       setCatalogSearchResults([]);
@@ -498,8 +574,11 @@ export function ShowtimesView({
   }, [isCatalogSearchActive, trimmedSearch, lang, isOnline]);
 
   const cityTheaters = useMemo(() => {
-    const list = catalog.theaters.filter((th) => th.cityId === selectedCity);
-    return list.sort((a, b) => {
+    const list =
+      selectedCity === 'all'
+        ? catalog.theaters
+        : catalog.theaters.filter((th) => th.cityId === selectedCity);
+    return [...list].sort((a, b) => {
       const aFav = favoriteTheaterIds.includes(a.id) ? 0 : 1;
       const bFav = favoriteTheaterIds.includes(b.id) ? 0 : 1;
       return aFav - bFav || a.name.localeCompare(b.name);
@@ -526,13 +605,23 @@ export function ShowtimesView({
     [catalog.movies],
   );
 
-  // Defensive client-side strict separation: Now Playing vs Upcoming (zero pre-release leak or overlap)
   const separatedLiveMovies = useMemo(() => {
-    const todayISO = toLocalISODate(new Date());
+    const todayISO = toStockholmTodayISO();
     return liveMovies.filter(
       (m) => !m.isUpcoming && (!m.releaseDateISO || m.releaseDateISO <= todayISO),
     );
   }, [liveMovies]);
+
+  const regionScopedLiveMovies = useMemo(() => {
+    if (selectedCity === 'all') return separatedLiveMovies;
+    const hasRegionMetadata = separatedLiveMovies.some(
+      (m) => Array.isArray(m.regions) && m.regions.length > 0,
+    );
+    if (!hasRegionMetadata) return separatedLiveMovies;
+    return separatedLiveMovies.filter(
+      (m) => Array.isArray(m.regions) && m.regions.includes(selectedCity),
+    );
+  }, [separatedLiveMovies, selectedCity]);
 
   const activeNowShowingTitleSet = useMemo(() => {
     const set = new Set<string>();
@@ -544,7 +633,7 @@ export function ShowtimesView({
   }, [separatedLiveMovies]);
 
   const separatedUpcomingMovies = useMemo(() => {
-    const todayISO = toLocalISODate(new Date());
+    const todayISO = toStockholmTodayISO();
     return upcomingMovies.filter((m) => {
       if (!m.releaseDateISO || m.releaseDateISO <= todayISO) return false;
       const k = normalizeTheaterTitle(m.title);
@@ -553,7 +642,31 @@ export function ShowtimesView({
     });
   }, [upcomingMovies, activeNowShowingTitleSet]);
 
-  // Base movie list for the selected tab (Now Playing, Upcoming, or Watchlist)
+  const hasVerifiedActiveCatalogs =
+    separatedLiveMovies.length > 0 && separatedUpcomingMovies.length > 0;
+
+  const activeCatalogIdentity = useMemo(() => {
+    const ids = new Set<string>();
+    const titles = new Set<string>();
+    for (const m of [...separatedLiveMovies, ...separatedUpcomingMovies]) {
+      ids.add(m.id);
+      const k = normalizeTheaterTitle(m.title);
+      if (k) titles.add(k);
+    }
+    return {ids, titles};
+  }, [separatedLiveMovies, separatedUpcomingMovies]);
+
+  const isWatchlistMovieExpired = useCallback(
+    (movie: LiveMovie): boolean => {
+      if (!hasVerifiedActiveCatalogs) return false;
+      if (activeCatalogIdentity.ids.has(movie.id)) return false;
+      const k = normalizeTheaterTitle(movie.title);
+      if (k && activeCatalogIdentity.titles.has(k)) return false;
+      return true;
+    },
+    [hasVerifiedActiveCatalogs, activeCatalogIdentity],
+  );
+
   const tabBaseMovies = useMemo(() => {
     const q = trimmedSearch.toLowerCase();
 
@@ -573,9 +686,9 @@ export function ShowtimesView({
       });
     }
 
-    if (!q) return separatedLiveMovies;
+    if (!q) return regionScopedLiveMovies;
 
-    const localMatches = separatedLiveMovies.filter((m) => {
+    const localMatches = regionScopedLiveMovies.filter((m) => {
       const hay = `${m.title} ${m.originalTitle} ${m.genre} ${m.director || ''}`.toLowerCase();
       return hay.includes(q);
     });
@@ -609,7 +722,7 @@ export function ShowtimesView({
     trimmedSearch,
     separatedUpcomingMovies,
     watchlist,
-    separatedLiveMovies,
+    regionScopedLiveMovies,
     isCatalogSearchActive,
     isOnline,
     catalogSearchError,
@@ -617,7 +730,6 @@ export function ShowtimesView({
     catalogSearchResults,
   ]);
 
-  // Dynamic genre options derived from current tab's movies
   const availableGenres = useMemo(() => {
     const counts = new Map<string, number>();
     for (const m of tabBaseMovies) {
@@ -631,7 +743,6 @@ export function ShowtimesView({
       .map(([genre]) => genre);
   }, [tabBaseMovies]);
 
-  // Dynamic premiere month buckets for Upcoming tab
   const availableMonths = useMemo(() => {
     if (movieTab !== 'upcoming') return [];
     const seen = new Set<string>();
@@ -676,7 +787,6 @@ export function ShowtimesView({
     [tabBaseMovies, isMovieSeen],
   );
 
-  // Apply Genre, Premiere Month, Hide Seen, Trailer filters, and Sort
   const filteredLiveMovies = useMemo(() => {
     const list = tabBaseMovies.filter((m) => {
       if (onlyWithTrailers && !m.hasTrailer) return false;
@@ -691,10 +801,29 @@ export function ShowtimesView({
       }
       return true;
     });
-    if (movieSort === 'trailer') {
-      return [...list].sort(
-        (a, b) => Number(b.hasTrailer) - Number(a.hasTrailer) || a.title.localeCompare(b.title),
-      );
+    if (movieSort === 'imdb') {
+      return [...list].sort((a, b) => {
+        const ra = typeof a.imdbRating === 'number' && a.imdbRating > 0 ? a.imdbRating : -1;
+        const rb = typeof b.imdbRating === 'number' && b.imdbRating > 0 ? b.imdbRating : -1;
+        if (rb !== ra) return rb - ra;
+        return a.title.localeCompare(b.title);
+      });
+    }
+    if (movieSort === 'release') {
+      return [...list].sort((a, b) => {
+        const da = a.releaseDateISO || (a.releaseYear ? `${a.releaseYear}-01-01` : '');
+        const db = b.releaseDateISO || (b.releaseYear ? `${b.releaseYear}-01-01` : '');
+        if (movieTab === 'upcoming') {
+          if (da && db && da !== db) return da.localeCompare(db);
+          if (da && !db) return -1;
+          if (!da && db) return 1;
+        } else {
+          if (da && db && da !== db) return db.localeCompare(da);
+          if (da && !db) return -1;
+          if (!da && db) return 1;
+        }
+        return a.title.localeCompare(b.title);
+      });
     }
     if (movieSort === 'title') {
       return [...list].sort((a, b) => a.title.localeCompare(b.title));
@@ -711,17 +840,24 @@ export function ShowtimesView({
     movieSort,
   ]);
 
-  // Reset pagination cleanly whenever tab, filters, sort, or search changes
   useEffect(() => {
     setVisibleCount(CATALOG_PAGE_SIZE);
-  }, [movieTab, genreFilter, monthFilter, movieSort, onlyWithTrailers, hideSeen, trimmedSearch]);
+  }, [
+    movieTab,
+    selectedCity,
+    genreFilter,
+    monthFilter,
+    movieSort,
+    onlyWithTrailers,
+    hideSeen,
+    trimmedSearch,
+  ]);
 
   const paginatedMovies = useMemo(
     () => filteredLiveMovies.slice(0, visibleCount),
     [filteredLiveMovies, visibleCount],
   );
 
-  // Active trailer queue for Previous / Next skipping inside the player
   const trailerQueue = useMemo(
     () => filteredLiveMovies.filter((m) => m.hasTrailer),
     [filteredLiveMovies],
@@ -844,7 +980,6 @@ export function ShowtimesView({
     [trailerQueue, activeQueueIndex],
   );
 
-  // Keyboard shortcuts while the movie/trailer modal is open
   useEffect(() => {
     if (!activeLiveMovie) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -881,7 +1016,6 @@ export function ShowtimesView({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeLiveMovie, closeLiveMovie, handleStepTrailer, onToggleTrailerMuted, trailerQueue.length]);
 
-  // Count of movies with active trailers for the quick filter chip
   const moviesWithTrailerCount = useMemo(() => {
     if (hasImportedSchedule) {
       return catalog.movies.filter(
@@ -968,7 +1102,15 @@ export function ShowtimesView({
   ]);
 
   const currentCityLabel =
-    CITIES.find((c) => c.id === selectedCity)?.label[lang] || selectedCity;
+    selectedCity === 'all'
+      ? t.showtimes.allSwedenLabel
+      : CITIES.find((c) => c.id === selectedCity)?.label[lang] || selectedCity;
+  const conciseScopeLabel =
+    movieTab === 'upcoming'
+      ? t.showtimes.swedenScopeShort
+      : selectedCity === 'all'
+        ? t.showtimes.swedenScopeShort
+        : currentCityLabel;
   const selectedDateISO = toLocalISODate(getDateForOffset(dayOffset));
 
   const favoriteTheatersAll = useMemo(
@@ -1029,13 +1171,33 @@ export function ShowtimesView({
     activeSyncSource === 'filmstaden'
       ? t.showtimes.providerFilmstaden
       : t.showtimes.providerSwedishCinemas;
+  const activeIsRetrying =
+    movieTab === 'upcoming' ? upcomingRetrying : movieTab === 'now_playing' ? moviesRetrying : false;
+  const activeErrorReason =
+    movieTab === 'upcoming'
+      ? upcomingErrorReason
+      : movieTab === 'now_playing'
+        ? liveErrorReason
+        : null;
+  const activeErrorReasonText =
+    activeErrorReason === 'offline' || !isOnline
+      ? t.showtimes.syncReasonOffline
+      : activeErrorReason === 'timeout'
+        ? t.showtimes.syncReasonTimeout
+        : activeErrorReason === 'rate_limited'
+          ? t.showtimes.syncReasonRateLimited
+          : t.showtimes.syncReasonUpstream;
   const activeIsFallback =
     !isCatalogSearchActive &&
-    ((movieTab === 'upcoming' && upcomingIsFallback && separatedUpcomingMovies.length > 0) ||
-      (movieTab === 'now_playing' && liveIsFallback && separatedLiveMovies.length > 0));
+    ((movieTab === 'upcoming' &&
+      (upcomingIsFallback || upcomingRetrying) &&
+      separatedUpcomingMovies.length > 0) ||
+      (movieTab === 'now_playing' &&
+        (liveIsFallback || moviesRetrying) &&
+        separatedLiveMovies.length > 0));
 
   const catalogTabs: {id: MovieCatalogTab; label: string; count: number}[] = [
-    {id: 'now_playing', label: t.showtimes.tabNowPlaying, count: separatedLiveMovies.length},
+    {id: 'now_playing', label: t.showtimes.tabNowPlaying, count: regionScopedLiveMovies.length},
     {id: 'upcoming', label: t.showtimes.tabUpcoming, count: separatedUpcomingMovies.length},
     {id: 'watchlist', label: t.showtimes.tabWatchlist, count: watchlist.length},
   ];
@@ -1045,11 +1207,50 @@ export function ShowtimesView({
     return findLetterboxdMatch(letterboxdEntries, activeLiveMovie.title, activeLiveMovie.originalTitle);
   }, [activeLiveMovie, letterboxdEntries]);
 
-  // Resolve live IMDb rating, cast, credits, and auto-heal missing poster/trailer when a movie modal opens
   const activeMovieId = activeLiveMovie?.id || null;
+  const activeMovieBioSeId = activeLiveMovie?.bioSeId ?? null;
+  const activeMovieIsUpcoming = Boolean(activeLiveMovie?.isUpcoming);
   const activeMovieTitle = activeLiveMovie?.title || '';
   const activeMovieYear = activeLiveMovie?.releaseYear ?? null;
   const activeMovieHasTrailer = Boolean(activeLiveMovie?.hasTrailer);
+
+  useEffect(() => {
+    if (!activeMovieId || !activeMovieBioSeId || activeMovieIsUpcoming || !isOnline) {
+      setActiveShowtimes(null);
+      setShowtimesLoading(false);
+      setSelectedShowtimeDate('');
+      setShowAllShowtimeCinemas(false);
+      return;
+    }
+    const controller = new AbortController();
+    setActiveShowtimes(null);
+    setShowtimesLoading(true);
+    setShowAllShowtimeCinemas(false);
+
+    fetchLiveMovieShowtimes(activeMovieBioSeId, selectedCity, controller.signal)
+      .then((payload) => {
+        if (controller.signal.aborted) return;
+        setActiveShowtimes(payload);
+        setSelectedShowtimeDate(payload?.dates[0] || '');
+        if (payload?.youtubeKey) {
+          const officialKey = payload.youtubeKey;
+          const patchTrailer = (m: LiveMovie): LiveMovie =>
+            m.id === activeMovieId && !m.youtubeKey
+              ? {...m, youtubeKey: officialKey, hasTrailer: true}
+              : m;
+          setActiveLiveMovie((prev) => (prev ? patchTrailer(prev) : prev));
+          setLiveMovies((prev) => prev.map(patchTrailer));
+        }
+        setShowtimesLoading(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setShowtimesLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [activeMovieId, activeMovieBioSeId, activeMovieIsUpcoming, selectedCity, isOnline]);
 
   useEffect(() => {
     if (!activeMovieId || !activeMovieTitle || !isOnline) {
@@ -1073,7 +1274,7 @@ export function ShowtimesView({
         if (controller.signal.aborted) return;
         if (details) {
           setActiveFilmDetails(details);
-          // Auto-heal poster, trailer, or IMDb score onto active lists and watchlist
+
           if (
             details.posterUrl ||
             details.youtubeKey ||
@@ -1126,7 +1327,7 @@ export function ShowtimesView({
           setFilmDetailsLoading(false);
           return;
         }
-        // Fallback for standalone APK without backend details route
+
         return lookupImdbMovie(activeMovieTitle, activeMovieYear, controller.signal).then((res) => {
           if (!controller.signal.aborted) {
             setActiveImdbLookup(res);
@@ -1152,7 +1353,7 @@ export function ShowtimesView({
 
   return (
     <div className="space-y-3.5 md:space-y-6">
-      {/* In-App Upcoming Premiere Reminder Banner (Day Before & Premiere Morning) */}
+
       <AnimatePresence initial={false}>
         {activePremiereAlerts.length > 0 && (
           <motion.section
@@ -1235,92 +1436,73 @@ export function ShowtimesView({
         )}
       </AnimatePresence>
 
-      {/* Top Controls Strip: Compact on Mobile, Expanded Inline on Desktop */}
-      <section aria-label={t.showtimes.headingToday} className="space-y-2.5 md:space-y-4">
-        <div className="flex items-start md:items-end justify-between gap-2.5 md:gap-4">
-          <div className="min-w-0 space-y-0.5 md:space-y-1">
-            <h1 className="text-xl md:text-3xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
-              {hasImportedSchedule && dayOffset > 0
+      <section aria-label={t.showtimes.headingToday} className="space-y-2 md:space-y-3">
+        {hasImportedSchedule && (
+          <div className="flex items-start md:items-end justify-between gap-2.5">
+            <h1 className="text-lg md:text-2xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
+              {dayOffset > 0
                 ? `${t.showtimes.headingForDate} · ${formatShortDayLabel(dayOffset, lang).top}`
                 : t.showtimes.headingToday}
             </h1>
-            <div className="text-xs md:text-sm text-[#52525B] dark:text-[#A1A1AA] flex items-center gap-1.5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setMobileFiltersOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-left md:pointer-events-none cursor-pointer md:cursor-default hover:text-[#141417] dark:hover:text-[#F5F5F7] transition-colors"
-              >
-                <MapPin className="w-3.5 h-3.5 md:w-4 md:h-4 text-[#C81E2B] shrink-0" />
-                <span>
-                  {activeTheater
-                    ? `${activeTheater.name}, ${activeTheater.cityName[lang]}`
-                    : `${t.showtimes.allTheatersInCity} ${currentCityLabel}`}
-                </span>
-              </button>
-              {activeTheater && (
-                <button
-                  type="button"
-                  onClick={() => onToggleFavorite(activeTheater.id)}
-                  aria-label={t.showtimes.favoriteStar}
-                  className="ml-0.5 inline-flex items-center justify-center p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                >
-                  <Star
-                    className={`w-3.5 h-3.5 md:w-4 md:h-4 ${
-                      favoriteTheaterIds.includes(activeTheater.id)
-                        ? 'fill-amber-400 text-amber-400'
-                        : 'text-[#52525B] dark:text-[#A1A1AA]'
-                    }`}
-                  />
-                </button>
-              )}
-            </div>
           </div>
+        )}
 
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Mobile Collapsible Filters Toggle */}
-            <motion.button
-              type="button"
-              whileTap={{scale: 0.95, transition: MOVIE_PRESS_SPRING}}
-              aria-expanded={mobileFiltersOpen}
-              onClick={() => setMobileFiltersOpen((v) => !v)}
-              className={`md:hidden min-h-[44px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                mobileFiltersOpen || activeMobileFilterCount > 0
-                  ? 'bg-[#C81E2B] border-[#C81E2B] text-white'
-                  : 'bg-white dark:bg-[#1B1B1F] border-black/10 dark:border-white/10 text-[#141417] dark:text-[#F5F5F7]'
-              }`}
+        <div className="flex md:hidden items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#C81E2B]" />
+            <select
+              aria-label={t.showtimes.theaterFilterLabel}
+              value={selectedCity}
+              onChange={(e) => onSelectCity(e.target.value as RegionScope)}
+              className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#141417] dark:text-[#F5F5F7] truncate focus:outline-none focus:border-[#C81E2B] cursor-pointer"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-              <span>{t.showtimes.mobileFiltersBtn}</span>
-              {activeMobileFilterCount > 0 && (
-                <span className="font-mono tabular-nums text-[11px] opacity-90">
-                  {activeMobileFilterCount}
-                </span>
-              )}
-            </motion.button>
-
-            {!hasImportedSchedule && (
-              <a
-                href={getOfficialFilmstadenSearchUrl(searchQuery)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) =>
-                  handleFilmstadenLinkClick(
-                    e,
-                    getOfficialFilmstadenSearchUrl(searchQuery),
-                    trimmedSearch || 'Filmstaden',
-                    lang,
-                  )
-                }
-                className="hidden md:inline-flex min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7] text-xs font-medium items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              >
-                <span>{t.showtimes.searchActionBtn}</span>
-                <ExternalLink className="w-3.5 h-3.5 text-[#C81E2B]" />
-              </a>
-            )}
+              <option value="all">{t.showtimes.allSwedenLabel}</option>
+              {CITIES.map((city) => (
+                <option key={city.id} value={city.id}>
+                  {city.label[lang]}
+                </option>
+              ))}
+            </select>
           </div>
+
+          {activeTheater && (
+            <button
+              type="button"
+              onClick={() => onToggleFavorite(activeTheater.id)}
+              aria-label={t.showtimes.favoriteStar}
+              className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Star
+                className={`w-4 h-4 ${
+                  favoriteTheaterIds.includes(activeTheater.id)
+                    ? 'fill-[#F5C518] text-[#F5C518]'
+                    : 'text-[#52525B] dark:text-[#A1A1AA]'
+                }`}
+              />
+            </button>
+          )}
+
+          <motion.button
+            type="button"
+            whileTap={{scale: 0.95, transition: MOVIE_PRESS_SPRING}}
+            aria-expanded={mobileFiltersOpen}
+            onClick={() => setMobileFiltersOpen((v) => !v)}
+            className={`min-h-[44px] min-w-[44px] px-3 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              mobileFiltersOpen || activeMobileFilterCount > 0
+                ? 'bg-[#C81E2B] border-[#C81E2B] text-white'
+                : 'bg-white dark:bg-[#1B1B1F] border-black/10 dark:border-white/10 text-[#141417] dark:text-[#F5F5F7]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>{t.showtimes.mobileFiltersBtn}</span>
+            {activeMobileFilterCount > 0 && (
+              <span className="font-mono tabular-nums text-[11px] opacity-90">
+                {activeMobileFilterCount}
+              </span>
+            )}
+          </motion.button>
         </div>
 
-        {/* Active Header Search Indicator Bar */}
         <AnimatePresence initial={false}>
           {trimmedSearch && (
             <motion.div
@@ -1378,7 +1560,6 @@ export function ShowtimesView({
           )}
         </AnimatePresence>
 
-        {/* Mobile Active-Filter Quiet Summary Strip when Tray is Collapsed */}
         {!mobileFiltersOpen && activeMobileFilterCount > 0 && (
           <div className="md:hidden flex items-center justify-between gap-2 text-xs text-[#52525B] dark:text-[#A1A1AA] px-0.5">
             <span className="truncate">
@@ -1404,7 +1585,6 @@ export function ShowtimesView({
           </div>
         )}
 
-        {/* Mobile Collapsible Location & Filter Tray */}
         <AnimatePresence initial={false}>
           {mobileFiltersOpen && (
             <motion.div
@@ -1416,8 +1596,19 @@ export function ShowtimesView({
               className="md:hidden overflow-hidden"
             >
               <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-3 space-y-2.5">
-                {/* 10-City Scroller */}
+
                 <div className="flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#242429] overflow-x-auto no-scrollbar">
+                  <button
+                    type="button"
+                    onClick={() => onSelectCity('all')}
+                    className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      selectedCity === 'all'
+                        ? 'bg-[#C81E2B] text-white'
+                        : 'text-[#52525B] dark:text-[#A1A1AA]'
+                    }`}
+                  >
+                    {t.showtimes.allSwedenLabel}
+                  </button>
                   {CITIES.map((city) => {
                     const active = city.id === selectedCity;
                     return (
@@ -1437,25 +1628,25 @@ export function ShowtimesView({
                   })}
                 </div>
 
-                {/* Theater Dropdown */}
-                <select
-                  aria-label={t.showtimes.theaterFilterLabel}
-                  value={selectedTheaterId}
-                  onChange={(e) => onSelectTheater(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer"
-                >
-                  <option value="all">
-                    {t.showtimes.allTheatersInCity} {currentCityLabel}
-                  </option>
-                  {cityTheaters.map((th) => (
-                    <option key={th.id} value={th.id}>
-                      {favoriteTheaterIds.includes(th.id) ? '★ ' : ''}
-                      {th.name}
+                {selectedCity !== 'all' && cityTheaters.length > 0 && (
+                  <select
+                    aria-label={t.showtimes.theaterFilterLabel}
+                    value={selectedTheaterId}
+                    onChange={(e) => onSelectTheater(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer"
+                  >
+                    <option value="all">
+                      {t.showtimes.allTheatersInCity} {currentCityLabel}
                     </option>
-                  ))}
-                </select>
+                    {cityTheaters.map((th) => (
+                      <option key={th.id} value={th.id}>
+                        {favoriteTheaterIds.includes(th.id) ? '★ ' : ''}
+                        {th.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
 
-                {/* Trailer / Hide Seen / Formats */}
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                   <button
                     type="button"
@@ -1508,7 +1699,6 @@ export function ShowtimesView({
                   })}
                 </div>
 
-                {/* Premiere Month Rail (Upcoming) */}
                 {movieTab === 'upcoming' && availableMonths.length > 1 && (
                   <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                     <button
@@ -1542,7 +1732,6 @@ export function ShowtimesView({
                   </div>
                 )}
 
-                {/* Genre Rail */}
                 {availableGenres.length > 1 && (
                   <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                     <button
@@ -1592,9 +1781,26 @@ export function ShowtimesView({
           )}
         </AnimatePresence>
 
-        {/* Desktop Expanded 10-City Scroller + Theater Selector Row */}
-        <div className="hidden md:flex flex-row gap-3">
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.07] dark:border-white/[0.07] overflow-x-auto no-scrollbar">
+        <div className="hidden md:flex items-center gap-2.5">
+          <div className="flex-1 min-w-0 flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.07] dark:border-white/[0.07] overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => onSelectCity('all')}
+              className={`relative min-h-[38px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                selectedCity === 'all'
+                  ? 'text-white'
+                  : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+              }`}
+            >
+              {selectedCity === 'all' && (
+                <motion.span
+                  layoutId="city-pill-active"
+                  transition={{type: 'spring', stiffness: 420, damping: 34}}
+                  className="absolute inset-0 rounded-lg bg-[#C81E2B]"
+                />
+              )}
+              <span className="relative z-10">{t.showtimes.allSwedenLabel}</span>
+            </button>
             {CITIES.map((city) => {
               const active = city.id === selectedCity;
               return (
@@ -1602,7 +1808,7 @@ export function ShowtimesView({
                   key={city.id}
                   type="button"
                   onClick={() => onSelectCity(city.id)}
-                  className={`relative min-h-[40px] px-3.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`relative min-h-[38px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     active
                       ? 'text-white'
                       : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
@@ -1621,25 +1827,46 @@ export function ShowtimesView({
             })}
           </div>
 
-          <select
-            aria-label={t.showtimes.theaterFilterLabel}
-            value={selectedTheaterId}
-            onChange={(e) => onSelectTheater(e.target.value)}
-            className="min-h-[44px] sm:min-w-[230px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-sm font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer"
-          >
-            <option value="all">
-              {t.showtimes.allTheatersInCity} {currentCityLabel}
-            </option>
-            {cityTheaters.map((th) => (
-              <option key={th.id} value={th.id}>
-                {favoriteTheaterIds.includes(th.id) ? '★ ' : ''}
-                {th.name}
+          {selectedCity !== 'all' && cityTheaters.length > 0 && (
+            <select
+              aria-label={t.showtimes.theaterFilterLabel}
+              value={selectedTheaterId}
+              onChange={(e) => onSelectTheater(e.target.value)}
+              className="min-h-[44px] min-w-[200px] max-w-[240px] px-3 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer shrink-0"
+            >
+              <option value="all">
+                {t.showtimes.allTheatersInCity} {currentCityLabel}
               </option>
-            ))}
-          </select>
+              {cityTheaters.map((th) => (
+                <option key={th.id} value={th.id}>
+                  {favoriteTheaterIds.includes(th.id) ? '★ ' : ''}
+                  {th.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {!hasImportedSchedule && (
+            <a
+              href={getOfficialFilmstadenSearchUrl(searchQuery)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) =>
+                handleFilmstadenLinkClick(
+                  e,
+                  getOfficialFilmstadenSearchUrl(searchQuery),
+                  trimmedSearch || 'Filmstaden',
+                  lang,
+                )
+              }
+              className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <span>{t.showtimes.searchActionBtn}</span>
+              <ExternalLink className="w-3.5 h-3.5 text-[#C81E2B]" />
+            </a>
+          )}
         </div>
 
-        {/* 7-Day Date Scroller (shown when a custom schedule feed is imported) */}
         {hasImportedSchedule && (
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
             {Array.from({length: 7}, (_, idx) => {
@@ -1670,7 +1897,6 @@ export function ShowtimesView({
           </div>
         )}
 
-        {/* Desktop Expanded Format Filters + Quick "With trailer" & "Hide seen" */}
         <div className="hidden md:flex items-center gap-2 overflow-x-auto no-scrollbar">
           <motion.button
             type="button"
@@ -1749,7 +1975,6 @@ export function ShowtimesView({
         </div>
       </section>
 
-      {/* Main Content Split */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_330px] gap-4 md:gap-6 items-start">
         <div className="space-y-4 md:space-y-6">
           {hasImportedSchedule ? (
@@ -1875,14 +2100,13 @@ export function ShowtimesView({
             )
           ) : (
             <>
-              {/* Movies Hub: Now Playing | Upcoming | Watchlist */}
-              <section className="space-y-2.5 md:space-y-3.5">
-                {/* Spacious Segmented Catalog Tab Bar + Separated Layout Controls on Mobile */}
-                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-4">
+
+              <section className="space-y-2.5 md:space-y-3">
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 md:gap-3">
                   <div
                     role="tablist"
                     aria-label={t.showtimes.nowPlayingHeading}
-                    className="grid grid-cols-3 md:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] w-full md:w-auto"
+                    className="grid grid-cols-3 md:inline-flex items-center gap-1 p-1 rounded-2xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] w-full md:w-auto"
                   >
                     {catalogTabs.map((tab) => {
                       const active = movieTab === tab.id;
@@ -1893,7 +2117,7 @@ export function ShowtimesView({
                           role="tab"
                           aria-selected={active}
                           onClick={() => handleSelectMovieTab(tab.id)}
-                          className={`relative min-h-[44px] md:min-h-[42px] px-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                          className={`relative min-h-[44px] px-2 sm:px-3.5 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                             active
                               ? 'text-[#141417] dark:text-[#F5F5F7]'
                               : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
@@ -1922,203 +2146,189 @@ export function ShowtimesView({
                   </div>
 
                   <div className="flex items-center justify-between md:justify-end gap-2 shrink-0">
-                    {/* Compact Mobile Active Heading (unboxed metadata) */}
-                    <p className="md:hidden text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] truncate pl-0.5">
-                      {isCatalogSearchActive
-                        ? `${t.showtimes.searchResultsHeading}: "${trimmedSearch}"`
-                        : movieTab === 'upcoming'
-                          ? t.showtimes.upcomingHeading
-                          : movieTab === 'watchlist'
-                            ? t.showtimes.watchlistHeading
-                            : t.showtimes.nowPlayingHeading}
-                      {filteredLiveMovies.length > 0 && (
-                        <span className="ml-1.5 font-mono tabular-nums text-[#71717A]">
-                          · {filteredLiveMovies.length}
-                        </span>
-                      )}
-                    </p>
+                    <select
+                      aria-label={t.showtimes.sortDefault}
+                      value={movieSort}
+                      onChange={(e) => setMovieSort(e.target.value as MovieSortOption)}
+                      className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer"
+                    >
+                      <option value="default">{t.showtimes.sortDefault}</option>
+                      <option value="imdb">{t.showtimes.sortImdbHigh}</option>
+                      <option value="release">{t.showtimes.sortReleaseDate}</option>
+                      <option value="title">{t.showtimes.sortTitleAZ}</option>
+                    </select>
 
-                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                      {/* Compact Sort Selector */}
-                      <select
-                        aria-label={t.showtimes.sortDefault}
-                        value={movieSort}
-                        onChange={(e) =>
-                          setMovieSort(e.target.value as 'default' | 'trailer' | 'title')
-                        }
-                        className="min-h-[42px] md:min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer"
+                    <div
+                      role="group"
+                      aria-label={t.showtimes.viewLayoutLabel}
+                      className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08]"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={movieViewMode === 'grid'}
+                        onClick={() => onChangeMovieViewMode('grid')}
+                        title={t.showtimes.viewGridLabel}
+                        className={`relative min-h-[36px] min-w-[38px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                          movieViewMode === 'grid'
+                            ? 'text-[#141417] dark:text-[#F5F5F7]'
+                            : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                        }`}
                       >
-                        <option value="default">{t.showtimes.sortDefault}</option>
-                        <option value="trailer">{t.showtimes.sortTrailerFirst}</option>
-                        <option value="title">{t.showtimes.sortTitleAZ}</option>
-                      </select>
-
-                      {/* Grid / List View Segmented Toggle */}
-                      <div
-                        role="group"
-                        aria-label={t.showtimes.viewLayoutLabel}
-                        className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08]"
-                      >
-                        <button
-                          type="button"
-                          aria-pressed={movieViewMode === 'grid'}
-                          onClick={() => onChangeMovieViewMode('grid')}
-                          title={t.showtimes.viewGridLabel}
-                          className={`relative min-h-[38px] min-w-[38px] px-2.5 sm:px-3 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                            movieViewMode === 'grid'
-                              ? 'text-[#141417] dark:text-[#F5F5F7]'
-                              : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
-                          }`}
-                        >
-                          {movieViewMode === 'grid' && (
-                            <motion.span
-                              layoutId="movie-view-mode-pill"
-                              transition={{type: 'spring', stiffness: 460, damping: 34}}
-                              className="absolute inset-0 rounded-lg bg-white dark:bg-[#2A2A31] shadow-xs ring-1 ring-black/[0.06] dark:ring-white/[0.06]"
-                            />
-                          )}
-                          <LayoutGrid className="relative z-10 w-3.5 h-3.5" />
-                          <span className="relative z-10 hidden sm:inline">
-                            {t.showtimes.viewGridLabel}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          aria-pressed={movieViewMode === 'list'}
-                          onClick={() => onChangeMovieViewMode('list')}
-                          title={t.showtimes.viewListLabel}
-                          className={`relative min-h-[38px] min-w-[38px] px-2.5 sm:px-3 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                            movieViewMode === 'list'
-                              ? 'text-[#141417] dark:text-[#F5F5F7]'
-                              : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
-                          }`}
-                        >
-                          {movieViewMode === 'list' && (
-                            <motion.span
-                              layoutId="movie-view-mode-pill"
-                              transition={{type: 'spring', stiffness: 460, damping: 34}}
-                              className="absolute inset-0 rounded-lg bg-white dark:bg-[#2A2A31] shadow-xs ring-1 ring-black/[0.06] dark:ring-white/[0.06]"
-                            />
-                          )}
-                          <List className="relative z-10 w-3.5 h-3.5" />
-                          <span className="relative z-10 hidden sm:inline">
-                            {t.showtimes.viewListLabel}
-                          </span>
-                        </button>
-                      </div>
-
-                      {isOnline && !isCatalogSearchActive && movieTab !== 'watchlist' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            movieTab === 'upcoming' ? loadUpcoming(true) : loadMovies(true)
-                          }
-                          disabled={movieTab === 'upcoming' ? upcomingLoading : moviesLoading}
-                          aria-label={t.showtimes.refreshMovies}
-                          className="min-h-[42px] md:min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          <RefreshCw
-                            className={`w-3.5 h-3.5 ${
-                              (movieTab === 'upcoming' ? upcomingLoading : moviesLoading)
-                                ? 'animate-spin'
-                                : ''
-                            }`}
+                        {movieViewMode === 'grid' && (
+                          <motion.span
+                            layoutId="movie-view-mode-pill"
+                            transition={{type: 'spring', stiffness: 460, damping: 34}}
+                            className="absolute inset-0 rounded-lg bg-white dark:bg-[#2A2A31] shadow-xs ring-1 ring-black/[0.06] dark:ring-white/[0.06]"
                           />
-                          <span className="hidden sm:inline">{t.showtimes.refreshMovies}</span>
-                        </button>
-                      )}
+                        )}
+                        <LayoutGrid className="relative z-10 w-3.5 h-3.5" />
+                        <span className="relative z-10 hidden sm:inline">
+                          {t.showtimes.viewGridLabel}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={movieViewMode === 'list'}
+                        onClick={() => onChangeMovieViewMode('list')}
+                        title={t.showtimes.viewListLabel}
+                        className={`relative min-h-[36px] min-w-[38px] px-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                          movieViewMode === 'list'
+                            ? 'text-[#141417] dark:text-[#F5F5F7]'
+                            : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                        }`}
+                      >
+                        {movieViewMode === 'list' && (
+                          <motion.span
+                            layoutId="movie-view-mode-pill"
+                            transition={{type: 'spring', stiffness: 460, damping: 34}}
+                            className="absolute inset-0 rounded-lg bg-white dark:bg-[#2A2A31] shadow-xs ring-1 ring-black/[0.06] dark:ring-white/[0.06]"
+                          />
+                        )}
+                        <List className="relative z-10 w-3.5 h-3.5" />
+                        <span className="relative z-10 hidden sm:inline">
+                          {t.showtimes.viewListLabel}
+                        </span>
+                      </button>
                     </div>
                   </div>
                 </div>
 
-                {/* Mobile Visible Last-Updated & Source Line (unboxed clean metadata) */}
-                {!isCatalogSearchActive && movieTab !== 'watchlist' && activeSyncFormattedTime && (
-                  <p className="md:hidden text-[11px] text-[#71717A] dark:text-[#A1A1AA] flex items-center flex-wrap gap-x-1.5 px-0.5 tabular-nums">
-                    <Clock className="w-3 h-3 shrink-0" />
-                    <span>
-                      {t.showtimes.lastUpdatedLabel} {activeSyncFormattedTime}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      {!isOnline ? t.showtimes.cachedOfflineLabel : activeSyncSourceLabel}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{t.showtimes.verifiedTheaterOnlyLabel}</span>
-                  </p>
-                )}
-
-                {/* Section Context Subtitle (desktop) */}
-                <div className="hidden md:flex items-baseline justify-between gap-2 flex-wrap">
-                  <div className="min-w-0">
-                    <div className="flex items-baseline gap-2 flex-wrap">
-                      <h2 className="text-base sm:text-lg font-bold text-[#141417] dark:text-[#F5F5F7]">
-                        {isCatalogSearchActive
-                          ? `${t.showtimes.searchResultsHeading}: "${trimmedSearch}"`
-                          : movieTab === 'upcoming'
-                            ? t.showtimes.upcomingHeading
-                            : movieTab === 'watchlist'
-                              ? t.showtimes.watchlistHeading
-                              : t.showtimes.nowPlayingHeading}
-                      </h2>
-                      {filteredLiveMovies.length > 0 && (
-                        <span className="text-xs font-mono tabular-nums text-[#71717A]">
-                          {filteredLiveMovies.length}
+                <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-[#52525B] dark:text-[#A1A1AA] tabular-nums">
+                  <div className="min-w-0 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 leading-snug">
+                    {isCatalogSearchActive ? (
+                      <>
+                        <span className="font-semibold text-[#141417] dark:text-[#F5F5F7] truncate max-w-[200px] sm:max-w-xs">
+                          &ldquo;{trimmedSearch}&rdquo;
                         </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] mt-0.5 flex items-center flex-wrap gap-x-1.5 tabular-nums">
-                      {isCatalogSearchActive ? (
-                        isSearchingCatalog ? (
-                          <span>{t.showtimes.searchingCatalog}</span>
-                        ) : !isOnline ? (
-                          <span>{t.showtimes.searchOfflineHint}</span>
-                        ) : catalogSearchError ? (
-                          <span>{t.showtimes.searchCatalogError}</span>
-                        ) : (
-                          <span>{t.showtimes.providerSwedishCinemas}</span>
-                        )
-                      ) : movieTab === 'watchlist' ? (
-                        <span>{t.showtimes.watchlistSub}</span>
-                      ) : (
-                        <>
-                          <span>
-                            {movieTab === 'upcoming'
-                              ? t.showtimes.upcomingSub
-                              : t.showtimes.nowPlayingSub}
-                          </span>
-                          {(liveProvider || activeSyncSource) && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span>
-                                {!isOnline
-                                  ? t.showtimes.cachedOfflineLabel
-                                  : activeSyncSourceLabel}
-                              </span>
-                            </>
-                          )}
-                          {activeSyncFormattedTime && (
-                            <>
-                              <span aria-hidden="true">·</span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {filteredLiveMovies.length}{' '}
+                          {filteredLiveMovies.length === 1
+                            ? t.showtimes.filmCountSingle
+                            : t.showtimes.filmsCountSuffix}
+                        </span>
+                        {isSearchingCatalog && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{t.showtimes.searchingCatalog}</span>
+                          </>
+                        )}
+                      </>
+                    ) : movieTab === 'watchlist' ? (
+                      <>
+                        <span className="font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                          {filteredLiveMovies.length}{' '}
+                          {filteredLiveMovies.length === 1
+                            ? t.showtimes.filmCountSingle
+                            : t.showtimes.filmsCountSuffix}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">{t.showtimes.watchlistSub}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-semibold text-[#141417] dark:text-[#F5F5F7] truncate max-w-[140px] sm:max-w-none">
+                          {conciseScopeLabel}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono">
+                          {filteredLiveMovies.length}{' '}
+                          {filteredLiveMovies.length === 1
+                            ? t.showtimes.filmCountSingle
+                            : t.showtimes.filmsCountSuffix}
+                        </span>
+                        {activeSyncFormattedTime && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3 shrink-0 text-[#71717A]" />
                               <span>
                                 {t.showtimes.lastUpdatedLabel} {activeSyncFormattedTime}
                               </span>
-                            </>
-                          )}
-                        </>
-                      )}
-                    </p>
+                            </span>
+                          </>
+                        )}
+                        {(liveProvider || activeSyncSource || !isOnline) && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {!isOnline ? t.showtimes.cachedOfflineLabel : activeSyncSourceLabel}
+                            </span>
+                          </>
+                        )}
+                      </>
+                    )}
                   </div>
+
+                  {!isCatalogSearchActive && movieTab !== 'watchlist' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        movieTab === 'upcoming' ? loadUpcoming(true) : loadMovies(true)
+                      }
+                      disabled={
+                        !isOnline || (movieTab === 'upcoming' ? upcomingLoading : moviesLoading)
+                      }
+                      aria-label={t.showtimes.refreshMovies}
+                      title={t.showtimes.refreshMovies}
+                      className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45"
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 ${
+                          (movieTab === 'upcoming' ? upcomingLoading : moviesLoading)
+                            ? 'animate-spin'
+                            : ''
+                        }`}
+                      />
+                    </button>
+                  )}
                 </div>
 
-                {/* Layer 2 Sync Fallback Banner (shown cleanly when live feed fails and cached verified data is displayed) */}
                 {activeIsFallback && (
                   <div
                     role="status"
-                    className="rounded-xl bg-amber-500/10 dark:bg-amber-400/10 border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-3"
+                    aria-live="polite"
+                    className="rounded-xl bg-amber-500/10 dark:bg-amber-400/10 border border-amber-500/30 px-3.5 py-2 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-2 min-w-0 text-xs text-amber-900 dark:text-amber-200">
-                      <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                      <span className="leading-snug">{t.showtimes.syncFallbackNotice}</span>
+                      {activeIsRetrying ? (
+                        <Loader2 className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 animate-spin" />
+                      ) : (
+                        <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      )}
+                      <span className="leading-snug truncate sm:whitespace-normal">
+                        {activeIsRetrying ? (
+                          <>
+                            <span className="font-semibold">{t.showtimes.retryingSync}</span>{' '}
+                            {t.showtimes.syncFallbackNotice}
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-semibold">{activeErrorReasonText}.</span>{' '}
+                            {t.showtimes.syncFallbackNotice}
+                          </>
+                        )}
+                      </span>
                     </div>
                     {isOnline && (
                       <button
@@ -2126,16 +2336,18 @@ export function ShowtimesView({
                         onClick={() =>
                           movieTab === 'upcoming' ? loadUpcoming(true) : loadMovies(true)
                         }
-                        disabled={movieTab === 'upcoming' ? upcomingLoading : moviesLoading}
-                        className="min-h-[44px] px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                        disabled={
+                          activeIsRetrying ||
+                          (movieTab === 'upcoming' ? upcomingLoading : moviesLoading)
+                        }
+                        className="min-h-[44px] min-w-[44px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        {t.showtimes.retrySyncBtn}
+                        {activeIsRetrying ? t.showtimes.retryingSync : t.showtimes.retrySyncBtn}
                       </button>
                     )}
                   </div>
                 )}
 
-                {/* Desktop Inline Genre & Premiere Month Filter Rails */}
                 {(availableGenres.length > 1 || availableMonths.length > 1) && (
                   <div className="hidden md:block space-y-2">
                     {movieTab === 'upcoming' && availableMonths.length > 1 && (
@@ -2206,7 +2418,6 @@ export function ShowtimesView({
                   </div>
                 )}
 
-                {/* Movies Grid / List Body */}
                 {activeTabLoading ? (
                   movieViewMode === 'list' ? (
                     <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] divide-y divide-black/[0.06] dark:divide-white/[0.06] overflow-hidden">
@@ -2364,6 +2575,7 @@ export function ShowtimesView({
                     <AnimatePresence mode="popLayout" initial={false}>
                       {paginatedMovies.map((movie, idx) => {
                         const isSaved = watchlistIds.has(movie.id);
+                        const isExpired = movieTab === 'watchlist' && isWatchlistMovieExpired(movie);
                         const premiereCountdown = movie.releaseDateISO
                           ? formatPremiereCountdown(movie.releaseDateISO, lang)
                           : null;
@@ -2406,13 +2618,21 @@ export function ShowtimesView({
                                   {typeof movie.imdbRating === 'number' && movie.imdbRating > 0 && (
                                     <>
                                       <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-[#141417] dark:text-[#F5F5F7]">
-                                        <Star className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0" />
+                                        <Star className="w-3 h-3 fill-[#F5C518] text-[#F5C518] shrink-0" />
                                         <span>{movie.imdbRating.toFixed(1)}</span>
                                       </span>
                                       <span aria-hidden="true">·</span>
                                     </>
                                   )}
                                   <span className="truncate">{movie.genre}</span>
+                                  {movie.screeningFormat && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-mono text-[11px] text-[#27272A] dark:text-[#D4D4D8]">
+                                        {movie.screeningFormat}
+                                      </span>
+                                    </>
+                                  )}
                                   {movie.releaseDateISO ? (
                                     <>
                                       <span aria-hidden="true">·</span>
@@ -2444,6 +2664,14 @@ export function ShowtimesView({
                                           </span>
                                         </>
                                       )}
+                                    </>
+                                  )}
+                                  {isExpired && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="text-amber-700 dark:text-amber-400 font-medium">
+                                        {t.showtimes.noLongerScreening}
+                                      </span>
                                     </>
                                   )}
                                   {lbMatch && (
@@ -2550,6 +2778,9 @@ export function ShowtimesView({
                     <AnimatePresence mode="popLayout" initial={false}>
                       {paginatedMovies.map((movie, idx) => {
                         const isSaved = watchlistIds.has(movie.id);
+                        const isRemindable = isUpcomingRemindableDate(movie.releaseDateISO);
+                        const isReminded = reminderIds.has(movie.id);
+                        const isExpired = movieTab === 'watchlist' && isWatchlistMovieExpired(movie);
                         const premiereCountdown = movie.releaseDateISO
                           ? formatPremiereCountdown(movie.releaseDateISO, lang)
                           : null;
@@ -2570,132 +2801,75 @@ export function ShowtimesView({
                               delay: Math.min(idx * 0.025, 0.2),
                             }}
                             whileHover={{y: -4, transition: MOVIE_HOVER_SPRING}}
-                            whileTap={{scale: 0.975, transition: MOVIE_PRESS_SPRING}}
-                            className="group relative rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/55 dark:hover:border-[#FF7A85]/45 active:border-[#C81E2B]/65 dark:active:border-[#FF7A85]/55 active:bg-[#C81E2B]/[0.025] dark:active:bg-white/[0.04] hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_16px_34px_-12px_rgba(0,0,0,0.72)] p-3 flex flex-col gap-2.5 transition-[border-color,box-shadow,background-color] duration-200"
+                            className="group relative rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/55 dark:hover:border-[#FF7A85]/45 hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_16px_34px_-12px_rgba(0,0,0,0.72)] p-2.5 sm:p-3 flex flex-col gap-2 transition-[border-color,box-shadow,background-color] duration-200"
                           >
-                            <div className="relative w-full">
-                              <button
-                                type="button"
-                                onClick={() => openLiveMovie(movie, false)}
-                                aria-label={movie.title}
-                                className="block w-full text-left rounded-xl overflow-hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C81E2B]"
-                              >
-                                <MoviePoster
-                                  src={movie.posterUrl || ''}
-                                  title={movie.title}
-                                  className="w-full transition-transform duration-300 ease-out group-hover:scale-[1.035]"
-                                />
-                              </button>
-
-                              {isUpcomingRemindableDate(movie.releaseDateISO) && (
-                                <motion.button
-                                  type="button"
-                                  whileHover={{scale: 1.09, transition: MOVIE_HOVER_SPRING}}
-                                  whileTap={{scale: 0.88, transition: MOVIE_PRESS_SPRING}}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onTogglePremiereReminder(movie);
-                                  }}
-                                  aria-pressed={reminderIds.has(movie.id)}
-                                  aria-label={
-                                    reminderIds.has(movie.id)
-                                      ? t.showtimes.remindMeActive
-                                      : t.showtimes.remindMeBtn
-                                  }
-                                  title={
-                                    reminderIds.has(movie.id)
-                                      ? t.showtimes.remindMeActive
-                                      : t.showtimes.remindMeBtn
-                                  }
-                                  className={`absolute top-2 left-2 w-10 h-10 rounded-full backdrop-blur-xs flex items-center justify-center shadow-md transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-white ${
-                                    reminderIds.has(movie.id)
-                                      ? 'bg-[#C81E2B] text-white'
-                                      : 'bg-black/65 hover:bg-black/85 text-white'
-                                  }`}
-                                >
-                                  {reminderIds.has(movie.id) ? (
-                                    <BellRing className="w-4 h-4" />
-                                  ) : (
-                                    <Bell className="w-4 h-4" />
-                                  )}
-                                </motion.button>
-                              )}
-
-                              <motion.button
-                                type="button"
-                                whileHover={{scale: 1.09, transition: MOVIE_HOVER_SPRING}}
-                                whileTap={{scale: 0.88, transition: MOVIE_PRESS_SPRING}}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onToggleWatchlist(movie);
-                                }}
-                                aria-label={
-                                  isSaved ? t.showtimes.watchlistRemove : t.showtimes.watchlistAdd
-                                }
-                                title={
-                                  isSaved ? t.showtimes.watchlistRemove : t.showtimes.watchlistAdd
-                                }
-                                className={`absolute top-2 right-2 w-10 h-10 rounded-full backdrop-blur-xs flex items-center justify-center shadow-md transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-white ${
-                                  isSaved
-                                    ? 'bg-[#C81E2B] text-white'
-                                    : 'bg-black/65 hover:bg-black/85 text-white'
-                                }`}
-                              >
-                                <Bookmark
-                                  className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
-                                />
-                              </motion.button>
-
-                              {typeof movie.imdbRating === 'number' && movie.imdbRating > 0 && (
-                                <span
-                                  aria-label={`IMDb ${movie.imdbRating.toFixed(1)} / 10`}
-                                  className="pointer-events-none absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-black/80 backdrop-blur-xs border border-white/10 text-white text-xs font-mono font-semibold tabular-nums shadow-md"
-                                >
-                                  <Star className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0" />
-                                  <span>{movie.imdbRating.toFixed(1)}</span>
-                                </span>
-                              )}
-
-                              {movie.hasTrailer && (
-                                <motion.button
-                                  type="button"
-                                  whileHover={{scale: 1.09, transition: MOVIE_HOVER_SPRING}}
-                                  whileTap={{scale: 0.9, transition: MOVIE_PRESS_SPRING}}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openLiveMovie(movie, true);
-                                  }}
-                                  aria-label={`${t.showtimes.playTrailerNow}: ${movie.title}`}
-                                  title={t.showtimes.playTrailerNow}
-                                  className="absolute bottom-2 right-2 w-11 h-11 rounded-full bg-black/80 hover:bg-[#C81E2B] text-white backdrop-blur-xs flex items-center justify-center shadow-md transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
-                                >
-                                  <Play className="w-4 h-4 fill-current ml-0.5" />
-                                </motion.button>
-                              )}
-                            </div>
+                            <button
+                              type="button"
+                              onClick={() => openLiveMovie(movie, false)}
+                              aria-label={movie.title}
+                              className="block w-full text-left rounded-xl overflow-hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C81E2B]"
+                            >
+                              <MoviePoster
+                                src={movie.posterUrl || ''}
+                                title={movie.title}
+                                className="w-full transition-transform duration-300 ease-out group-hover:scale-[1.035]"
+                              />
+                            </button>
 
                             <button
                               type="button"
                               onClick={() => openLiveMovie(movie, false)}
-                              className="space-y-1 min-w-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C81E2B] rounded"
+                              className="space-y-1 min-w-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C81E2B] rounded px-0.5"
                             >
                               <h3 className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7] group-hover:text-[#C81E2B] dark:group-hover:text-[#FF7A85] line-clamp-2 leading-snug transition-colors">
                                 {movie.title}
                               </h3>
-                              <p className="text-[11px] text-[#52525B] dark:text-[#A1A1AA] truncate tabular-nums">
-                                {movie.genre}
-                                {movie.releaseDateISO
-                                  ? ` · ${formatPremiereDate(movie.releaseDateISO, lang)}`
-                                  : movie.runtimeMinutes
-                                    ? ` · ${formatRuntime(movie.runtimeMinutes, lang)}`
-                                    : movie.releaseYear
-                                      ? ` · ${movie.releaseYear}`
-                                      : ''}
+                              <p className="text-[11px] text-[#52525B] dark:text-[#A1A1AA] flex items-center flex-wrap gap-x-1.5 gap-y-0.5 tabular-nums">
+                                {typeof movie.imdbRating === 'number' && movie.imdbRating > 0 && (
+                                  <>
+                                    <span
+                                      aria-label={`IMDb ${movie.imdbRating.toFixed(1)} / 10`}
+                                      className="inline-flex items-center gap-0.5 font-mono font-semibold text-[#141417] dark:text-[#F5F5F7]"
+                                    >
+                                      <Star className="w-3 h-3 fill-[#F5C518] text-[#F5C518] shrink-0" />
+                                      <span>{movie.imdbRating.toFixed(1)}</span>
+                                    </span>
+                                    <span aria-hidden="true">·</span>
+                                  </>
+                                )}
+                                <span className="truncate">{movie.genre}</span>
+                                {movie.screeningFormat && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-mono text-[#27272A] dark:text-[#D4D4D8]">
+                                      {movie.screeningFormat}
+                                    </span>
+                                  </>
+                                )}
+                                {movie.releaseDateISO ? (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{formatPremiereDate(movie.releaseDateISO, lang)}</span>
+                                  </>
+                                ) : movie.runtimeMinutes ? (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{formatRuntime(movie.runtimeMinutes, lang)}</span>
+                                  </>
+                                ) : movie.releaseYear ? (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{movie.releaseYear}</span>
+                                  </>
+                                ) : null}
                               </p>
-                              {premiereCountdown ? (
+                              {isExpired ? (
+                                <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400 truncate">
+                                  {t.showtimes.noLongerScreening}
+                                </p>
+                              ) : premiereCountdown ? (
                                 <p className="text-[11px] font-medium text-[#C81E2B] dark:text-[#FF7A85] truncate tabular-nums">
                                   {premiereCountdown}
-                                  {movie.hasTrailer ? ` · ${t.showtimes.trailerAvailableLabel}` : ''}
                                 </p>
                               ) : lbMatch ? (
                                 <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1 tabular-nums">
@@ -2704,12 +2878,80 @@ export function ShowtimesView({
                                     Letterboxd{lbMatch.rating ? ` ★${lbMatch.rating}` : ''}
                                   </span>
                                 </p>
-                              ) : movie.hasTrailer ? (
-                                <p className="text-[11px] font-medium text-[#C81E2B] dark:text-[#FF7A85]">
-                                  {t.showtimes.trailerAvailableLabel}
-                                </p>
                               ) : null}
                             </button>
+
+                            <div className="mt-auto pt-1.5 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-1">
+                              <div className="flex items-center gap-0.5">
+                                <motion.button
+                                  type="button"
+                                  whileTap={{scale: 0.88, transition: MOVIE_PRESS_SPRING}}
+                                  onClick={() => onToggleWatchlist(movie)}
+                                  aria-pressed={isSaved}
+                                  aria-label={
+                                    isSaved ? t.showtimes.watchlistRemove : t.showtimes.watchlistAdd
+                                  }
+                                  title={
+                                    isSaved ? t.showtimes.watchlistRemove : t.showtimes.watchlistAdd
+                                  }
+                                  className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                                    isSaved
+                                      ? 'text-[#C81E2B] dark:text-[#FF7A85] bg-[#C81E2B]/10'
+                                      : 'text-[#52525B] dark:text-[#A1A1AA] hover:bg-black/5 dark:hover:bg-white/10'
+                                  }`}
+                                >
+                                  <Bookmark
+                                    className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
+                                  />
+                                </motion.button>
+
+                                {isRemindable && (
+                                  <motion.button
+                                    type="button"
+                                    whileTap={{scale: 0.88, transition: MOVIE_PRESS_SPRING}}
+                                    onClick={() => onTogglePremiereReminder(movie)}
+                                    aria-pressed={isReminded}
+                                    aria-label={
+                                      isReminded
+                                        ? t.showtimes.remindMeActive
+                                        : t.showtimes.remindMeBtn
+                                    }
+                                    title={
+                                      isReminded
+                                        ? t.showtimes.remindMeActive
+                                        : t.showtimes.remindMeBtn
+                                    }
+                                    className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                                      isReminded
+                                        ? 'text-[#C81E2B] dark:text-[#FF7A85] bg-[#C81E2B]/10'
+                                        : 'text-[#52525B] dark:text-[#A1A1AA] hover:bg-black/5 dark:hover:bg-white/10'
+                                    }`}
+                                  >
+                                    {isReminded ? (
+                                      <BellRing className="w-4 h-4" />
+                                    ) : (
+                                      <Bell className="w-4 h-4" />
+                                    )}
+                                  </motion.button>
+                                )}
+                              </div>
+
+                              {movie.hasTrailer && (
+                                <motion.button
+                                  type="button"
+                                  whileTap={{scale: 0.92, transition: MOVIE_PRESS_SPRING}}
+                                  onClick={() => openLiveMovie(movie, true)}
+                                  aria-label={`${t.showtimes.playTrailerNow}: ${movie.title}`}
+                                  title={t.showtimes.playTrailerNow}
+                                  className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#C81E2B]/10 hover:bg-[#C81E2B] text-[#C81E2B] dark:text-[#FF7A85] hover:text-white text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                                >
+                                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                                  <span className="hidden sm:inline">
+                                    {t.showtimes.trailerAvailableLabel}
+                                  </span>
+                                </motion.button>
+                              )}
+                            </div>
                           </motion.article>
                         );
                       })}
@@ -2717,7 +2959,6 @@ export function ShowtimesView({
                   </div>
                 )}
 
-                {/* Full-Catalog Pagination Controls (Load 24 more / Show all) */}
                 {!activeTabLoading &&
                   !activeTabError &&
                   filteredLiveMovies.length > paginatedMovies.length && (
@@ -2747,7 +2988,6 @@ export function ShowtimesView({
                   )}
               </section>
 
-              {/* Verified Real Filmstaden Venues for Selected City / Theater */}
               <section className="space-y-3">
                 {visibleTheaters.length === 0 ? (
                   <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-8 text-center space-y-3">
@@ -2844,7 +3084,6 @@ export function ShowtimesView({
                 )}
               </section>
 
-              {/* Direct Official Filmstaden Shortcuts */}
               <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-3">
                 <h2 className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
                   {t.showtimes.officialLinksHeading}
@@ -2914,7 +3153,6 @@ export function ShowtimesView({
           </p>
         </div>
 
-        {/* Right Sidebar: Quick Offline Ticket Pass & Favorite Theaters */}
         <aside className="space-y-4">
           {upcomingTicket ? (
             <motion.div
@@ -3056,7 +3294,6 @@ export function ShowtimesView({
         </aside>
       </div>
 
-      {/* Live Swedish & Upcoming Movie Detail Modal */}
       <AnimatePresence>
         {activeLiveMovie && (
           <motion.div
@@ -3098,7 +3335,7 @@ export function ShowtimesView({
                 isTheaterMode ? 'md:max-w-5xl' : 'md:max-w-2xl'
               }`}
             >
-              {/* Drag Handle Bar — works on both touch and desktop pointer drag */}
+
               <div
                 onPointerDown={(e) => modalDragControls.start(e)}
                 aria-hidden="true"
@@ -3198,6 +3435,14 @@ export function ShowtimesView({
                               </span>
                             </>
                           ) : null}
+                          {isWatchlistMovieExpired(activeLiveMovie) && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-amber-700 dark:text-amber-400 font-medium">
+                                {t.showtimes.noLongerScreening}
+                              </span>
+                            </>
+                          )}
                           {activeLiveLetterboxd && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -3273,7 +3518,7 @@ export function ShowtimesView({
                       </div>
                     </div>
 
-                    {activeLiveMovie.hasTrailer && (
+                    {activeLiveMovie.hasTrailer ? (
                       <>
                         <TrailerPlayer
                           movieTitle={activeLiveMovie.title}
@@ -3320,9 +3565,29 @@ export function ShowtimesView({
                           {t.showtimes.shortcutsHint}
                         </p>
                       </>
+                    ) : (
+                      <a
+                        href={activeLiveMovie.officialSearchUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) =>
+                          handleFilmstadenLinkClick(
+                            e,
+                            activeLiveMovie.officialSearchUrl,
+                            activeLiveMovie.title,
+                            lang,
+                          )
+                        }
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-between gap-2 transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <Play className="w-3.5 h-3.5 text-[#C81E2B] shrink-0" />
+                          <span className="truncate">{t.showtimes.officialTrailerOnFilmstaden}</span>
+                        </span>
+                        <ExternalLink className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                      </a>
                     )}
 
-                    {/* Portrait Poster + IMDb Rating, Synopsis & Full Credits */}
                     <div className="flex items-start gap-3.5 sm:gap-4">
                       {activeLiveMovie.posterUrl && (
                         <div className="relative w-20 sm:w-24 shrink-0">
@@ -3342,7 +3607,7 @@ export function ShowtimesView({
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] hover:text-[#C81E2B] dark:hover:text-[#FF7A85] transition-colors"
                             >
-                              <Star className="w-4 h-4 fill-amber-400 text-amber-400 shrink-0" />
+                              <Star className="w-4 h-4 fill-[#F5C518] text-[#F5C518] shrink-0" />
                               <span className="text-sm font-bold">
                                 {resolvedImdbRating.toFixed(1)}
                               </span>
@@ -3410,6 +3675,159 @@ export function ShowtimesView({
                         )}
                       </div>
                     </div>
+
+                    {!activeLiveMovie.isUpcoming && activeLiveMovie.bioSeId && (
+                      <div className="space-y-2.5 pt-2 border-t border-black/[0.08] dark:border-white/[0.08]">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#52525B] dark:text-[#A1A1AA]">
+                            {t.showtimes.liveShowtimesHeading} · {conciseScopeLabel}
+                          </h3>
+                          {activeShowtimes && activeShowtimes.totalSessions > 0 && (
+                            <span className="text-xs font-mono tabular-nums text-[#71717A]">
+                              {activeShowtimes.totalSessions}{' '}
+                              {activeShowtimes.totalSessions === 1
+                                ? t.showtimes.sessionCountSingle
+                                : t.showtimes.sessionsCount}
+                            </span>
+                          )}
+                        </div>
+
+                        {showtimesLoading ? (
+                          <p className="text-xs text-[#71717A] inline-flex items-center gap-1.5 py-2">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            <span>{t.showtimes.loadingShowtimes}</span>
+                          </p>
+                        ) : activeShowtimes && activeShowtimes.cinemas.length > 0 ? (
+                          <div className="space-y-3">
+                            {activeShowtimes.dates.length > 1 && (
+                              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                                {activeShowtimes.dates.slice(0, 7).map((dateISO) => {
+                                  const active =
+                                    (selectedShowtimeDate || activeShowtimes.dates[0]) === dateISO;
+                                  return (
+                                    <button
+                                      key={dateISO}
+                                      type="button"
+                                      onClick={() => setSelectedShowtimeDate(dateISO)}
+                                      className={`min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 tabular-nums border transition-colors cursor-pointer ${
+                                        active
+                                          ? 'bg-[#C81E2B] border-[#C81E2B] text-white'
+                                          : 'bg-[#F6F6F8] dark:bg-[#242429] border-black/[0.08] dark:border-white/[0.08] text-[#141417] dark:text-[#F5F5F7]'
+                                      }`}
+                                    >
+                                      {formatPremiereDate(dateISO, lang)}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {(() => {
+                              const activeDate = selectedShowtimeDate || activeShowtimes.dates[0];
+                              const matchingCinemas = activeShowtimes.cinemas
+                                .map((cinema) => ({
+                                  ...cinema,
+                                  sessions: cinema.sessions.filter((s) => s.dateISO === activeDate),
+                                }))
+                                .filter((cinema) => cinema.sessions.length > 0);
+                              const visibleCinemas = showAllShowtimeCinemas
+                                ? matchingCinemas
+                                : matchingCinemas.slice(0, 5);
+
+                              if (matchingCinemas.length === 0) {
+                                return (
+                                  <p className="text-xs text-[#71717A]">
+                                    {t.showtimes.noLiveShowtimes}
+                                  </p>
+                                );
+                              }
+
+                              return (
+                                <div className="space-y-2.5">
+                                  {visibleCinemas.map((cinema) => (
+                                    <div
+                                      key={cinema.cinemaId}
+                                      className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.06] dark:border-white/[0.06] p-3 space-y-2"
+                                    >
+                                      <div className="flex items-baseline justify-between gap-2">
+                                        <p className="text-xs font-semibold text-[#141417] dark:text-[#F5F5F7] truncate">
+                                          {cinema.cinemaName}
+                                        </p>
+                                        <span className="text-[11px] font-mono tabular-nums text-[#71717A] shrink-0">
+                                          {[
+                                            cinema.address,
+                                            typeof cinema.distanceKm === 'number'
+                                              ? `${cinema.distanceKm} km`
+                                              : null,
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                        </span>
+                                      </div>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {cinema.sessions.map((session) => (
+                                          <a
+                                            key={session.id}
+                                            href={
+                                              session.bookingUrl ||
+                                              activeLiveMovie.officialSearchUrl
+                                            }
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={(e) => {
+                                              if (
+                                                !session.bookingUrl ||
+                                                session.bookingUrl.includes('filmstaden.se')
+                                              ) {
+                                                handleFilmstadenLinkClick(
+                                                  e,
+                                                  session.bookingUrl ||
+                                                    activeLiveMovie.officialSearchUrl,
+                                                  `${activeLiveMovie.title} ${session.time}`,
+                                                  lang,
+                                                );
+                                              }
+                                            }}
+                                            aria-label={`${t.showtimes.bookSessionAria} ${session.time} ${cinema.cinemaName}`}
+                                            className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] transition-colors flex flex-col justify-center"
+                                          >
+                                            <span className="font-mono tabular-nums text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                                              {session.time}
+                                            </span>
+                                            {(session.format || session.isAtmos) && (
+                                              <span className="text-[10px] text-[#71717A] leading-tight">
+                                                {[
+                                                  session.format,
+                                                  session.isAtmos ? 'Atmos' : null,
+                                                ]
+                                                  .filter(Boolean)
+                                                  .join(' · ')}
+                                              </span>
+                                            )}
+                                          </a>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  ))}
+
+                                  {matchingCinemas.length > 5 && !showAllShowtimeCinemas && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowAllShowtimeCinemas(true)}
+                                      className="min-h-[44px] w-full rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] hover:text-[#C81E2B] dark:hover:text-[#FF7A85] transition-colors cursor-pointer"
+                                    >
+                                      {t.showtimes.showAllCinemasBtn} ({matchingCinemas.length})
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })()}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-[#71717A]">{t.showtimes.noLiveShowtimes}</p>
+                        )}
+                      </div>
+                    )}
 
                     <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-1">
                       <motion.button
@@ -3511,7 +3929,6 @@ export function ShowtimesView({
         )}
       </AnimatePresence>
 
-      {/* Optional Imported Movie Detail Modal */}
       {activeImportedMovie && (
         <div
           className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/60 backdrop-blur-sm p-0 md:p-4"
@@ -3625,7 +4042,6 @@ export function ShowtimesView({
         </div>
       )}
 
-      {/* Optional Imported Screening Action Sheet with .ics Calendar Export */}
       {activeScreening && (
         <div
           className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/60 backdrop-blur-sm p-0 md:p-4"

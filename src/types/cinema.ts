@@ -3,6 +3,7 @@ export type ResolvedLanguage = 'sv' | 'en';
 export type ThemeSetting = 'dark' | 'light' | 'system';
 export type TrailerMode = 'click' | 'auto' | 'off';
 export type MovieViewMode = 'grid' | 'list';
+export type MovieSortOption = 'default' | 'imdb' | 'release' | 'title';
 export type MovieCatalogTab = 'now_playing' | 'upcoming' | 'watchlist';
 export type HapticsMode = 'all' | 'seats' | 'off';
 export type HapticsStrength = 'light' | 'medium' | 'strong';
@@ -13,11 +14,16 @@ export type CityId =
   | 'malmo'
   | 'uppsala'
   | 'linkoping'
-  | 'lund'
-  | 'orebro'
   | 'vasteras'
-  | 'helsingborg'
-  | 'umea';
+  | 'orebro'
+  | 'umea'
+  | 'karlstad'
+  | 'vaxjo';
+
+export type RegionScope = 'all' | CityId;
+
+export type CatalogSourceId = 'filmstaden' | 'swedish_cinemas';
+export type CatalogConfidence = 'verified_direct' | 'verified_showtime' | 'verified_upcoming';
 
 export type ScreeningFormat = 'Standard' | 'IMAX' | 'Dolby Atmos' | 'VIP' | '3D';
 
@@ -63,7 +69,12 @@ export interface Movie {
 
 export interface LiveMovie {
   id: string;
-  provider: 'filmstaden' | 'swedish_cinemas' | 'upcoming' | 'apple';
+  bioSeId?: number | null;
+  provider: 'filmstaden' | 'swedish_cinemas' | 'upcoming';
+  source?: CatalogSourceId;
+  confidence?: CatalogConfidence;
+  screeningFormat?: string;
+  regions?: CityId[];
   title: string;
   originalTitle: string;
   synopsis: string;
@@ -84,13 +95,44 @@ export interface LiveMovie {
   imdbVotes?: number | null;
 }
 
+export interface LiveScreeningSlot {
+  id: string;
+  dateISO: string;
+  time: string;
+  showDateTimeISO: string;
+  bookingUrl: string | null;
+  format: string | null;
+  isAtmos: boolean;
+  attributes: string[];
+}
+
+export interface LiveCinemaShowtimeGroup {
+  cinemaId: string;
+  cinemaName: string;
+  address: string | null;
+  distanceKm: number | null;
+  websiteUrl: string | null;
+  sessions: LiveScreeningSlot[];
+}
+
+export interface LiveMovieShowtimesPayload {
+  filmId: number;
+  updatedAt: string;
+  runtimeMinutes: number | null;
+  ageRating: string | null;
+  youtubeKey: string | null;
+  cinemas: LiveCinemaShowtimeGroup[];
+  dates: string[];
+  totalSessions: number;
+}
+
 export interface Screening {
   id: string;
   movieId: string;
   theaterId: string;
   hallNumber: number;
-  dayOffset: number; // 0 = today, 1 = tomorrow, up to 6
-  time: string; // HH:mm 24-hour clock
+  dayOffset: number;
+  time: string;
   format: ScreeningFormat;
   subtitles: LocalizedText;
   hearingLoop: boolean;
@@ -105,23 +147,23 @@ export interface StoredTicket {
   hall: string;
   row: string;
   seat: string;
-  dateISO: string; // YYYY-MM-DD
-  time: string; // HH:mm
+  dateISO: string;
+  time: string;
   bookingRef: string;
   qrPayload: string;
   qrImageDataUrl?: string;
   source: 'qr_image' | 'pkpass' | 'camera' | 'manual';
   createdAt: number;
   watched?: boolean;
-  userRating?: number; // 1 to 5
+  userRating?: number;
 }
 
 export interface LetterboxdEntry {
   title: string;
   normalizedTitle: string;
   year: number | null;
-  watchedDate: string | null; // YYYY-MM-DD
-  rating: number | null; // 0.5 to 5
+  watchedDate: string | null;
+  rating: number | null;
   link: string;
 }
 
@@ -155,7 +197,7 @@ export type PremiereReminderStage = 'day_before' | 'premiere_day';
 export interface PremiereReminder {
   movieId: string;
   title: string;
-  releaseDateISO: string; // YYYY-MM-DD
+  releaseDateISO: string;
   officialSearchUrl: string;
   posterUrl: string | null;
   createdAt: number;
@@ -167,7 +209,7 @@ export interface PremiereReminder {
 export interface UserPreferences {
   language: LanguageSetting;
   theme: ThemeSetting;
-  selectedCity: CityId;
+  selectedCity: RegionScope;
   selectedTheaterId: string | 'all';
   favoriteTheaterIds: string[];
   privacyBlurDefault: boolean;

@@ -18,13 +18,48 @@ export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const GITHUB_LATEST_RELEASE_URL = `https://github.com/${GITHUB_REPO}/releases/latest`;
 export const GITHUB_ACTIONS_URL = `https://github.com/${GITHUB_REPO}/actions`;
 export const GITHUB_LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk`;
+export const GITHUB_LATEST_SHA256_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk.sha256`;
+export const GITHUB_LATEST_MANIFEST_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/update-manifest.json`;
 const RELEASE_CLIENT_CACHE_KEY = 'fslite_android_release_v9';
+const LEGACY_RELEASE_CACHE_KEYS = [
+  'fslite_android_release_v1',
+  'fslite_android_release_v2',
+  'fslite_android_release_v3',
+  'fslite_android_release_v4',
+  'fslite_android_release_v5',
+  'fslite_android_release_v6',
+  'fslite_android_release_v7',
+  'fslite_android_release_v8',
+  'fslite_android_release_v10',
+];
+const MIN_VALID_EPOCH_MS = Date.parse('2020-01-01T00:00:00Z');
+const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
-const ALLOWED_GITHUB_HOST_RE =
-  /^(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)$/i;
+const ALLOWED_GITHUB_HOSTS = new Set<string>([
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+]);
 
 interface AndroidDownloadBridge {
   openExternalDownload?: (url: string) => boolean;
+}
+
+function isValidReleaseTimestamp(iso?: string | null): boolean {
+  if (!iso || typeof iso !== 'string') return false;
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return false;
+  return ms >= MIN_VALID_EPOCH_MS && ms <= Date.now() + MAX_FUTURE_SKEW_MS;
+}
+
+function purgeLegacyReleaseCaches(): void {
+  try {
+    for (const key of LEGACY_RELEASE_CACHE_KEYS) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+
+  }
 }
 
 export function openApkDownloadUrl(rawUrl: string): boolean {
@@ -95,8 +130,17 @@ export interface LatestReleaseResponse {
   release: ReleaseInfo | null;
 }
 
+export interface LiveUpdateManifest {
+  version: string;
+  sha256: string;
+  bundleUrl: string;
+  apkUrl: string;
+  builtAt: string;
+}
+
 export function loadCachedAndroidRelease(): LatestReleaseResponse | null {
   try {
+    purgeLegacyReleaseCaches();
     const raw = localStorage.getItem(RELEASE_CLIENT_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LatestReleaseResponse;
@@ -104,7 +148,8 @@ export function loadCachedAndroidRelease(): LatestReleaseResponse | null {
       !parsed ||
       parsed.status !== 'ok' ||
       parsed.repo !== GITHUB_REPO ||
-      !parsed.release
+      !parsed.release ||
+      !isValidReleaseTimestamp(parsed.checkedAt)
     ) {
       return null;
     }
@@ -116,10 +161,12 @@ export function loadCachedAndroidRelease(): LatestReleaseResponse | null {
 
 function saveCachedAndroidRelease(payload: LatestReleaseResponse): void {
   if (payload.status !== 'ok' || !payload.release) return;
+  if (!isValidReleaseTimestamp(payload.checkedAt)) return;
   try {
+    purgeLegacyReleaseCaches();
     localStorage.setItem(RELEASE_CLIENT_CACHE_KEY, JSON.stringify(payload));
   } catch {
-    // Ignore storage quota errors
+
   }
 }
 
@@ -127,7 +174,7 @@ function sanitizeGithubUrl(raw?: string | null): string | null {
   if (!raw || typeof raw !== 'string') return null;
   try {
     const u = new URL(raw);
-    if (u.protocol !== 'https:' || !ALLOWED_GITHUB_HOST_RE.test(u.hostname)) return null;
+    if (u.protocol !== 'https:' || !ALLOWED_GITHUB_HOSTS.has(u.hostname.toLowerCase())) return null;
     if (u.username || u.password) return null;
     return u.toString();
   } catch {
@@ -155,9 +202,6 @@ export function formatReleaseDate(iso: string, lang: ResolvedLanguage): string {
   }).format(date);
 }
 
-/**
- * Extracts a semver string (e.g. "1.5.0") from a GitHub Release name or tagName.
- */
 export function extractReleaseSemver(release?: ReleaseInfo | null): string | null {
   if (!release) return null;
   const sources = [release.name, release.tagName, release.body];
@@ -169,9 +213,6 @@ export function extractReleaseSemver(release?: ReleaseInfo | null): string | nul
   return null;
 }
 
-/**
- * Compares two semver strings. Returns -1 if a < b, 0 if equal, 1 if a > b.
- */
 export function compareSemver(a: string, b: string): number {
   const pa = a.split('.').map((n) => Number.parseInt(n, 10) || 0);
   const pb = b.split('.').map((n) => Number.parseInt(n, 10) || 0);
@@ -310,15 +351,76 @@ export async function fetchLatestAndroidRelease(
             ...data,
             appVersion: data.appVersion || APP_VERSION,
             latestApkUrl: data.latestApkUrl || GITHUB_LATEST_APK_URL,
+            checkedAt: isValidReleaseTimestamp(data.checkedAt)
+              ? data.checkedAt
+              : new Date().toISOString(),
           };
           saveCachedAndroidRelease(normalized);
           return normalized;
         }
       }
     } catch {
-      // Fall through to direct GitHub Releases API
+
     }
   }
 
   return fetchDirectGithubRelease();
+}
+
+function validateUpdateManifest(raw: unknown): LiveUpdateManifest | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const version =
+    typeof obj.version === 'string' && /^\d+\.\d+\.\d+$/.test(obj.version.trim())
+      ? obj.version.trim()
+      : null;
+  const sha256 =
+    typeof obj.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(obj.sha256.trim())
+      ? obj.sha256.trim().toLowerCase()
+      : null;
+  const bundleUrl = sanitizeGithubUrl(typeof obj.bundleUrl === 'string' ? obj.bundleUrl : null);
+  const apkUrl =
+    sanitizeGithubUrl(typeof obj.apkUrl === 'string' ? obj.apkUrl : null) || GITHUB_LATEST_APK_URL;
+  if (!version || !sha256 || !bundleUrl) return null;
+  return {
+    version,
+    sha256,
+    bundleUrl,
+    apkUrl,
+    builtAt: typeof obj.builtAt === 'string' ? obj.builtAt : '',
+  };
+}
+
+export async function fetchLiveUpdateManifest(): Promise<LiveUpdateManifest | null> {
+  if (hasServerApi()) {
+    try {
+      const res = await fetchApiResponse('/api/updates/manifest', {cache: 'no-store'});
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = (await res.json()) as {status?: string; manifest?: unknown};
+        const parsed = validateUpdateManifest(data?.manifest);
+        if (parsed) return parsed;
+      }
+    } catch {
+
+    }
+  }
+
+  try {
+    const res = await fetchNativeSafe(
+      `${GITHUB_LATEST_MANIFEST_URL}?t=${Date.now()}`,
+      {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'FilmstadenLite/1.12.0',
+        },
+      },
+      7500,
+    );
+    if (!res.ok) return null;
+    const raw = (await res.json()) as unknown;
+    return validateUpdateManifest(raw);
+  } catch {
+    return null;
+  }
 }

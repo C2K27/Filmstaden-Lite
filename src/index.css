@@ -84,7 +84,6 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* Automatic fallback for Android 8–11 WebViews (Chrome < 108) & iOS 14–15.3 Safari where dvh is unsupported */
 @supports not (height: 100dvh) {
   .min-h-\[100dvh\] {
     min-height: 100vh;
@@ -100,7 +99,6 @@
   }
 }
 
-/* Adaptive Smooth Mode: removes expensive GPU backdrop-blur compositing on older / low-RAM phones only */
 html.perf-lite .backdrop-blur-xs,
 html.perf-lite .backdrop-blur-sm,
 html.perf-lite .backdrop-blur-md {

@@ -65,8 +65,8 @@ interface SeatNode {
   priceSek: number;
 }
 
-const SESSION_DURATION_SECONDS = 10 * 60; // 10:00
-const WARNING_THRESHOLD_SECONDS = 2 * 60; // 02:00
+const SESSION_DURATION_SECONDS = 10 * 60;
+const WARNING_THRESHOLD_SECONDS = 2 * 60;
 const MAX_SEATS = 6;
 const ROWS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const;
 const SEATS_PER_ROW = 10;
@@ -218,7 +218,6 @@ export function InteractiveCheckoutModal({
     setRemainingSeconds(SESSION_DURATION_SECONDS);
   }, [context, theaters]);
 
-  // 10-minute seat-hold countdown timer
   useEffect(() => {
     if (!isOpen) return;
     const interval = window.setInterval(() => {
@@ -227,7 +226,6 @@ export function InteractiveCheckoutModal({
     return () => window.clearInterval(interval);
   }, [isOpen]);
 
-  // Release selected seats automatically upon session expiry
   useEffect(() => {
     if (remainingSeconds === 0) {
       setSelectedSeatIds([]);
@@ -235,7 +233,6 @@ export function InteractiveCheckoutModal({
     }
   }, [remainingSeconds]);
 
-  // Escape key closes modal
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -456,12 +453,11 @@ export function InteractiveCheckoutModal({
             onClick={(e) => e.stopPropagation()}
             className="relative w-full md:max-w-2xl max-h-[92dvh] md:max-h-[90dvh] flex flex-col overflow-hidden rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#161619] border-t md:border border-black/10 dark:border-white/10 shadow-2xl"
           >
-            {/* Mobile Drag Handle */}
+
             <div className="pt-2.5 pb-1 md:hidden flex justify-center shrink-0">
               <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
             </div>
 
-            {/* Header with Live 10:00 Session Timer & 2-Step Progress */}
             <div className="px-4 sm:px-6 pt-2 md:pt-4 pb-3 border-b border-black/[0.08] dark:border-white/[0.08] shrink-0 space-y-2.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -492,7 +488,7 @@ export function InteractiveCheckoutModal({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  {/* Live 10:00 Countdown Readout */}
+
                   <div
                     role="timer"
                     aria-live="off"
@@ -536,7 +532,6 @@ export function InteractiveCheckoutModal({
                 </div>
               </div>
 
-              {/* Hairline Session Countdown Progress Bar */}
               <div className="h-1 w-full rounded-full bg-black/[0.07] dark:bg-white/[0.08] overflow-hidden">
                 <motion.div
                   initial={false}
@@ -554,7 +549,6 @@ export function InteractiveCheckoutModal({
               </div>
             </div>
 
-            {/* Scrollable Body with Animated Step Transitions */}
             <div className="relative flex-1 overflow-y-auto px-4 sm:px-6 py-4">
               <AnimatePresence mode="wait" custom={direction}>
                 {isExpired ? (
@@ -607,7 +601,7 @@ export function InteractiveCheckoutModal({
                     transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
                     className="space-y-4"
                   >
-                    {/* Compact Screening Context Selectors */}
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <label className="block space-y-1">
                         <span className="text-xs font-medium text-[#52525B] dark:text-[#A1A1AA]">
@@ -652,7 +646,6 @@ export function InteractiveCheckoutModal({
                       </div>
                     </div>
 
-                    {/* Showtime Selector */}
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                         {showtimeOptions.map((slot) => {
@@ -679,7 +672,6 @@ export function InteractiveCheckoutModal({
                       </span>
                     </div>
 
-                    {/* Curved Illuminated Cinema Screen */}
                     <div className="pt-2 pb-1">
                       <div className="relative max-w-md mx-auto">
                         <svg
@@ -712,7 +704,6 @@ export function InteractiveCheckoutModal({
                       </div>
                     </div>
 
-                    {/* Interactive Auditorium Seat Grid */}
                     <div className="overflow-x-auto pb-1">
                       <div className="min-w-[320px] max-w-lg mx-auto space-y-1.5">
                         {seatRows.map((rowSeats, rowIndex) => {
@@ -767,7 +758,6 @@ export function InteractiveCheckoutModal({
                       </div>
                     </div>
 
-                    {/* Clean Unboxed Seat Legend */}
                     <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 pt-1 text-xs text-[#52525B] dark:text-[#A1A1AA]">
                       <span className="inline-flex items-center gap-1.5">
                         <span className="w-3.5 h-3.5 rounded-[5px] bg-[#F6F6F8] dark:bg-[#25252B] border border-black/20 dark:border-white/20" />
@@ -828,7 +818,6 @@ export function InteractiveCheckoutModal({
                       </button>
                     </div>
 
-                    {/* Booking Summary Card */}
                     <div className="rounded-2xl bg-[#F6F6F8] dark:bg-[#1E1E23] border border-black/[0.08] dark:border-white/[0.08] p-4 space-y-3">
                       <div className="space-y-0.5">
                         <p className="text-base font-bold text-[#141417] dark:text-[#F5F5F7]">
@@ -877,7 +866,6 @@ export function InteractiveCheckoutModal({
                       </div>
                     </div>
 
-                    {/* Transparent Privacy-Hardened Swish/BankID Checkout Notice */}
                     <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.03] border border-black/[0.07] dark:border-white/[0.07] p-3.5 space-y-2 text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
                       <p className="flex items-start gap-2 text-[#141417] dark:text-[#E4E4E7]">
                         <ShieldCheck className="w-4 h-4 text-[#C81E2B] dark:text-[#FF7A85] shrink-0 mt-0.5" />
@@ -896,7 +884,6 @@ export function InteractiveCheckoutModal({
               </AnimatePresence>
             </div>
 
-            {/* Sticky Bottom Thumb-Zone Action Footer */}
             {!isExpired && (
               <div className="px-4 sm:px-6 pt-3 sheet-pb-safe md:pb-5 border-t border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#161619]/95 backdrop-blur-md shrink-0">
                 {step === 'seats' ? (

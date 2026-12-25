@@ -45,7 +45,7 @@ export async function lookupImdbMovie(
       }
     } catch (err) {
       if (signal?.aborted) throw err;
-      // Fall through to direct suggestion lookup
+
     }
   }
 

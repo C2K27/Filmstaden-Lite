@@ -102,7 +102,7 @@ export async function openCameraStream(preferredDeviceId?: string): Promise<Medi
         audio: false,
       });
     } catch {
-      // Fall back to rear-facing ideal constraint if specific deviceId failed
+
     }
   }
 
@@ -116,7 +116,7 @@ export async function openCameraStream(preferredDeviceId?: string): Promise<Medi
     if (code === 'permission_denied' || code === 'camera_in_use' || code === 'insecure_context') {
       throw err;
     }
-    // Final fallback: any available camera without resolution/facing constraints
+
     return navigator.mediaDevices.getUserMedia({video: true, audio: false});
   }
 }
@@ -162,11 +162,6 @@ export async function createNativeQrDetector(): Promise<BarcodeDetectorLike | nu
   }
 }
 
-/**
- * Decodes a QR code from a live video frame.
- * Prefers hardware-accelerated native BarcodeDetector when available,
- * and falls back to jsQR with both-polarity scanning (full frame + center ROI).
- */
 export async function detectQrFromVideoFrame(
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement,
@@ -177,7 +172,6 @@ export async function detectQrFromVideoFrame(
     return null;
   }
 
-  // 1. Hardware-accelerated native BarcodeDetector (Android Chrome, Edge, WebView)
   if (nativeDetector) {
     try {
       const barcodes = await nativeDetector.detect(video);
@@ -186,17 +180,15 @@ export async function detectQrFromVideoFrame(
         if (val) return val;
       }
     } catch {
-      // Fall through cleanly to jsQR canvas decode
+
     }
   }
 
-  // 2. Canvas + jsQR fallback (works everywhere including Safari, Firefox, Desktop)
   if (!ctx) return null;
 
   const vw = video.videoWidth;
   const vh = video.videoHeight;
 
-  // Pass A: Center square ROI (sharpest resolution for small physical paper ticket QR codes)
   const cropSize = Math.round(Math.min(vw, vh) * 0.72);
   const sx = Math.round((vw - cropSize) / 2);
   const sy = Math.round((vh - cropSize) / 2);
@@ -215,7 +207,6 @@ export async function detectQrFromVideoFrame(
     }
   }
 
-  // Pass B: Full frame scaled down (catches QR codes held slightly off-center)
   const fullW = Math.min(vw, 680);
   const fullH = Math.max(1, Math.round(fullW * (vh / vw)));
   canvas.width = fullW;
@@ -290,10 +281,6 @@ function pickFromRecord(rec: Record<string, unknown>, keys: string[]): string | 
   return undefined;
 }
 
-/**
- * Safely parses a scanned physical cinema ticket QR payload into structured fields.
- * Never evaluates code or navigates to scanned URLs.
- */
 export function parseScannedTicketPayload(
   rawPayload: string,
   theaters: Theater[],
@@ -310,7 +297,6 @@ export function parseScannedTicketPayload(
   let time: string | undefined;
   let bookingRef: string | undefined;
 
-  // 1. JSON payload
   if (payload.startsWith('{') && payload.endsWith('}')) {
     try {
       const parsed = JSON.parse(payload) as Record<string, unknown>;
@@ -360,11 +346,10 @@ export function parseScannedTicketPayload(
         ]);
       }
     } catch {
-      // Not valid JSON; continue with other parsers
+
     }
   }
 
-  // 2. URL query params (strictly data extraction, never opened)
   if (!bookingRef && /^https?:\/\//i.test(payload)) {
     try {
       const url = new URL(payload);
@@ -389,11 +374,10 @@ export function parseScannedTicketPayload(
         getParam(['booking', 'ref', 'ticket', 'code', 'order', 'id', 'bokning']) ||
         cleanText(url.pathname.split('/').filter(Boolean).pop(), 48);
     } catch {
-      // Ignore malformed URLs
+
     }
   }
 
-  // 3. Key-value lines or delimited physical ticket strings (Swedish & English)
   if (!movieTitle || !theaterName || !hall || !row || !seat || !dateISO || !time) {
     const kvMatch = (re: RegExp) => {
       const m = payload.match(re);
@@ -413,14 +397,12 @@ export function parseScannedTicketPayload(
     if (!time) time = extractTimeHHMM(payload);
   }
 
-  // 4. Match verified Swedish Filmstaden theaters if mentioned anywhere in payload
   const matchedTheater = matchVerifiedTheater(theaterName || payload, theaters, lang);
   if (matchedTheater) {
     theaterName = matchedTheater.theaterName;
     cityLabel = cityLabel || matchedTheater.cityLabel;
   }
 
-  // 5. Fallback booking reference from compact raw code
   const fallbackRef =
     bookingRef ||
     (payload.length <= 42 && !/\s/.test(payload)

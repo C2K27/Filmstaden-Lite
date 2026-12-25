@@ -1,5 +1,3 @@
-// Unified runtime environment, direct CapacitorHttp native bridge, and older-phone compatibility profiler
-
 const PRIVATE_PREVIEW_HOST_RE = /^ais-(pre|dev)-[a-z0-9-]+\.run\.app$/i;
 
 function sanitizeBackendOrigin(raw?: string | null): string | null {
@@ -7,7 +5,7 @@ function sanitizeBackendOrigin(raw?: string | null): string | null {
   try {
     const u = new URL(raw.trim());
     if (u.protocol !== 'https:' || u.username || u.password) return null;
-    // Never route standalone Android APKs to auth-gated AI Studio preview URLs (they return 404 externally)
+
     if (PRIVATE_PREVIEW_HOST_RE.test(u.hostname)) return null;
     return u.origin;
   } catch {
@@ -68,23 +66,17 @@ export function isNativeAndroidApp(): boolean {
       return true;
     }
   } catch {
-    // Ignore
+
   }
   const proto = window.location?.protocol || '';
   const host = (window.location?.hostname || '').toLowerCase();
   const port = window.location?.port || '';
   if (proto === 'capacitor:' || proto === 'ionic:') return true;
-  // Capacitor Android serves bundled dist assets at https://localhost (no port)
+
   if (proto === 'https:' && host === 'localhost' && !port) return true;
   return false;
 }
 
-/**
- * Returns true when an Express /api/* backend is available:
- * - On Web (dev or hosted deployment): always true (relative /api/* routes)
- * - Inside standalone Android APK: false by default (100% self-contained via native CapacitorHttp),
- *   unless explicitly built with a public non-preview VITE_API_BASE_URL.
- */
 export function hasServerApi(): boolean {
   if (isNativeAndroidApp()) {
     return Boolean(LIVE_BACKEND_ORIGIN);
@@ -92,9 +84,6 @@ export function hasServerApi(): boolean {
   return true;
 }
 
-/**
- * Resolves an /api/* path or returns null in self-contained native Android mode.
- */
 export function buildApiUrl(apiPath: string): string | null {
   const normalized = apiPath.startsWith('/') ? apiPath : `/${apiPath}`;
   if (isNativeAndroidApp()) {
@@ -147,12 +136,12 @@ function sanitizeResponseHeaders(raw?: Record<string, unknown>): Headers {
     if (!key || !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(key)) continue;
     if (val === undefined || val === null) continue;
     const strVal = Array.isArray(val) ? val.join(', ') : String(val);
-    // Strip characters outside ISO-8859-1 that would make Headers.set throw in Chromium WebView
+
     const safeVal = strVal.replace(/[^\x20-\x7E\xA0-\xFF]/g, '').trim();
     try {
       headers.set(key, safeVal);
     } catch {
-      // Skip invalid header entries
+
     }
   }
   return headers;
@@ -228,9 +217,6 @@ async function performDirectCapacitorHttp(
   });
 }
 
-/**
- * Android 8 / iOS 14 safe fetch with AbortController timeout (avoids AbortSignal.timeout).
- */
 export async function fetchWithTimeout(
   url: string,
   init: RequestInit = {},
@@ -266,14 +252,6 @@ export async function fetchWithTimeout(
   }
 }
 
-/**
- * CapacitorHttp-safe fetch wrapper:
- * - On native Android, invokes Capacitor's native CapacitorHttp.request plugin directly for BOTH
- *   GET and POST so User-Agent, Cookie, and JSON payloads execute natively in Java HttpURLConnection
- *   with zero CORS restrictions, zero WebView header stripping, and zero Service Worker interception.
- * - Falls back cleanly to Promise.race fetch if CapacitorHttp plugin is unavailable.
- * - On Web / Node, delegates to standard AbortController timeout fetch.
- */
 export async function fetchNativeSafe(
   url: string,
   init: RequestInit = {},
@@ -307,7 +285,7 @@ export async function fetchNativeSafe(
       const directNative = await performDirectCapacitorHttp(url, nativeInit, timeoutMs);
       if (directNative) return directNative;
     } catch {
-      // Fall back to standard WebView fetch if direct native plugin call fails
+
     }
     return fetch(url, nativeInit);
   };
@@ -377,7 +355,6 @@ export function detectDeviceProfile(): DeviceProfile {
     prefersReducedMotion = false;
   }
 
-  // Detect older Android System WebView / Chrome (< 105) or older iOS (< 16)
   let isLegacyWebView = false;
   const chromeMatch = ua.match(/Chrome\/(\d+)/i);
   if (chromeMatch) {
@@ -401,7 +378,6 @@ export function detectDeviceProfile(): DeviceProfile {
     }
   }
 
-  // Detect budget / low-memory / low-core phones
   const navWithMem = navigator as Navigator & {deviceMemory?: number};
   const lowMemory =
     typeof navWithMem.deviceMemory === 'number' &&
@@ -436,9 +412,6 @@ export function applyDeviceCompatibilityClasses(): DeviceProfile {
   return profile;
 }
 
-/**
- * Safari 14 / Android 8 safe MediaQueryList subscription.
- */
 export function subscribeMediaQuery(
   media: MediaQueryList,
   listener: (event: MediaQueryListEvent) => void,

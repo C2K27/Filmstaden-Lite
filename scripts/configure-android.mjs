@@ -26,7 +26,6 @@ if (!fs.existsSync(androidMainDir)) {
   throw new Error('Android project not found. Run "npx cap add android" first.');
 }
 
-// 0. Sync Android app versionName and monotonically increasing versionCode from package.json
 const pkgPath = path.join(rootDir, 'package.json');
 const buildGradlePath = path.join(rootDir, 'android', 'app', 'build.gradle');
 let configuredVersionName = '1.12.0';
@@ -51,7 +50,7 @@ if (fs.existsSync(buildGradlePath)) {
   gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${configuredVersionName}"`);
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
 }
-// Keep Android minSdkVersion at 23 (Android 6.0+, comfortably covering Android 8 / API 26+)
+
 const variablesGradlePath = path.join(rootDir, 'android', 'variables.gradle');
 if (fs.existsSync(variablesGradlePath)) {
   let varsGradle = fs.readFileSync(variablesGradlePath, 'utf8');
@@ -59,9 +58,6 @@ if (fs.existsSync(variablesGradlePath)) {
   fs.writeFileSync(variablesGradlePath, varsGradle, 'utf8');
 }
 
-// 0b. Neutralize PWA Workbox Service Worker in dist/ before Capacitor syncs it into the APK!
-// Replaces dist/sw.js with a tiny self-destructing kill-switch so any phone upgrading from an
-// older APK (v1.0-v1.8) immediately evicts old Workbox precached bundles without touching localStorage.
 const distDir = path.join(rootDir, 'dist');
 if (fs.existsSync(distDir)) {
   for (const entry of fs.readdirSync(distDir)) {
@@ -69,8 +65,7 @@ if (fs.existsSync(distDir)) {
       fs.unlinkSync(path.join(distDir, entry));
     }
   }
-  const killSwitchSw = `// Filmstaden Lite Android APK Service Worker Kill-Switch (v${configuredVersionName})
-self.addEventListener('install', function () {
+  const killSwitchSw = `self.addEventListener('install', function () {
   self.skipWaiting();
 });
 self.addEventListener('activate', function (event) {
@@ -99,7 +94,6 @@ self.addEventListener('activate', function (event) {
   fs.writeFileSync(path.join(distDir, 'sw.js'), killSwitchSw, 'utf8');
 }
 
-// 1. Configure Filmstaden Lite adaptive & legacy launcher icons
 const standardIconSrc = path.join(rootDir, 'public', 'pwa-512x512.png');
 const maskableIconSrc = fs.existsSync(path.join(rootDir, 'public', 'pwa-maskable-512x512.png'))
   ? path.join(rootDir, 'public', 'pwa-maskable-512x512.png')
@@ -125,7 +119,6 @@ for (const bucket of mipmapBuckets) {
   fs.copyFileSync(maskableIconSrc, path.join(targetDir, 'ic_launcher_foreground.png'));
 }
 
-// Remove Capacitor's default vector foreground drawables to prevent duplicate resource collisions
 for (const staleRel of [
   path.join('drawable', 'ic_launcher_foreground.xml'),
   path.join('drawable-v24', 'ic_launcher_foreground.xml'),
@@ -160,7 +153,6 @@ const adaptiveIconXml = `<?xml version="1.0" encoding="utf-8"?>
 fs.writeFileSync(path.join(anyDpiDir, 'ic_launcher.xml'), adaptiveIconXml, 'utf8');
 fs.writeFileSync(path.join(anyDpiDir, 'ic_launcher_round.xml'), adaptiveIconXml, 'utf8');
 
-// 2. Ensure AndroidManifest.xml declares camera, flashlight, notifications, vibration, and optional hardware features
 let manifestXml = fs.readFileSync(manifestPath, 'utf8');
 const requiredManifestLines = [
   '    <uses-permission android:name="android.permission.CAMERA" />',
@@ -190,7 +182,6 @@ if (missingManifestLines.length > 0) {
   manifestChanged = true;
 }
 
-// Ensure Android 11+ package visibility for Swedish payment apps (Swish & BankID schemes + App Links)
 if (!manifestXml.includes('se.bankgirot.swish')) {
   const paymentQueriesXml = `    <queries>
         <intent>
@@ -220,7 +211,6 @@ if (!manifestXml.includes('se.bankgirot.swish')) {
   manifestChanged = true;
 }
 
-// Register process-isolated, non-exported PrivateCheckoutActivity for ephemeral tracker-blocked checkout
 if (!manifestXml.includes('android:name=".PrivateCheckoutActivity"')) {
   const checkoutActivityXml = `        <activity
             android:name=".PrivateCheckoutActivity"
@@ -236,7 +226,6 @@ if (manifestChanged) {
   fs.writeFileSync(manifestPath, manifestXml, 'utf8');
 }
 
-// 3. Configure MainActivity.java with strict local-origin camera bridge, native notifications, and edge-to-edge safe-area insets
 fs.mkdirSync(path.dirname(mainActivityPath), {recursive: true});
 const mainActivityJava = `package se.filmstaden.lite;
 
@@ -277,7 +266,19 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 public class MainActivity extends BridgeActivity {
     private static final int CAMERA_PERMISSION_REQUEST_CODE = 4201;
@@ -285,10 +286,19 @@ public class MainActivity extends BridgeActivity {
     private static final String PREMIERE_CHANNEL_ID = "filmstaden_premieres";
     private static final String RUNTIME_PREFS_NAME = "fslite_runtime_meta";
     private static final String KEY_LAST_VERSION_CODE = "last_version_code";
+    private static final String KEY_LIVE_BUNDLE_VERSION = "live_bundle_version";
+    private static final String KEY_LIVE_BUNDLE_PATH = "live_bundle_path";
+    private static final String KEY_LIVE_BUNDLE_APK_CODE = "live_bundle_apk_code";
+    private static final String KEY_LIVE_BUNDLE_BOOT_ATTEMPTS = "live_bundle_boot_attempts";
+    private static final long MAX_OTA_ZIP_BYTES = 25L * 1024L * 1024L;
+    private static final long MAX_OTA_UNCOMPRESSED_BYTES = 50L * 1024L * 1024L;
+    private static final int MAX_OTA_ZIP_ENTRIES = 500;
     private PermissionRequest pendingCameraRequest = null;
 
     private volatile boolean currentIsDark = true;
     private boolean upgradedThisLaunch = false;
+    private final ExecutorService otaExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean otaUpdateInFlight = new AtomicBoolean(false);
 
     @SuppressWarnings("deprecation")
     private long getInstalledVersionCode() {
@@ -316,15 +326,10 @@ public class MainActivity extends BridgeActivity {
         try {
             target.delete();
         } catch (Exception ignored) {
-            // Non-fatal
+
         }
     }
 
-    /**
-     * Runs BEFORE super.onCreate(savedInstanceState) so Chromium WebView has not opened its
-     * Service Worker or HTTP cache DBs yet. Removes ONLY stale Service Worker and Cache dirs
-     * on APK versionCode upgrade while keeping Local Storage (tickets, watchlist, prefs) intact.
-     */
     private void purgeStaleServiceWorkerBeforeWebViewBoot() {
         long currentCode = getInstalledVersionCode();
         if (currentCode <= 0L) return;
@@ -349,11 +354,272 @@ public class MainActivity extends BridgeActivity {
                         deleteRecursive(new File(dataDir, rel));
                     }
                 }
-                prefs.edit().putLong(KEY_LAST_VERSION_CODE, currentCode).apply();
+                prefs.edit()
+                    .putLong(KEY_LAST_VERSION_CODE, currentCode)
+                    .remove(KEY_LIVE_BUNDLE_VERSION)
+                    .remove(KEY_LIVE_BUNDLE_PATH)
+                    .remove(KEY_LIVE_BUNDLE_APK_CODE)
+                    .putInt(KEY_LIVE_BUNDLE_BOOT_ATTEMPTS, 0)
+                    .apply();
+                deleteRecursive(new File(getFilesDir(), "live_updates"));
+                getSharedPreferences("CapWebViewSettings", Context.MODE_PRIVATE)
+                    .edit()
+                    .remove("serverBasePath")
+                    .apply();
+            } else {
+                String activePath = prefs.getString(KEY_LIVE_BUNDLE_PATH, "");
+                if (activePath != null && !activePath.isEmpty()) {
+                    File indexFile = new File(activePath, "index.html");
+                    int attempts = prefs.getInt(KEY_LIVE_BUNDLE_BOOT_ATTEMPTS, 0);
+                    if (!indexFile.exists() || attempts >= 2) {
+                        clearLiveBundleState();
+                    } else {
+                        prefs.edit().putInt(KEY_LIVE_BUNDLE_BOOT_ATTEMPTS, attempts + 1).apply();
+                    }
+                }
             }
         } catch (Exception ignored) {
-            // Non-fatal
         }
+    }
+
+    private void clearLiveBundleState() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(RUNTIME_PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit()
+                .remove(KEY_LIVE_BUNDLE_VERSION)
+                .remove(KEY_LIVE_BUNDLE_PATH)
+                .remove(KEY_LIVE_BUNDLE_APK_CODE)
+                .putInt(KEY_LIVE_BUNDLE_BOOT_ATTEMPTS, 0)
+                .apply();
+            getSharedPreferences("CapWebViewSettings", Context.MODE_PRIVATE)
+                .edit()
+                .remove("serverBasePath")
+                .apply();
+            deleteRecursive(new File(getFilesDir(), "live_updates"));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String getActiveLiveBundleVersion() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(RUNTIME_PREFS_NAME, Context.MODE_PRIVATE);
+            String ver = prefs.getString(KEY_LIVE_BUNDLE_VERSION, "");
+            String path = prefs.getString(KEY_LIVE_BUNDLE_PATH, "");
+            if (ver != null && !ver.isEmpty() && path != null && new File(path, "index.html").exists()) {
+                return ver;
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
+    }
+
+    private void dispatchLiveUpdateEvent(final String state, final String errorCode) {
+        if (this.bridge == null || this.bridge.getWebView() == null) {
+            return;
+        }
+        final String safeState = state == null ? "error" : state.replaceAll("[^a-zA-Z0-9_-]", "");
+        final String safeErr = errorCode == null ? "" : errorCode.replaceAll("[^a-zA-Z0-9_-]", "");
+        runOnUiThread(() -> {
+            WebView webView = this.bridge.getWebView();
+            if (webView != null) {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('fslite:live-update-status', { detail: { state: '"
+                        + safeState
+                        + "', error: '"
+                        + safeErr
+                        + "' } }));",
+                    null
+                );
+            }
+        });
+    }
+
+    private boolean startVerifiedLiveUpdate(
+        final String rawUrl,
+        final String rawVersion,
+        final String rawSha256
+    ) {
+        if (rawUrl == null || rawVersion == null || rawSha256 == null) {
+            return false;
+        }
+        final String cleanUrl = rawUrl.trim();
+        final String cleanVersion = rawVersion.trim();
+        final String cleanSha256 = rawSha256.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!cleanVersion.matches("^\\\\d+\\\\.\\\\d+\\\\.\\\\d+$")
+            || !cleanSha256.matches("^[a-f0-9]{64}$")) {
+            return false;
+        }
+        try {
+            Uri uri = Uri.parse(cleanUrl);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || !isAllowedDownloadHost(uri.getHost())) {
+                return false;
+            }
+        } catch (Exception e) {
+            return false;
+        }
+        if (!otaUpdateInFlight.compareAndSet(false, true)) {
+            return false;
+        }
+
+        otaExecutor.execute(() -> {
+            File tmpZip = new File(getCacheDir(), "live_update_" + cleanVersion + ".zip");
+            File updatesRoot = new File(getFilesDir(), "live_updates");
+            File stagingDir = new File(updatesRoot, cleanVersion + "_staging");
+            File finalDir = new File(updatesRoot, cleanVersion);
+            try {
+                dispatchLiveUpdateEvent("downloading", "");
+                if (!updatesRoot.exists()) {
+                    updatesRoot.mkdirs();
+                }
+                deleteRecursive(tmpZip);
+                deleteRecursive(stagingDir);
+
+                String currentUrl = cleanUrl;
+                HttpURLConnection conn = null;
+                for (int hop = 0; hop < 6; hop++) {
+                    Uri hopUri = Uri.parse(currentUrl);
+                    if (!"https".equalsIgnoreCase(hopUri.getScheme())
+                        || !isAllowedDownloadHost(hopUri.getHost())) {
+                        throw new SecurityException("DISALLOWED_HOST");
+                    }
+                    conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setConnectTimeout(12000);
+                    conn.setReadTimeout(25000);
+                    conn.setRequestProperty("User-Agent", "FilmstadenLite/" + cleanVersion);
+                    int code = conn.getResponseCode();
+                    if (code >= 300 && code < 400) {
+                        String loc = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        if (loc == null || loc.isEmpty()) {
+                            throw new IllegalStateException("EMPTY_REDIRECT");
+                        }
+                        currentUrl = loc;
+                        conn = null;
+                        continue;
+                    }
+                    if (code != HttpURLConnection.HTTP_OK) {
+                        throw new IllegalStateException("HTTP_" + code);
+                    }
+                    break;
+                }
+                if (conn == null) {
+                    throw new IllegalStateException("TOO_MANY_REDIRECTS");
+                }
+
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                long totalBytes = 0L;
+                try (
+                    InputStream in = new BufferedInputStream(conn.getInputStream());
+                    FileOutputStream out = new FileOutputStream(tmpZip)
+                ) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        totalBytes += read;
+                        if (totalBytes > MAX_OTA_ZIP_BYTES) {
+                            throw new SecurityException("BUNDLE_TOO_LARGE");
+                        }
+                        digest.update(buffer, 0, read);
+                        out.write(buffer, 0, read);
+                    }
+                } finally {
+                    conn.disconnect();
+                }
+
+                dispatchLiveUpdateEvent("verifying", "");
+                byte[] hashBytes = digest.digest();
+                StringBuilder hex = new StringBuilder(64);
+                for (byte b : hashBytes) {
+                    hex.append(String.format(java.util.Locale.ROOT, "%02x", b));
+                }
+                if (!cleanSha256.equals(hex.toString())) {
+                    throw new SecurityException("SHA256_MISMATCH");
+                }
+
+                stagingDir.mkdirs();
+                String stagingCanonical = stagingDir.getCanonicalPath();
+                int entryCount = 0;
+                long uncompressedTotal = 0L;
+                try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(tmpZip)))) {
+                    ZipEntry entry;
+                    byte[] buf = new byte[8192];
+                    while ((entry = zis.getNextEntry()) != null) {
+                        entryCount++;
+                        if (entryCount > MAX_OTA_ZIP_ENTRIES) {
+                            throw new SecurityException("TOO_MANY_ENTRIES");
+                        }
+                        File destFile = new File(stagingDir, entry.getName());
+                        String destCanonical = destFile.getCanonicalPath();
+                        if (!destCanonical.startsWith(stagingCanonical + File.separator)) {
+                            throw new SecurityException("ZIP_SLIP");
+                        }
+                        if (entry.isDirectory()) {
+                            destFile.mkdirs();
+                        } else {
+                            File parent = destFile.getParentFile();
+                            if (parent != null && !parent.exists()) {
+                                parent.mkdirs();
+                            }
+                            try (FileOutputStream fos = new FileOutputStream(destFile)) {
+                                int n;
+                                while ((n = zis.read(buf)) != -1) {
+                                    uncompressedTotal += n;
+                                    if (uncompressedTotal > MAX_OTA_UNCOMPRESSED_BYTES) {
+                                        throw new SecurityException("UNCOMPRESSED_TOO_LARGE");
+                                    }
+                                    fos.write(buf, 0, n);
+                                }
+                            }
+                        }
+                        zis.closeEntry();
+                    }
+                }
+
+                if (!new File(stagingDir, "index.html").exists()) {
+                    throw new IllegalStateException("MISSING_INDEX");
+                }
+
+                deleteRecursive(finalDir);
+                if (!stagingDir.renameTo(finalDir)) {
+                    throw new IllegalStateException("RENAME_FAILED");
+                }
+                deleteRecursive(tmpZip);
+
+                File[] existingDirs = updatesRoot.listFiles();
+                if (existingDirs != null) {
+                    for (File d : existingDirs) {
+                        if (!d.getAbsolutePath().equals(finalDir.getAbsolutePath())) {
+                            deleteRecursive(d);
+                        }
+                    }
+                }
+
+                SharedPreferences prefs = getSharedPreferences(RUNTIME_PREFS_NAME, Context.MODE_PRIVATE);
+                prefs.edit()
+                    .putString(KEY_LIVE_BUNDLE_VERSION, cleanVersion)
+                    .putString(KEY_LIVE_BUNDLE_PATH, finalDir.getAbsolutePath())
+                    .putLong(KEY_LIVE_BUNDLE_APK_CODE, getInstalledVersionCode())
+                    .putInt(KEY_LIVE_BUNDLE_BOOT_ATTEMPTS, 0)
+                    .apply();
+
+                dispatchLiveUpdateEvent("applying", "");
+                final String basePath = finalDir.getAbsolutePath();
+                runOnUiThread(() -> {
+                    if (MainActivity.this.bridge != null) {
+                        MainActivity.this.bridge.setServerBasePath(basePath);
+                    }
+                });
+            } catch (Exception ex) {
+                deleteRecursive(tmpZip);
+                deleteRecursive(stagingDir);
+                String msg = ex.getMessage() != null ? ex.getMessage() : "OTA_FAILED";
+                dispatchLiveUpdateEvent("error", msg);
+            } finally {
+                otaUpdateInFlight.set(false);
+            }
+        });
+        return true;
     }
 
     @Override
@@ -370,7 +636,7 @@ public class MainActivity extends BridgeActivity {
                 try {
                     webView.clearCache(true);
                 } catch (Exception ignored) {
-                    // Non-fatal
+
                 }
             }
             WebSettings settings = webView.getSettings();
@@ -526,7 +792,7 @@ public class MainActivity extends BridgeActivity {
         }
         int bgColor = Color.parseColor(currentIsDark ? "#111113" : "#F6F6F8");
         rootView.setBackgroundColor(bgColor);
-        // Apply immediate frame-0 status bar clearance before first WindowInsets pass completes
+
         rootView.setPadding(0, getFallbackStatusBarHeightPx(), 0, 0);
 
         ViewCompat.setOnApplyWindowInsetsListener(rootView, (view, windowInsets) -> {
@@ -679,7 +945,7 @@ public class MainActivity extends BridgeActivity {
                         vibrator.vibrate(VibrationEffect.createOneShot(duration, amp));
                         return;
                     }
-                    // Default UI tap
+
                     long duration = isLight ? 11L : isStrong ? 28L : 18L;
                     int amp = isLight ? 85 : isStrong ? 220 : 150;
                     vibrator.vibrate(VibrationEffect.createOneShot(duration, amp));
@@ -694,7 +960,7 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
             } catch (Exception ignored) {
-                // Fall back to view haptic feedback
+
             }
         }
 
@@ -748,7 +1014,7 @@ public class MainActivity extends BridgeActivity {
                     downloadIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(downloadIntent);
                 } catch (ActivityNotFoundException ignored) {
-                    // No external browser/downloader installed
+
                 }
             });
             return true;
@@ -781,6 +1047,32 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean openExternalDownload(String url) {
             return openAllowedExternalDownload(url);
+        }
+
+        @JavascriptInterface
+        public boolean hasLiveUpdater() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public String getLiveBundleVersion() {
+            return getActiveLiveBundleVersion();
+        }
+
+        @JavascriptInterface
+        public void markLiveBundleHealthy() {
+            try {
+                getSharedPreferences(RUNTIME_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putInt(KEY_LIVE_BUNDLE_BOOT_ATTEMPTS, 0)
+                    .apply();
+            } catch (Exception ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public boolean applyLiveBundleUpdate(String bundleUrl, String version, String expectedSha256) {
+            return startVerifiedLiveUpdate(bundleUrl, version, expectedSha256);
         }
 
         @JavascriptInterface
@@ -931,7 +1223,6 @@ public class MainActivity extends BridgeActivity {
 `;
 fs.writeFileSync(mainActivityPath, mainActivityJava, 'utf8');
 
-// 4. Generate process-isolated, privacy-hardened PrivateCheckoutActivity.java
 const privateCheckoutJava = `package se.filmstaden.lite;
 
 import android.content.ActivityNotFoundException;
@@ -1141,7 +1432,6 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
             }
         });
 
-        // Start from a completely clean ephemeral session
         wipeCheckoutSession(false);
         configureHardenedWebView();
         sessionTimerHandler.postDelayed(sessionTimerTick, 1000L);
@@ -1291,7 +1581,6 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
             ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        // Top Privacy-Hardened Toolbar (with 8dp visual breathing cushion)
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
@@ -1370,7 +1659,6 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
 
         container.addView(toolbar);
 
-        // Crisp 3dp Crimson Progress Bar
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setMax(100);
         progressBar.setProgress(0);
@@ -1392,7 +1680,6 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
         ));
         container.addView(progressBar);
 
-        // Calm Inline Network / VPN Recovery Banner (hidden until needed)
         errorBanner = new LinearLayout(this);
         errorBanner.setOrientation(LinearLayout.VERTICAL);
         errorBanner.setBackgroundColor(bannerBg);
@@ -1447,7 +1734,6 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
         errorBanner.addView(errorActions);
         container.addView(errorBanner);
 
-        // Main Isolated Checkout WebView
         FrameLayout webHolder = new FrameLayout(this);
         webHolder.setLayoutParams(new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1563,7 +1849,6 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
             settings.setSafeBrowsingEnabled(true);
         }
 
-        // Ephemeral cookies enabled only for the live checkout session, wiped completely on close
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(webView, true);
@@ -1675,7 +1960,6 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
         }
         String lowerScheme = scheme.toLowerCase(Locale.ROOT);
 
-        // Allow verified Swedish payment app handoffs (Swish & BankID custom schemes)
         if ("swish".equals(lowerScheme) || "bankid".equals(lowerScheme)) {
             launchPaymentUri(uri, "swish".equals(lowerScheme) ? "se.bankgirot.swish" : "com.bankid.bus");
             return true;
@@ -1687,7 +1971,7 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
         }
 
         if ("https".equals(lowerScheme)) {
-            // Intercept modern HTTPS App Links for Swish & BankID and launch the native app directly
+
             String paymentPkg = getPaymentPackageForHttpsUri(uri);
             if (paymentPkg != null && launchPaymentUri(uri, paymentPkg)) {
                 return true;
@@ -1700,7 +1984,6 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
             return false;
         }
 
-        // Block http://, file://, content://, javascript:, data:, and arbitrary schemes
         return true;
     }
 
@@ -1782,12 +2065,12 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
                 startActivity(directIntent);
                 return true;
             } catch (ActivityNotFoundException ignored) {
-                // Fall back to generic custom-scheme resolution below if non-https
+
             }
         }
         String scheme = uri != null && uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
         if ("https".equals(scheme)) {
-            // Do not bounce HTTPS payment App Links to Chrome when the native payment app is not installed
+
             return false;
         }
         try {
@@ -1834,7 +2117,7 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
                 }
             }
         } catch (URISyntaxException ignored) {
-            // Ignore malformed intent URI
+
         }
     }
 
@@ -1860,7 +2143,7 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
             browserIntent.addCategory(Intent.CATEGORY_BROWSABLE);
             startActivity(browserIntent);
         } catch (ActivityNotFoundException ignored) {
-            // No external browser available
+
         }
     }
 

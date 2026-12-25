@@ -82,7 +82,6 @@ export function TicketImportModal({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
 
-  // On-demand camera state
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameras, setCameras] = useState<CameraDeviceInfo[]>([]);
@@ -378,7 +377,6 @@ export function TicketImportModal({
           </button>
         </div>
 
-        {/* 3-Mode Segmented Control */}
         <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]">
           <button
             type="button"
@@ -487,7 +485,7 @@ export function TicketImportModal({
                         )}
                       </div>
                     )}
-                    {/* Minimal viewfinder corners */}
+
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                       <div className="relative w-44 h-44 rounded-xl shadow-[0_0_0_999px_rgba(0,0,0,0.45)]">
                         <span className="absolute top-0 left-0 w-6 h-6 border-t-[3px] border-l-[3px] border-white rounded-tl-xl" />

@@ -77,7 +77,6 @@ export function TicketPassModal({
     };
   }, [ticket, requiresPin, privacyBlurDefault, releaseWakeLock]);
 
-  // Refresh live showtime countdown every 30s while open
   useEffect(() => {
     if (!ticket) return;
     setNowTick(Date.now());
@@ -85,7 +84,6 @@ export function TicketPassModal({
     return () => window.clearInterval(id);
   }, [ticket]);
 
-  // Escape exits Gate Mode first, then closes pass
   useEffect(() => {
     if (!ticket) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -144,7 +142,6 @@ export function TicketPassModal({
     }
   };
 
-  // Pure-Black AMOLED Cinema Gate Mode (full-screen, zero glare, max QR contrast)
   if (gateMode && unlocked) {
     return (
       <div
@@ -173,7 +170,7 @@ export function TicketPassModal({
         </div>
 
         <div className="max-w-md w-full mx-auto my-auto py-4 sm:py-6 flex flex-col items-center gap-4 sm:gap-6 text-center">
-          {/* Oversized Tabular Hall · Row · Seat Banner */}
+
           <div className="w-full grid grid-cols-3 gap-3 py-4 border-y border-white/15">
             <div>
               <p className="text-xs text-zinc-400">{t.tickets.hallLabel}</p>
@@ -195,7 +192,6 @@ export function TicketPassModal({
             </div>
           </div>
 
-          {/* High-Contrast Crisp White QR Frame */}
           <div className="p-4 rounded-3xl bg-white">
             <QrCodeView
               payload={ticket.qrPayload}
@@ -246,7 +242,7 @@ export function TicketPassModal({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-sm max-h-[88dvh] flex flex-col rounded-3xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 overflow-hidden shadow-2xl"
       >
-        {/* Top Crimson Header Strip */}
+
         <div className="px-5 py-3.5 sm:py-4 bg-[#C81E2B] text-white flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <p className="text-xs font-medium opacity-85">{t.tickets.passTitle}</p>

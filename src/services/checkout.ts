@@ -63,10 +63,6 @@ export interface OpenBookingOptions {
   remainingSeconds?: number;
 }
 
-/**
- * Opens an official Filmstaden URL inside the process-isolated Android Private Checkout Activity
- * when running inside the installed Android APK. Returns true if handled natively, false on web/PWA.
- */
 export function openFilmstadenBooking(rawUrl: string, options?: OpenBookingOptions): boolean {
   if (!isAllowedFilmstadenUrl(rawUrl)) {
     return false;
@@ -106,11 +102,6 @@ export function openFilmstadenBooking(rawUrl: string, options?: OpenBookingOptio
   }
 }
 
-/**
- * Anchor onClick helper: intercepts official Filmstaden links inside the Android APK
- * so they open in the isolated, tracker-blocked Private Checkout screen, while leaving
- * standard `<a target="_blank" rel="noopener noreferrer">` navigation untouched on web/iOS PWA.
- */
 export function handleFilmstadenLinkClick(
   event: MouseEvent<HTMLAnchorElement>,
   rawUrl: string,

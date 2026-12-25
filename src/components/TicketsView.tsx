@@ -336,7 +336,6 @@ export function TicketsView({
           </motion.button>
         </div>
 
-        {/* Minimal post-screening "Seen / Rate / Log on Letterboxd" strip for past tickets */}
         {(isPast || ticket.watched) && (
           <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
@@ -552,7 +551,7 @@ export function TicketsView({
         </motion.div>
       ) : (
         <div className="space-y-4 md:space-y-6">
-          {/* Local Cinema Stats & Expandable Year in Review */}
+
           <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -699,7 +698,6 @@ export function TicketsView({
                       </div>
                     )}
 
-                    {/* 12-Month Activity Strip */}
                     <div className="space-y-2">
                       <p className="text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA]">
                         {t.tickets.statsMonthlyTitle}
@@ -748,7 +746,6 @@ export function TicketsView({
                       </div>
                     </div>
 
-                    {/* Top-Rated Films */}
                     {cinemaStats.topRated.length > 0 && (
                       <div className="space-y-2">
                         <p className="text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA]">

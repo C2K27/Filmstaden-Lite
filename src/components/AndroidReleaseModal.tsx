@@ -22,6 +22,7 @@ import {
   formatReleaseDate,
   GITHUB_ACTIONS_URL,
   GITHUB_LATEST_APK_URL,
+  GITHUB_LATEST_SHA256_URL,
   GITHUB_RELEASES_URL,
   GITHUB_REPO,
   handleApkDownloadClick,
@@ -126,7 +127,6 @@ export function AndroidReleaseModal({
           >
             <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto md:hidden" />
 
-            {/* Header */}
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
                 <Smartphone className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
@@ -167,7 +167,6 @@ export function AndroidReleaseModal({
               </div>
             </div>
 
-            {/* Body */}
             {!isOnline && !release ? (
               <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.08] dark:border-white/[0.08] p-5 flex items-start gap-3 text-xs text-[#52525B] dark:text-[#A1A1AA]">
                 <WifiOff className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
@@ -209,7 +208,6 @@ export function AndroidReleaseModal({
                   </div>
                 </div>
 
-                {/* Resilient direct APK download even when GitHub REST API is rate-limited */}
                 <motion.a
                   href={latestApkUrl}
                   target="_blank"
@@ -294,7 +292,7 @@ export function AndroidReleaseModal({
               </div>
             ) : (
               <div className="space-y-4">
-                {/* Release Metadata Header (Clean Unboxed Metadata) */}
+
                 <div className="pb-3.5 border-b border-black/[0.08] dark:border-white/[0.08] space-y-1">
                   <div className="flex items-center flex-wrap gap-x-2 gap-y-1">
                     <Tag className="w-4 h-4 text-[#C81E2B] shrink-0" />
@@ -370,7 +368,6 @@ export function AndroidReleaseModal({
                   </div>
                 )}
 
-                {/* Instant Primary Android APK Download CTA */}
                 {primaryApk ? (
                   <div className="space-y-3">
                     <motion.a
@@ -386,7 +383,6 @@ export function AndroidReleaseModal({
                       <span>{t.settings.releaseInstantDownloadBtn}</span>
                     </motion.a>
 
-                    {/* Compact 2-Step Android Install Micro-Guide */}
                     <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.07] dark:border-white/[0.07] p-3.5 space-y-1">
                       <p className="text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
                         {t.settings.releaseInstallStepsTitle}
@@ -405,7 +401,6 @@ export function AndroidReleaseModal({
                   </p>
                 )}
 
-                {/* Secondary Assets (if any extra files exist alongside APK) */}
                 {secondaryAssets.length > 0 && (
                   <div className="space-y-2">
                     <h3 className="text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA]">
@@ -447,7 +442,6 @@ export function AndroidReleaseModal({
                   </div>
                 )}
 
-                {/* Plain-Text Release Notes (safe text binding) */}
                 {release.body && (
                   <div className="space-y-1.5">
                     <h3 className="text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA]">
@@ -461,8 +455,18 @@ export function AndroidReleaseModal({
                   </div>
                 )}
 
-                {/* Footer Link */}
                 <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <a
+                    href={GITHUB_LATEST_SHA256_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download="Filmstaden-Lite.apk.sha256"
+                    onClick={(e) => handleApkDownloadClick(e, GITHUB_LATEST_SHA256_URL)}
+                    className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-mono font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#C81E2B]" />
+                    <span>SHA-256</span>
+                  </a>
                   <a
                     href={release.htmlUrl}
                     target="_blank"

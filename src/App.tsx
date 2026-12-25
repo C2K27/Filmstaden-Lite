@@ -1,7 +1,9 @@
 import {
   Building2,
   CalendarClock,
+  Download,
   Languages,
+  Loader2,
   Moon,
   Plus,
   Search,
@@ -39,6 +41,8 @@ import {
   loadCachedLetterboxd,
   sanitizeLetterboxdUsername,
 } from './services/letterboxd';
+import {useLiveUpdater} from './services/liveUpdater';
+import {purgeLegacyCatalogCaches} from './services/movies';
 import {
   type BrowserNotificationState,
   createPremiereReminder,
@@ -63,11 +67,11 @@ import {
 import {detectDeviceProfile, subscribeMediaQuery} from './services/runtime';
 import type {
   AppTab,
-  CityId,
   LetterboxdEntry,
   LiveMovie,
   PremiereReminder,
   PremiereReminderStage,
+  RegionScope,
   StoredTicket,
   Theater,
   UserPreferences,
@@ -112,6 +116,7 @@ export default function App() {
 
   const {isInstallable, isInstalled, isIOS, install} = usePWAInstall();
   const isOnline = useOnlineStatus();
+  const liveUpdate = useLiveUpdater();
   const deviceProfile = useMemo(() => detectDeviceProfile(), []);
 
   const lang = useMemo(() => resolveLanguage(prefs.language), [prefs.language]);
@@ -122,6 +127,10 @@ export default function App() {
 
   const showToast = useCallback((message: string) => {
     setToast(message);
+  }, []);
+
+  useEffect(() => {
+    purgeLegacyCatalogCaches();
   }, []);
 
   const handleHeaderSearchChange = useCallback(
@@ -135,8 +144,6 @@ export default function App() {
     [activeTab],
   );
 
-  // Global tactile haptic feedback for interactive clicks when enabled in Settings
-  // Uses 'click' (user-activation compliant on Android Chrome & WebView)
   useEffect(() => {
     if (prefs.hapticsMode !== 'all') return;
     const onInteractiveClick = (event: MouseEvent) => {
@@ -159,7 +166,6 @@ export default function App() {
     return () => document.removeEventListener('click', onInteractiveClick, {capture: true});
   }, [prefs.hapticsMode, prefs.hapticsStrength]);
 
-  // Auto-focus mobile search input when expanded
   useEffect(() => {
     if (!mobileSearchOpen) return;
     const frame = window.requestAnimationFrame(() => {
@@ -168,7 +174,6 @@ export default function App() {
     return () => window.cancelAnimationFrame(frame);
   }, [mobileSearchOpen]);
 
-  // Global quick-search keyboard shortcut ('/' or Cmd/Ctrl + K)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -205,12 +210,10 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Sync HTML language attribute
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  // Track OS theme changes reactively (safe on iOS 14 Safari & Android 8 WebView)
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -219,7 +222,6 @@ export default function App() {
     return subscribeMediaQuery(media, onChange);
   }, []);
 
-  // Apply Dark / Light mode cleanly across <html>, color-scheme, PWA theme-color, and Android system bars
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', isDark);
@@ -237,11 +239,10 @@ export default function App() {
       ).FilmstadenAndroidBridge;
       bridge?.setSystemBarTheme?.(isDark);
     } catch {
-      // Ignore outside Android APK
+
     }
   }, [isDark]);
 
-  // Sync native Android inset mode (prevents CSS double-padding when Android handles safe areas natively)
   useEffect(() => {
     const syncNativeMode = () => {
       try {
@@ -257,7 +258,7 @@ export default function App() {
         document.documentElement.classList.add('android-native-inset');
         bridge.setSystemBarTheme?.(isDark);
       } catch {
-        // Ignore outside Android APK
+
       }
     };
     syncNativeMode();
@@ -267,7 +268,6 @@ export default function App() {
     };
   }, [isDark]);
 
-  // Persist preferences, tickets, and watchlist locally
   useEffect(() => {
     savePreferences(prefs);
   }, [prefs]);
@@ -284,13 +284,11 @@ export default function App() {
     savePremiereReminders(premiereReminders);
   }, [premiereReminders]);
 
-  // Periodically refresh reminder date window while the app stays open
   useEffect(() => {
     const id = window.setInterval(() => setReminderCheckTick(Date.now()), 15 * 60 * 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  // Deliver deduplicated local browser notifications for day-before & premiere-day alerts
   useEffect(() => {
     if (premiereReminders.length === 0) return;
     const perm = getNotificationPermissionState();
@@ -338,7 +336,6 @@ export default function App() {
     };
   }, [premiereReminders, lang, reminderCheckTick]);
 
-  // Refresh linked Letterboxd RSS quietly on startup if configured & online
   useEffect(() => {
     if (!prefs.letterboxdUsername || !isOnline) return;
     let cancelled = false;
@@ -349,7 +346,7 @@ export default function App() {
         }
       })
       .catch(() => {
-        // Keep cached entries silently
+
       });
     return () => {
       cancelled = true;
@@ -438,11 +435,9 @@ export default function App() {
       const created = createPremiereReminder(movie);
       if (!created) return;
 
-      // Sync reminder with local Watchlist automatically
       setWatchlist((prev) => (prev.some((m) => m.id === movie.id) ? prev : [movie, ...prev]));
       setPremiereReminders((prev) => [created, ...prev.filter((r) => r.movieId !== movie.id)]);
 
-      // Request notification permission strictly on this user gesture if not yet decided
       let perm = getNotificationPermissionState();
       if (perm === 'default') {
         perm = await requestBrowserNotificationPermission();
@@ -497,7 +492,7 @@ export default function App() {
         const feed = await fetchLetterboxdFeed(clean);
         setLetterboxdEntries(feed.entries);
         updatePrefs({letterboxdUsername: feed.username});
-        // Automatically clear watched films from local watchlist on explicit sync
+
         if (feed.entries.length > 0) {
           setWatchlist((prev) =>
             prev.filter((m) => !findLetterboxdMatch(feed.entries, m.title, m.originalTitle)),
@@ -531,11 +526,18 @@ export default function App() {
     showToast(t.toasts.letterboxdDisconnected);
   }, [showToast, t.toasts.letterboxdDisconnected, updatePrefs]);
 
-  const handleSelectCity = (city: CityId) => {
-    const cityTheaters = catalog.theaters.filter((th) => th.cityId === city);
+  const handleSelectCity = (region: RegionScope) => {
+    if (region === 'all') {
+      updatePrefs({
+        selectedCity: 'all',
+        selectedTheaterId: 'all',
+      });
+      return;
+    }
+    const cityTheaters = catalog.theaters.filter((th) => th.cityId === region);
     const pinnedInCity = cityTheaters.find((th) => prefs.favoriteTheaterIds.includes(th.id));
     updatePrefs({
-      selectedCity: city,
+      selectedCity: region,
       selectedTheaterId: pinnedInCity ? pinnedInCity.id : 'all',
     });
   };
@@ -654,7 +656,11 @@ export default function App() {
     }
     const favorite = catalog.theaters.find((th) => prefs.favoriteTheaterIds.includes(th.id));
     if (favorite) return favorite;
-    return catalog.theaters.find((th) => th.cityId === prefs.selectedCity) || catalog.theaters[0] || null;
+    if (prefs.selectedCity !== 'all') {
+      const cityMatch = catalog.theaters.find((th) => th.cityId === prefs.selectedCity);
+      if (cityMatch) return cityMatch;
+    }
+    return catalog.theaters[0] || null;
   }, [catalog.theaters, prefs.favoriteTheaterIds, prefs.selectedCity, prefs.selectedTheaterId]);
 
   const navItems: {id: AppTab; label: string; icon: typeof CalendarClock}[] = [
@@ -667,10 +673,10 @@ export default function App() {
   return (
     <MotionConfig reducedMotion={deviceProfile.isLiteDevice ? 'always' : 'user'}>
       <div className="min-h-screen-safe bg-[#F6F6F8] dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] transition-colors duration-200">
-        {/* Desktop Top Bar (3-Zone Contract) */}
+
         <header className="hidden md:block sticky top-0 z-30 bg-[#F6F6F8]/90 dark:bg-[#111113]/90 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
           <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
-            {/* Zone 1: Brand Title */}
+
             <button
               type="button"
               onClick={() => setActiveTab('showtimes')}
@@ -684,7 +690,6 @@ export default function App() {
               <span>{t.appName}</span>
             </button>
 
-            {/* Zone 2: 4 Clean Single-Line Nav Links */}
             <nav aria-label="Main navigation" className="flex items-center gap-7">
               {navItems.map((item) => {
                 const active = activeTab === item.id;
@@ -712,7 +717,6 @@ export default function App() {
               })}
             </nav>
 
-            {/* Zone 3: Quick-Access Movie Search + Theme Toggle + Primary Action */}
             <div className="flex items-center gap-2 shrink-0">
               <div className="relative w-48 lg:w-64">
                 <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -789,7 +793,6 @@ export default function App() {
           </div>
         </header>
 
-        {/* Mobile Compact Top Header (8px breathing cushion below status bar + 50px bar + expandable search) */}
         <header className="md:hidden sticky top-0 z-30 mobile-header-top px-safe bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
           <div className="h-[50px] px-3.5 flex items-center justify-between">
             <AnimatePresence mode="wait" initial={false}>
@@ -921,7 +924,6 @@ export default function App() {
           </div>
         </header>
 
-        {/* Offline Status Banner */}
         <AnimatePresence>
           {!isOnline && (
             <motion.div
@@ -942,7 +944,66 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Main Content Container with Smooth Tab Transitions */}
+        <AnimatePresence>
+          {isOnline &&
+            !liveUpdate.dismissed &&
+            (liveUpdate.status === 'available' || liveUpdate.status === 'updating') && (
+              <motion.div
+                role="status"
+                initial={{opacity: 0, height: 0}}
+                animate={{opacity: 1, height: 'auto'}}
+                exit={{opacity: 0, height: 0}}
+                className="overflow-hidden bg-[#C81E2B]/10 dark:bg-[#C81E2B]/18 border-b border-[#C81E2B]/25 text-[#141417] dark:text-[#F5F5F7]"
+              >
+                <div className="max-w-6xl mx-auto px-4 md:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Download className="w-4 h-4 text-[#C81E2B] dark:text-[#FF7A85] shrink-0" />
+                    <p className="truncate">
+                      <strong className="font-semibold">
+                        {t.settings.liveUpdateBannerTitle}
+                        {liveUpdate.availableVersion ? ` (v${liveUpdate.availableVersion})` : ''}:
+                      </strong>{' '}
+                      <span className="text-[#52525B] dark:text-[#D4D4D8]">
+                        {t.settings.liveUpdateBannerBody}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={liveUpdate.status === 'updating'}
+                      onClick={() => {
+                        void liveUpdate.applyUpdate();
+                      }}
+                      className="min-h-[34px] px-3 rounded-lg bg-[#C81E2B] hover:bg-[#B01824] disabled:opacity-70 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      {liveUpdate.status === 'updating' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {liveUpdate.status === 'updating'
+                          ? t.settings.liveUpdateUpdatingBtn
+                          : t.settings.liveUpdateApplyBtn}
+                      </span>
+                    </button>
+                    {liveUpdate.status !== 'updating' && (
+                      <button
+                        type="button"
+                        onClick={liveUpdate.dismissBanner}
+                        aria-label={t.settings.closeBtn}
+                        className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+        </AnimatePresence>
+
         <main className="max-w-6xl mx-auto px-3.5 sm:px-4 md:px-6 pt-3 main-pb-safe md:py-8 md:pb-8">
           <AnimatePresence mode="wait">
             <motion.div
@@ -1039,6 +1100,7 @@ export default function App() {
                   isInstallable={isInstallable}
                   isInstalled={isInstalled}
                   isIOS={isIOS}
+                  liveUpdate={liveUpdate}
                   letterboxdCount={letterboxdEntries.length}
                   letterboxdLoading={letterboxdLoading}
                   letterboxdError={letterboxdError}
@@ -1058,7 +1120,6 @@ export default function App() {
           </AnimatePresence>
         </main>
 
-        {/* Mobile Bottom Tab Bar (Thumb Zone, 56px height + safe-area clearance) */}
         <nav
           aria-label="Mobile navigation"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-t border-black/[0.08] dark:border-white/[0.08] pb-safe px-safe transition-colors duration-200"
@@ -1095,7 +1156,6 @@ export default function App() {
           </div>
         </nav>
 
-        {/* Modals */}
         <LiveQrScannerModal
           open={liveScannerOpen}
           tickets={tickets}
@@ -1155,7 +1215,6 @@ export default function App() {
           }}
         />
 
-        {/* Animated Completion Toast */}
         <AnimatePresence>
           {toast && (
             <motion.div

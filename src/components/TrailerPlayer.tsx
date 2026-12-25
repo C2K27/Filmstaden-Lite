@@ -90,7 +90,6 @@ export function TrailerPlayer({
     !hasEnded &&
     (trailerMode === 'auto' || (trailerMode === 'click' && userClickedPlay));
 
-  // Sync play intent and start muted on auto-play whenever movie changes so browsers never block playback
   useEffect(() => {
     setUserClickedPlay(autoStartOnOpen);
     setHasEnded(false);
@@ -99,7 +98,6 @@ export function TrailerPlayer({
     setSessionMuted(trailerMode === 'auto' ? true : trailerMuted);
   }, [movieTitle, validYt, validDirectVideo, trailerMode, autoStartOnOpen]);
 
-  // Keep local session mute synced when user toggles mute from settings or keyboard shortcut ('M')
   useEffect(() => {
     if (trailerMode !== 'auto') {
       setSessionMuted(trailerMuted);
@@ -116,7 +114,7 @@ export function TrailerPlayer({
           YOUTUBE_EMBED_ORIGIN,
         );
       } catch {
-        // Ignore cross-origin messaging errors before iframe finishes bootstrapping
+
       }
     },
     [playerWidgetId],
@@ -140,11 +138,10 @@ export function TrailerPlayer({
         YOUTUBE_EMBED_ORIGIN,
       );
     } catch {
-      // Ignore while iframe is still initializing
+
     }
   }, [playerWidgetId]);
 
-  // Listen for YouTube IFrame API completion events so no next video or end-screen ever plays
   useEffect(() => {
     if (!shouldMountPlayer || !validYt) return;
     ytHandshakeAckRef.current = false;
@@ -190,7 +187,6 @@ export function TrailerPlayer({
           ? ((info.videoData as Record<string, unknown>).video_id as string)
           : null;
 
-      // YouTube playerState === 0 (ENDED) or any unexpected video switch: stop immediately and unmount iframe
       if (stateFromEvent === 0 || (deliveredVideoId && deliveredVideoId !== validYt)) {
         sendYoutubeCommand('stopVideo');
         setHasEnded(true);
@@ -199,7 +195,6 @@ export function TrailerPlayer({
 
     window.addEventListener('message', handleYoutubeMessage);
 
-    // Retry listening handshake briefly until YouTube acknowledges (handles slower Android WebViews)
     let attempts = 0;
     const handshakeTimer = window.setInterval(() => {
       if (ytHandshakeAckRef.current || attempts >= 10) {
@@ -222,8 +217,6 @@ export function TrailerPlayer({
     setReplayNonce((n) => n + 1);
   }, []);
 
-  // Build stable YouTube embed URL per video key (always starts muted when autoplaying so autoplay succeeds)
-  // Toggling audio uses postMessage so the iframe never reloads back to 0:00
   const initialIframeMuted = trailerMode === 'auto' ? sessionMuted : trailerMuted;
   const embedUrl = useMemo(() => {
     if (!shouldMountPlayer || !validYt) return null;
@@ -232,11 +225,9 @@ export function TrailerPlayer({
       muted: initialIframeMuted,
       enableJsApi: true,
     });
-    // Intentionally omit `sessionMuted` so unmuting does not reload the iframe
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [shouldMountPlayer, validYt, trailerMode, replayNonce]);
 
-  // Imperatively play direct <video> streams with automatic muted fallback if browser blocks unmuted autoplay
   useEffect(() => {
     if (!shouldMountPlayer || !validDirectVideo) return;
     const video = videoRef.current;
@@ -247,22 +238,20 @@ export function TrailerPlayer({
       try {
         await video.play();
       } catch {
-        // Browser blocked unmuted autoplay: fall back to muted and start immediately
+
         video.muted = true;
         setSessionMuted(true);
         try {
           await video.play();
         } catch {
-          // User can still tap native video controls
+
         }
       }
     };
     void attemptPlay();
-    // Only trigger initial play sequence when source or mount state changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [shouldMountPlayer, validDirectVideo]);
 
-  // Sync mute state seamlessly in place for both YouTube embeds and direct video streams
   useEffect(() => {
     if (!shouldMountPlayer) return;
     if (validDirectVideo && videoRef.current) {
@@ -282,7 +271,6 @@ export function TrailerPlayer({
     const nextMuted = !sessionMuted;
     setSessionMuted(nextMuted);
 
-    // Apply immediately inside the user gesture so mobile browsers allow unmuting reliably
     if (validDirectVideo && videoRef.current) {
       videoRef.current.muted = nextMuted;
       if (!nextMuted) {
@@ -304,7 +292,7 @@ export function TrailerPlayer({
 
   return (
     <div className="space-y-2.5">
-      {/* Stage */}
+
       {trailerMode === 'off' ? (
         <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.08] dark:border-white/[0.08] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] flex items-center gap-2">
@@ -446,7 +434,6 @@ export function TrailerPlayer({
         </button>
       )}
 
-      {/* Minimal Trailer Control Strip: Playback Mode + Mute + Theater + Prev/Next */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
         <div className="flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#242429]">
           {(

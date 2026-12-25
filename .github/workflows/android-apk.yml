@@ -47,12 +47,40 @@ jobs:
           npm install --legacy-peer-deps
           npm run build
 
+      - name: Production build hygiene check
+        run: |
+          if grep -rnIE 'ais-dev-|ais-pre-|AIza[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{20,}' dist/; then
+            echo "ERROR: Preview URL or secret detected in production dist bundle!"
+            exit 1
+          fi
+          echo "Production web bundle hygiene verified (zero preview URLs or secrets)."
+
       - name: Generate and configure Capacitor Android project
         run: |
           npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           npx cap add android
           node scripts/configure-android.mjs
           npx cap sync android
+
+      - name: Package verified OTA live update bundle
+        run: |
+          rm -f web-bundle.zip update-manifest.json
+          (cd dist && zip -qr ../web-bundle.zip .)
+          test -s web-bundle.zip
+          BUNDLE_SHA256=$(sha256sum web-bundle.zip | awk '{print $1}')
+          BUILT_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          REPO="${GITHUB_REPOSITORY}"
+          cat > update-manifest.json <<EOF
+          {
+            "version": "${APP_VERSION}",
+            "sha256": "${BUNDLE_SHA256}",
+            "bundleUrl": "https://github.com/${REPO}/releases/latest/download/web-bundle.zip",
+            "apkUrl": "https://github.com/${REPO}/releases/latest/download/Filmstaden-Lite.apk",
+            "apkSha256Url": "https://github.com/${REPO}/releases/latest/download/Filmstaden-Lite.apk.sha256",
+            "builtAt": "${BUILT_AT}"
+          }
+          EOF
+          cat update-manifest.json
 
       - name: Build Android APK
         working-directory: android
@@ -61,15 +89,22 @@ jobs:
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../Filmstaden-Lite.apk
 
-      - name: Verify compiled Android APK
+      - name: Verify compiled Android APK and SHA-256 checksum
         run: |
           test -s Filmstaden-Lite.apk
+          test -s web-bundle.zip
+          test -s update-manifest.json
           APK_SIZE=$(stat -c%s Filmstaden-Lite.apk)
           echo "Built Filmstaden-Lite.apk (${APK_SIZE} bytes)"
           test "$APK_SIZE" -gt 1000000
           unzip -l Filmstaden-Lite.apk | grep -q "AndroidManifest.xml"
           unzip -l Filmstaden-Lite.apk | grep -q "assets/public/index.html"
-          unzip -p Filmstaden-Lite.apk assets/public/sw.js | grep -q "Kill-Switch"
+          unzip -p Filmstaden-Lite.apk assets/public/sw.js | grep -q "self.skipWaiting"
+          sha256sum Filmstaden-Lite.apk > Filmstaden-Lite.apk.sha256
+          sha256sum -c Filmstaden-Lite.apk.sha256
+          APK_SHA256=$(awk '{print $1}' Filmstaden-Lite.apk.sha256)
+          echo "APK_SHA256=${APK_SHA256}" >> "$GITHUB_ENV"
+          echo "APK SHA-256: ${APK_SHA256}"
           APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then
             "$APKSIGNER" verify --verbose Filmstaden-Lite.apk
@@ -79,13 +114,21 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Filmstaden-Lite-APK
-          path: Filmstaden-Lite.apk
+          path: |
+            Filmstaden-Lite.apk
+            Filmstaden-Lite.apk.sha256
+            web-bundle.zip
+            update-manifest.json
 
       - name: Publish tagged GitHub Release (on v* tags)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Filmstaden-Lite.apk
+          files: |
+            Filmstaden-Lite.apk
+            Filmstaden-Lite.apk.sha256
+            web-bundle.zip
+            update-manifest.json
           fail_on_unmatched_files: true
           generate_release_notes: true
           make_latest: true
@@ -96,7 +139,7 @@ jobs:
           git tag -f latest "${{ github.sha }}"
           git push origin refs/tags/latest --force
 
-      - name: Auto-publish latest Android APK release (on main or manual run)
+      - name: Auto-publish latest Android APK and live update bundle
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
@@ -104,21 +147,24 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Filmstaden Lite v${{ env.APP_VERSION }} (Latest Android APK)
           body: |
-            Automated Android APK build for **Filmstaden Lite v${{ env.APP_VERSION }}** from commit `${{ github.sha }}`.
+            Automated build for **Filmstaden Lite v${{ env.APP_VERSION }}**.
+
+            ### Checksum Verification (SHA-256)
+            ```text
+            ${{ env.APK_SHA256 }}  Filmstaden-Lite.apk
+            ```
 
             ### What's included
-            - Verified Swedish theater-only catalog (Source Check): queries live Filmstaden and Swedish cinema showtime feeds directly, verifying each film against active theater screenings so streaming-only and expired titles are dropped
-            - Full uncapped coverage: loads all active Swedish theater films and all upcoming Swedish cinema premieres with strict Now Playing vs Upcoming separation (zero pre-release leakage) and smooth Load More / Show All pagination
-            - Hourly live sync (Sync Check): automatic hourly refresh plus app open, resume, and reconnect updates with a visible Last Updated timestamp and graceful fallback banner with Retry if a feed drops
-            - Clean YouTube trailer finish: immediately stops and unmounts the embed on completion with a Replay overlay so YouTube never plays another video
-            - Optional Monero (XMR) donation QR code with toggleable copyable address in Settings
-            - Permanent stale-APK cache fix: purges legacy Chromium Service Worker & CacheStorage directories before WebView boot on upgrade and ships a self-destructing `sw.js` kill-switch (while preserving your tickets, watchlist, and preferences)
-            - Broad older-phone compatibility back to Android 8 (API 23+ / Chrome 80+) with adaptive Smooth Mode and privacy-hardened checkout with Swish & BankID handoff
-
-            ### Install or upgrade on Android
-            1. Download **Filmstaden-Lite.apk** below.
-            2. Open the downloaded file on your Android phone and approve installing apps from your browser when prompted.
-          files: Filmstaden-Lite.apk
+            - Theater-only Swedish cinema catalog across 10 regions plus All Sweden scope with Europe/Stockholm date partitioning
+            - Clean movie cards with zero artwork overlays and dedicated footer actions, plus live showtimes and official cinema trailers
+            - Strict exact-host HTTPS media allowlisting, server rate limiting, versioned caches (v6/v8/v9), and retry-aware fallback states
+            - Cinema-Gate high-contrast QR mode, .ics calendar export, and SHA-256 verified OTA live updates
+            - Optional Monero (XMR) donation QR code and copyable address
+          files: |
+            Filmstaden-Lite.apk
+            Filmstaden-Lite.apk.sha256
+            web-bundle.zip
+            update-manifest.json
           fail_on_unmatched_files: true
           make_latest: true
           overwrite_files: true

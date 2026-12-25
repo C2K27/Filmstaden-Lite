@@ -79,10 +79,6 @@ const WEB_VIBRATE_PATTERNS: Record<HapticsStrength, Record<HapticCue, number | n
   },
 };
 
-/**
- * Emits a tactile haptic cue using Android's native Vibrator / VibrationEffect bridge
- * when inside the APK, falling back cleanly to Web Vibration API pulses on Android browsers.
- */
 export function emitHaptic(cue: HapticCue, strength: HapticsStrength = 'medium'): void {
   const androidBridge = getAndroidHapticBridge();
   if (androidBridge?.triggerHapticWithStrength) {
@@ -90,7 +86,7 @@ export function emitHaptic(cue: HapticCue, strength: HapticsStrength = 'medium')
       androidBridge.triggerHapticWithStrength(cue, strength);
       return;
     } catch {
-      // Fall through to legacy bridge / web vibrate fallback
+
     }
   }
   if (androidBridge?.triggerHaptic) {
@@ -98,7 +94,7 @@ export function emitHaptic(cue: HapticCue, strength: HapticsStrength = 'medium')
       androidBridge.triggerHaptic(cue);
       return;
     } catch {
-      // Fall through to web vibrate fallback
+
     }
   }
 
@@ -106,14 +102,11 @@ export function emitHaptic(cue: HapticCue, strength: HapticsStrength = 'medium')
     try {
       navigator.vibrate(WEB_VIBRATE_PATTERNS[strength][cue]);
     } catch {
-      // Silently ignore when browser blocks vibration
+
     }
   }
 }
 
-/**
- * Emits a tactile UI tap haptic only when hapticsMode is set to 'all'.
- */
 export function triggerUiTapHaptic(
   mode: HapticsMode,
   strength: HapticsStrength = 'medium',
@@ -124,9 +117,6 @@ export function triggerUiTapHaptic(
   emitHaptic('tap', strength);
 }
 
-/**
- * Emits a tactile haptic cue for checkout/seat actions when hapticsMode is 'all' or 'seats'.
- */
 export function triggerSeatHaptic(
   mode: HapticsMode,
   cue: HapticCue,
@@ -138,9 +128,6 @@ export function triggerSeatHaptic(
   emitHaptic(cue, strength);
 }
 
-/**
- * Synthesizes an ultra-clean, subtle tactile click/chime via Web Audio API (zero network/file assets).
- */
 export function playSeatSound(
   enabled: boolean,
   kind: 'select' | 'deselect' | 'warning' | 'confirm',
@@ -204,7 +191,6 @@ export function playSeatSound(
       return;
     }
 
-    // Soft two-note confirmation tap
     [540, 740].forEach((freq, idx) => {
       const start = now + idx * 0.045;
       const osc = ctx.createOscillator();
@@ -220,6 +206,6 @@ export function playSeatSound(
       osc.stop(start + 0.075);
     });
   } catch {
-    // Ignore audio synthesis failures on restricted platforms
+
   }
 }

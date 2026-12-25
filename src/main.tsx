@@ -4,14 +4,11 @@ import App from './App.tsx';
 import './index.css';
 import {applyDeviceCompatibilityClasses, isNativeAndroidApp} from './services/runtime';
 
-// Apply older-phone/low-memory compatibility class before first React render
 applyDeviceCompatibilityClasses();
 
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   if (isNativeAndroidApp()) {
-    // Inside the packaged Android APK, all web assets are bundled natively inside assets/public.
-    // Actively purge any legacy Workbox Service Worker + caches from older APK versions and
-    // reload once if a stale Service Worker was still controlling the document.
+
     const hadController = Boolean(navigator.serviceWorker.controller);
     const cleanupTasks: Promise<unknown>[] = [
       navigator.serviceWorker
@@ -35,7 +32,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
             window.location.reload();
           }
         } catch {
-          // Ignore storage unavailability
+
         }
       }
     });
