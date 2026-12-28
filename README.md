@@ -5,7 +5,7 @@
 <h1 align="center">Filmstaden Lite</h1>
 
 <p align="center">
-  <strong>Faster. Cleaner. Private.</strong><br />
+  <strong>Faster. Cleaner. Private.</strong><br /> https://filmstaden-lite.ai.studio/
   Ad-free Swedish cinema companion for live showtimes, upcoming premieres, IMDb ratings, trailers, and offline QR / <code>.pkpass</code> tickets in Swedish and English.
 </p>
 
