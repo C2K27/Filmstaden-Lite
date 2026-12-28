@@ -27,8 +27,9 @@
   <img src="https://img.shields.io/badge/Privacy-Zero_Ads_%C2%B7_Zero_Tracking-27272A?style=flat-square" alt="Zero Ads Zero Tracking" />
   <img src="https://img.shields.io/badge/Languages-Svenska_%C2%B7_English-27272A?style=flat-square" alt="Swedish and English" />
 </p>
-> 
+ 
 https://filmstaden-lite.ai.studio/
+
 ---
 
 ## Features
