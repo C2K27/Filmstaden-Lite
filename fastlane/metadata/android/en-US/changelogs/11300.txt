@@ -1,0 +1,4 @@
+- Glassmorphic spatial UI with frosted floating layers, smooth spring motion, and crisp focus transitions
+- Removed green status indicators and pulsing animations while keeping high-contrast Cinema-Gate QR mode
+- Rebuilt live cinema showtimes schedule guide with frosted date switcher, format filter chips, and cleaner theater rows
+- Updated APK, SHA-256 checksum, F-Droid, and Web App release links for v1.13.0

@@ -10,7 +10,7 @@ const ENV_GITHUB_REPO =
     ? (import.meta as ImportMeta & {env?: Record<string, string | undefined>}).env!.VITE_GITHUB_REPO!.trim()
     : '';
 
-export const APP_VERSION = '1.12.0';
+export const APP_VERSION = '1.13.0';
 export const GITHUB_REPO = REPO_SLUG_RE.test(ENV_GITHUB_REPO)
   ? ENV_GITHUB_REPO
   : 'C2K27/Filmstaden-Lite';
@@ -286,7 +286,7 @@ function mapRawRelease(raw: RawGithubRelease): ReleaseInfo | null {
 async function fetchDirectGithubRelease(): Promise<LatestReleaseResponse> {
   const headers = {
     Accept: 'application/vnd.github+json',
-    'User-Agent': 'FilmstadenLite/1.12.0',
+    'User-Agent': `FilmstadenLite/${APP_VERSION}`,
   };
   let raw: RawGithubRelease | null = null;
 
@@ -412,7 +412,7 @@ export async function fetchLiveUpdateManifest(): Promise<LiveUpdateManifest | nu
       {
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'FilmstadenLite/1.12.0',
+          'User-Agent': `FilmstadenLite/${APP_VERSION}`,
         },
       },
       7500,

@@ -155,10 +155,11 @@ jobs:
             ```
 
             ### What's included
-            - Theater-only Swedish cinema catalog across 10 regions plus All Sweden scope with Europe/Stockholm date partitioning
-            - Clean movie cards with zero artwork overlays and dedicated footer actions, plus live showtimes and official cinema trailers
+            - Glassmorphic spatial UI with frosted floating navigation rails, smooth spring motion transitions, and zero green status clutter
+            - Theater-only Swedish cinema catalog across 10 regions plus All Sweden scope with a rebuilt date/format live showtimes schedule guide
+            - Clean movie cards with zero artwork overlays and dedicated footer actions, plus IMDb sorting and official cinema trailers
             - Strict exact-host HTTPS media allowlisting, server rate limiting, versioned caches (v6/v8/v9), and retry-aware fallback states
-            - Cinema-Gate high-contrast QR mode, .ics calendar export, and SHA-256 verified OTA live updates
+            - Cinema-Gate high-contrast QR mode, .ics calendar export, F-Droid ready FOSS support, and SHA-256 verified OTA live updates
             - Optional Monero (XMR) donation QR code and copyable address
           files: |
             Filmstaden-Lite.apk

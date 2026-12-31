@@ -22,6 +22,7 @@ import {
   formatReleaseDate,
   GITHUB_ACTIONS_URL,
   GITHUB_LATEST_APK_URL,
+  GITHUB_LATEST_RELEASE_URL,
   GITHUB_LATEST_SHA256_URL,
   GITHUB_RELEASES_URL,
   GITHUB_REPO,
@@ -89,11 +90,16 @@ export function AndroidReleaseModal({
 
   const release = data?.release || null;
   const releasesUrl = data?.releasesUrl || GITHUB_RELEASES_URL;
+  const latestReleaseUrl = release?.htmlUrl || GITHUB_LATEST_RELEASE_URL;
   const actionsUrl = data?.actionsUrl || GITHUB_ACTIONS_URL;
   const latestApkUrl = data?.latestApkUrl || GITHUB_LATEST_APK_URL;
   const repoLabel = data?.repo || GITHUB_REPO;
 
   const primaryApk = release?.assets.find((asset) => asset.isApk) || null;
+  const sha256Asset =
+    release?.assets.find((asset) => asset.name.toLowerCase().endsWith('.sha256')) || null;
+  const latestSha256Url = sha256Asset?.downloadUrl || GITHUB_LATEST_SHA256_URL;
+  const latestSha256Name = sha256Asset?.name || 'Filmstaden-Lite.apk.sha256';
   const secondaryAssets = release
     ? release.assets.filter((asset) => !primaryApk || asset.id !== primaryApk.id)
     : [];
@@ -457,18 +463,18 @@ export function AndroidReleaseModal({
 
                 <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
                   <a
-                    href={GITHUB_LATEST_SHA256_URL}
+                    href={latestSha256Url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    download="Filmstaden-Lite.apk.sha256"
-                    onClick={(e) => handleApkDownloadClick(e, GITHUB_LATEST_SHA256_URL)}
+                    download={latestSha256Name}
+                    onClick={(e) => handleApkDownloadClick(e, latestSha256Url)}
                     className="min-h-[44px] px-4 rounded-xl glass-control text-xs font-mono font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5 text-[#C81E2B]" />
                     <span>SHA-256</span>
                   </a>
                   <a
-                    href={release.htmlUrl}
+                    href={latestReleaseUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex-1 min-h-[44px] px-4 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5"

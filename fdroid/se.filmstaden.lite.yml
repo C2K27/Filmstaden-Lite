@@ -16,9 +16,9 @@ RepoType: git
 Repo: https://github.com/C2K27/Filmstaden-Lite.git
 
 Builds:
-  - versionName: 1.12.0
-    versionCode: 11200
-    commit: v1.12.0
+  - versionName: 1.13.0
+    versionCode: 11300
+    commit: v1.13.0
     subdir: android/app
     sudo:
       - apt-get update
@@ -41,5 +41,5 @@ Builds:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 1.12.0
-CurrentVersionCode: 11200
+CurrentVersion: 1.13.0
+CurrentVersionCode: 11300

@@ -1,0 +1,4 @@
+- Glasmorfiskt rumsligt gränssnitt med frostade flytande lager, mjuka fjäderövergångar och tydliga fokusmarkeringar
+- Borttagna gröna statusindikatorer och pulserande animationer med bibehållet högkontrastläge i Cinema-Gate
+- Ombyggd guide för live-föreställningstider med frostat datumreglage, formatfilter och renare biografrader
+- Uppdaterade länkar för APK, SHA-256-kontrollsumma, F-Droid och webbapp i v1.13.0

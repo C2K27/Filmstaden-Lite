@@ -9,7 +9,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 const APP_USER_AGENT = `FilmstadenLite/${APP_VERSION} (https://github.com/C2K27/Filmstaden-Lite)`;
 const SYNC_TTL_MS = 60 * 60 * 1000;
 const UPCOMING_CACHE_TTL_MS = SYNC_TTL_MS;

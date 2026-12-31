@@ -29,7 +29,13 @@ import type {TranslationBundle} from '../i18n/translations';
 import {emitHaptic, playSeatSound} from '../services/feedback';
 import {buildLetterboxdProfileUrl} from '../services/letterboxd';
 import type {LiveUpdaterState} from '../services/liveUpdater';
-import {APP_VERSION, GITHUB_LATEST_APK_URL, handleApkDownloadClick} from '../services/releases';
+import {
+  APP_VERSION,
+  GITHUB_LATEST_APK_URL,
+  GITHUB_LATEST_RELEASE_URL,
+  GITHUB_LATEST_SHA256_URL,
+  handleApkDownloadClick,
+} from '../services/releases';
 import type {BrowserNotificationState} from '../services/reminders';
 import {isFdroidBuild} from '../services/runtime';
 import {generateSalt, hashPin, renderQrDataUrl} from '../services/vault';
@@ -753,20 +759,44 @@ export function SettingsView({
                   </button>
 
                   {!isIOS && (
-                    <a
-                      href={GITHUB_LATEST_APK_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      download="Filmstaden-Lite.apk"
-                      onClick={(e) => handleApkDownloadClick(e, GITHUB_LATEST_APK_URL)}
-                      className="min-h-[46px] px-4 rounded-xl glass-control hover:border-[#C81E2B]/55 text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
-                    >
-                      <Download className="w-4 h-4 text-[#C81E2B] shrink-0" />
-                      <span>
-                        {t.settings.directApkShortcutBtn} (v{APP_VERSION})
-                      </span>
-                    </a>
+                    <>
+                      <a
+                        href={GITHUB_LATEST_APK_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download="Filmstaden-Lite.apk"
+                        onClick={(e) => handleApkDownloadClick(e, GITHUB_LATEST_APK_URL)}
+                        className="min-h-[46px] px-4 rounded-xl glass-control hover:border-[#C81E2B]/55 text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+                      >
+                        <Download className="w-4 h-4 text-[#C81E2B] shrink-0" />
+                        <span>
+                          {t.settings.directApkShortcutBtn} (v{APP_VERSION})
+                        </span>
+                      </a>
+
+                      <a
+                        href={GITHUB_LATEST_SHA256_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download="Filmstaden-Lite.apk.sha256"
+                        onClick={(e) => handleApkDownloadClick(e, GITHUB_LATEST_SHA256_URL)}
+                        className="min-h-[46px] px-3.5 rounded-xl glass-control hover:border-[#C81E2B]/55 text-xs font-mono font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[#C81E2B] shrink-0" />
+                        <span>SHA-256</span>
+                      </a>
+                    </>
                   )}
+
+                  <a
+                    href={GITHUB_LATEST_RELEASE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[46px] px-3.5 rounded-xl glass-control hover:border-[#C81E2B]/55 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                  >
+                    <span>{t.settings.releaseOpenGithub}</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                  </a>
 
                   {!isInstalled && isIOS && (
                     <button
@@ -779,13 +809,13 @@ export function SettingsView({
                   )}
                 </div>
 
-                <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#141417] border border-black/[0.07] dark:border-white/[0.07] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="rounded-xl glass-control p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
                         {t.settings.liveUpdateTitle}
                       </p>
-                      <span className="text-[11px] font-mono text-[#52525B] dark:text-[#A1A1AA]">
+                      <span className="text-[11px] font-mono tabular-nums text-[#52525B] dark:text-[#A1A1AA]">
                         v{liveUpdate.activeVersion}
                         {liveUpdate.isRunningLiveBundle ? ` (${t.settings.liveUpdateActiveBadge})` : ''}
                       </span>
@@ -808,7 +838,7 @@ export function SettingsView({
                         onClick={() => {
                           void liveUpdate.applyUpdate();
                         }}
-                        className="min-h-[42px] px-3.5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] disabled:opacity-60 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                        className="min-h-[44px] px-3.5 rounded-xl btn-spatial-primary disabled:opacity-60 text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
                         {liveUpdate.status === 'updating' ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -828,7 +858,7 @@ export function SettingsView({
                         onClick={() => {
                           void liveUpdate.checkForUpdates(true);
                         }}
-                        className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#1F1F24] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] disabled:opacity-60 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                        className="min-h-[44px] px-3.5 rounded-xl glass-control hover:border-[#C81E2B]/55 disabled:opacity-60 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
                         <RefreshCw
                           className={`w-3.5 h-3.5 text-[#C81E2B] ${

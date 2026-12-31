@@ -33,17 +33,17 @@ const isFdroidBuild =
 
 const pkgPath = path.join(rootDir, 'package.json');
 const buildGradlePath = path.join(rootDir, 'android', 'app', 'build.gradle');
-let configuredVersionName = '1.12.0';
-let configuredVersionCode = 11200;
+let configuredVersionName = '1.13.0';
+let configuredVersionCode = 11300;
 if (fs.existsSync(pkgPath)) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const rawVer = typeof pkg.version === 'string' && pkg.version.trim() && pkg.version.trim() !== '0.0.0'
     ? pkg.version.trim()
-    : '1.12.0';
+    : '1.13.0';
   configuredVersionName = rawVer;
   const parts = rawVer.split('.').map((p) => Number.parseInt(p, 10));
   const major = Number.isFinite(parts[0]) ? parts[0] : 1;
-  const minor = Number.isFinite(parts[1]) ? parts[1] : 12;
+  const minor = Number.isFinite(parts[1]) ? parts[1] : 13;
   const patch = Number.isFinite(parts[2]) ? parts[2] : 0;
   const runNum = isFdroidBuild ? 0 : Number.parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10);
   const runOffset = Number.isFinite(runNum) && runNum > 0 ? runNum : 0;

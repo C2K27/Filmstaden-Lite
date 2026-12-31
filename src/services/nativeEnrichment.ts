@@ -191,7 +191,7 @@ async function fetchOnDeviceImdbSuggestionIds(
       {
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'FilmstadenLite/1.12.0',
+          'User-Agent': 'FilmstadenLite/1.13.0',
         },
         signal,
       },
@@ -339,7 +339,7 @@ export async function fetchOnDeviceImdbUpcomingPoster(
       {
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'FilmstadenLite/1.12.0',
+          'User-Agent': 'FilmstadenLite/1.13.0',
         },
         signal,
       },
@@ -506,7 +506,7 @@ export async function fetchOnDeviceFilmDetails(
       const sugRes = await fetchNativeSafe(
         `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(slug)}.json`,
         {
-          headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.12.0'},
+          headers: {Accept: 'application/json', 'User-Agent': 'FilmstadenLite/1.13.0'},
           signal,
         },
         4500,
