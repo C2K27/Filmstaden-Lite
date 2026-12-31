@@ -1,0 +1,16 @@
+Filmstaden Lite is a fast, ad-free, privacy-first companion app for Swedish cinemas in English and Swedish.
+
+Features:
+- Theater-only Swedish cinema catalog (Now Showing and Upcoming) across 10 Swedish regions plus All Sweden scope, partitioned by Europe/Stockholm dates.
+- Live screening times and theater listings per movie with IMDb rating, release date, and title sorting.
+- Official cinema-supplied trailers via privacy-enhanced youtube-nocookie.com, linking to Filmstaden when no official trailer is listed.
+- 17 verified Swedish cinemas with nearest theater sorting, favorite pinning, format filters (IMAX, Dolby Atmos, VIP, 3D), and interactive seat planning.
+- Offline Ticket Vault: import QR screenshots, camera scans, or .pkpass files locally on your device with optional 4-digit PIN lock, privacy blur, Cinema-Gate max-contrast scanner mode, and .ics calendar export.
+- Isolated Private Checkout: opens Filmstaden seat checkout in an isolated tracker-blocking WebView with Swish and BankID handoffs that wipes cookies automatically when closed.
+- Local watchlist, premiere reminders, and optional public Letterboxd RSS sync to hide watched films.
+- Zero ads, zero analytics SDKs, zero tracking, and zero external font pings in F-Droid builds.
+
+Independent, unofficial companion app. Not affiliated with or endorsed by Filmstaden AB.
+
+Optional Monero (XMR) Donation Address:
+84mcKLoCHRAjUugKx7Ru5vQFkU671xZYac8qczU6BLtH4HRsp6JgcE5Zri1YEDgyRo2B2ex739BupUsG5jgdbyVdJt8eCVd

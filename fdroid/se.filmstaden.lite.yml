@@ -1,0 +1,45 @@
+Categories:
+  - Multimedia
+  - Internet
+License: MIT
+AuthorName: Filmstaden Lite Contributors
+SourceCode: https://github.com/C2K27/Filmstaden-Lite
+IssueTracker: https://github.com/C2K27/Filmstaden-Lite/issues
+Changelog: https://github.com/C2K27/Filmstaden-Lite/releases
+Donate: https://github.com/C2K27/Filmstaden-Lite#support-with-monero-optional
+
+AntiFeatures:
+  NonFreeNet:
+    en-US: Connects to third-party Swedish cinema schedule APIs, official cinema trailer embeds, and optional public Letterboxd RSS feeds.
+
+RepoType: git
+Repo: https://github.com/C2K27/Filmstaden-Lite.git
+
+Builds:
+  - versionName: 1.12.0
+    versionCode: 11200
+    commit: v1.12.0
+    subdir: android/app
+    sudo:
+      - apt-get update
+      - apt-get install -y ca-certificates curl gnupg
+      - mkdir -p /etc/apt/keyrings
+      - curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
+      - echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
+      - apt-get update
+      - apt-get install -y nodejs
+    init:
+      - npm install --legacy-peer-deps
+      - VITE_DIST_CHANNEL=fdroid npm run build
+      - npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+      - npx cap add android
+      - FDROID_BUILD=1 node scripts/configure-android.mjs
+      - npx cap sync android
+    gradle:
+      - yes
+    output: build/outputs/apk/release/app-release-unsigned.apk
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 1.12.0
+CurrentVersionCode: 11200

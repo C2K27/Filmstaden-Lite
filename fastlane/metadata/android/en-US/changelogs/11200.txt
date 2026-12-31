@@ -1,0 +1,5 @@
+- Theater-only Swedish cinema catalog across 10 regions plus All Sweden scope with live showtimes and Europe/Stockholm date partitioning
+- Clean poster cards with dedicated footer actions, IMDb sorting, and official cinema-supplied trailers
+- Cinema-Gate high-contrast ticket QR mode and .ics calendar export
+- F-Droid FOSS build with self-updater removed, zero external font requests, and disabled Play DependencyInfoBlock
+- Optional Monero (XMR) donation QR, copy button, and wallet link

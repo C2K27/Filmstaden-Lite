@@ -31,6 +31,7 @@ import {buildLetterboxdProfileUrl} from '../services/letterboxd';
 import type {LiveUpdaterState} from '../services/liveUpdater';
 import {APP_VERSION, GITHUB_LATEST_APK_URL, handleApkDownloadClick} from '../services/releases';
 import type {BrowserNotificationState} from '../services/reminders';
+import {isFdroidBuild} from '../services/runtime';
 import {generateSalt, hashPin, renderQrDataUrl} from '../services/vault';
 import type {
   HapticsMode,
@@ -147,6 +148,7 @@ export function SettingsView({
   const [moneroQrDataUrl, setMoneroQrDataUrl] = useState<string>('/assets/monero-qr.png');
   const [moneroCopied, setMoneroCopied] = useState(false);
 
+  const fdroid = isFdroidBuild();
   const hasPin = Boolean(prefs.pinHash && prefs.pinSalt);
 
   useEffect(() => {
@@ -702,135 +704,153 @@ export function SettingsView({
           </div>
 
           <div className="space-y-3">
-            {isInstalled && (
-              <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{t.settings.installedNote}</span>
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              {!isInstalled && isInstallable && (
-                <button
-                  type="button"
-                  onClick={() => onInstallApp()}
-                  className="min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors cursor-pointer"
-                >
-                  <Download className="w-4 h-4 shrink-0" />
-                  <span>{t.settings.installBtn}</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setShowReleaseModal(true)}
-                className={`min-h-[46px] px-4 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
-                  !isInstalled && isInstallable
-                    ? 'bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7]'
-                    : 'bg-[#C81E2B] hover:bg-[#B01824] text-white'
-                }`}
-              >
-                <Smartphone className="w-4 h-4 shrink-0" />
-                <span>{t.settings.downloadApkBtn}</span>
-              </button>
-
-              {!isIOS && (
-                <a
-                  href={GITHUB_LATEST_APK_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download="Filmstaden-Lite.apk"
-                  onClick={(e) => handleApkDownloadClick(e, GITHUB_LATEST_APK_URL)}
-                  className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
-                >
-                  <Download className="w-4 h-4 text-[#C81E2B] shrink-0" />
-                  <span>
-                    {t.settings.directApkShortcutBtn} (v{APP_VERSION})
-                  </span>
-                </a>
-              )}
-
-              {!isInstalled && isIOS && (
-                <button
-                  type="button"
-                  onClick={() => setShowIOSGuide(true)}
-                  className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] whitespace-nowrap transition-colors cursor-pointer"
-                >
-                  {t.settings.installIosBtn}
-                </button>
-              )}
-            </div>
-
-            <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#141417] border border-black/[0.07] dark:border-white/[0.07] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1 min-w-0">
+            {fdroid ? (
+              <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#141417] border border-black/[0.07] dark:border-white/[0.07] p-3.5 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
-                    {t.settings.liveUpdateTitle}
+                    Filmstaden Lite
                   </p>
-                  <span className="text-[11px] font-mono text-[#52525B] dark:text-[#A1A1AA]">
-                    v{liveUpdate.activeVersion}
-                    {liveUpdate.isRunningLiveBundle ? ` (${t.settings.liveUpdateActiveBadge})` : ''}
+                  <span className="text-[11px] font-mono tabular-nums text-[#52525B] dark:text-[#A1A1AA]">
+                    v{APP_VERSION} · F-Droid
                   </span>
                 </div>
                 <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
-                  {liveUpdate.status === 'available' && liveUpdate.availableVersion
-                    ? `${t.settings.liveUpdateBannerTitle} (v${liveUpdate.availableVersion})`
-                    : liveUpdate.status === 'up_to_date'
-                      ? `${t.settings.liveUpdateUpToDate} (v${liveUpdate.activeVersion})`
-                      : liveUpdate.status === 'error'
-                        ? t.settings.liveUpdateError
-                        : t.settings.liveUpdateBody}
+                  {t.settings.fdroidManagedNote}
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {liveUpdate.status === 'available' || liveUpdate.status === 'updating' ? (
-                  <button
-                    type="button"
-                    disabled={liveUpdate.status === 'updating' || !isOnline}
-                    onClick={() => {
-                      void liveUpdate.applyUpdate();
-                    }}
-                    className="min-h-[42px] px-3.5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] disabled:opacity-60 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    {liveUpdate.status === 'updating' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Download className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      {liveUpdate.status === 'updating'
-                        ? t.settings.liveUpdateUpdatingBtn
-                        : t.settings.liveUpdateApplyBtn}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={liveUpdate.status === 'checking' || !isOnline}
-                    onClick={() => {
-                      void liveUpdate.checkForUpdates(true);
-                    }}
-                    className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#1F1F24] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] disabled:opacity-60 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 text-[#C81E2B] ${
-                        liveUpdate.status === 'checking' ? 'animate-spin' : ''
-                      }`}
-                    />
-                    <span>
-                      {liveUpdate.status === 'checking'
-                        ? t.settings.liveUpdateCheckingBtn
-                        : t.settings.liveUpdateCheckBtn}
-                    </span>
-                  </button>
+            ) : (
+              <>
+                {isInstalled && (
+                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{t.settings.installedNote}</span>
+                  </p>
                 )}
-              </div>
-            </div>
 
-            {!isInstalled && !isInstallable && !isIOS && (
-              <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
-                {t.settings.installAndroidHint}
-              </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {!isInstalled && isInstallable && (
+                    <button
+                      type="button"
+                      onClick={() => onInstallApp()}
+                      className="min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 shrink-0" />
+                      <span>{t.settings.installBtn}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowReleaseModal(true)}
+                    className={`min-h-[46px] px-4 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+                      !isInstalled && isInstallable
+                        ? 'bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7]'
+                        : 'bg-[#C81E2B] hover:bg-[#B01824] text-white'
+                    }`}
+                  >
+                    <Smartphone className="w-4 h-4 shrink-0" />
+                    <span>{t.settings.downloadApkBtn}</span>
+                  </button>
+
+                  {!isIOS && (
+                    <a
+                      href={GITHUB_LATEST_APK_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download="Filmstaden-Lite.apk"
+                      onClick={(e) => handleApkDownloadClick(e, GITHUB_LATEST_APK_URL)}
+                      className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+                    >
+                      <Download className="w-4 h-4 text-[#C81E2B] shrink-0" />
+                      <span>
+                        {t.settings.directApkShortcutBtn} (v{APP_VERSION})
+                      </span>
+                    </a>
+                  )}
+
+                  {!isInstalled && isIOS && (
+                    <button
+                      type="button"
+                      onClick={() => setShowIOSGuide(true)}
+                      className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] whitespace-nowrap transition-colors cursor-pointer"
+                    >
+                      {t.settings.installIosBtn}
+                    </button>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#141417] border border-black/[0.07] dark:border-white/[0.07] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                        {t.settings.liveUpdateTitle}
+                      </p>
+                      <span className="text-[11px] font-mono text-[#52525B] dark:text-[#A1A1AA]">
+                        v{liveUpdate.activeVersion}
+                        {liveUpdate.isRunningLiveBundle ? ` (${t.settings.liveUpdateActiveBadge})` : ''}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
+                      {liveUpdate.status === 'available' && liveUpdate.availableVersion
+                        ? `${t.settings.liveUpdateBannerTitle} (v${liveUpdate.availableVersion})`
+                        : liveUpdate.status === 'up_to_date'
+                          ? `${t.settings.liveUpdateUpToDate} (v${liveUpdate.activeVersion})`
+                          : liveUpdate.status === 'error'
+                            ? t.settings.liveUpdateError
+                            : t.settings.liveUpdateBody}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {liveUpdate.status === 'available' || liveUpdate.status === 'updating' ? (
+                      <button
+                        type="button"
+                        disabled={liveUpdate.status === 'updating' || !isOnline}
+                        onClick={() => {
+                          void liveUpdate.applyUpdate();
+                        }}
+                        className="min-h-[42px] px-3.5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] disabled:opacity-60 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        {liveUpdate.status === 'updating' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {liveUpdate.status === 'updating'
+                            ? t.settings.liveUpdateUpdatingBtn
+                            : t.settings.liveUpdateApplyBtn}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={liveUpdate.status === 'checking' || !isOnline}
+                        onClick={() => {
+                          void liveUpdate.checkForUpdates(true);
+                        }}
+                        className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#1F1F24] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] disabled:opacity-60 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 text-[#C81E2B] ${
+                            liveUpdate.status === 'checking' ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>
+                          {liveUpdate.status === 'checking'
+                            ? t.settings.liveUpdateCheckingBtn
+                            : t.settings.liveUpdateCheckBtn}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {!isInstalled && !isInstallable && !isIOS && (
+                  <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
+                    {t.settings.installAndroidHint}
+                  </p>
+                )}
+              </>
             )}
           </div>
         </section>
@@ -1086,6 +1106,14 @@ export function SettingsView({
                       {moneroCopied ? t.settings.supportCopiedBtn : t.settings.supportCopyBtn}
                     </span>
                   </motion.button>
+
+                  <a
+                    href={MONERO_DONATION_URI}
+                    className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#FF6600]/60 text-xs font-semibold text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-[#FF6600] shrink-0" />
+                    <span>{t.settings.supportOpenWalletBtn}</span>
+                  </a>
                 </div>
               </div>
             </div>
@@ -1144,13 +1172,15 @@ export function SettingsView({
         )}
       </AnimatePresence>
 
-      <AndroidReleaseModal
-        open={showReleaseModal}
-        lang={lang}
-        isOnline={isOnline}
-        t={t}
-        onClose={() => setShowReleaseModal(false)}
-      />
+      {!fdroid && (
+        <AndroidReleaseModal
+          open={showReleaseModal}
+          lang={lang}
+          isOnline={isOnline}
+          t={t}
+          onClose={() => setShowReleaseModal(false)}
+        />
+      )}
     </div>
   );
 }

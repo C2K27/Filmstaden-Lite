@@ -536,8 +536,10 @@ export const translations = {
       supportHideBtn: 'Dölj QR & adress',
       supportCopyBtn: 'Kopiera adress',
       supportCopiedBtn: 'Kopierad',
+      supportOpenWalletBtn: 'Öppna i plånbok',
       supportAddressLabel: 'Monero-adress (XMR)',
       supportQrAlt: 'Monero donations-QR-kod',
+      fdroidManagedNote: 'Uppdateringar hanteras automatiskt och säkert via F-Droid.',
       letterboxdTitle: 'Letterboxd (valfritt)',
       letterboxdBody:
         'Synka sedda filmer lokalt via ditt publika Letterboxd-användarnamn (RSS) för att dölja sedda filmer.',
@@ -1060,8 +1062,10 @@ export const translations = {
       supportHideBtn: 'Hide QR & address',
       supportCopyBtn: 'Copy address',
       supportCopiedBtn: 'Copied',
+      supportOpenWalletBtn: 'Open in wallet',
       supportAddressLabel: 'Monero address (XMR)',
       supportQrAlt: 'Monero donation QR code',
+      fdroidManagedNote: 'Updates are managed securely through F-Droid.',
       letterboxdTitle: 'Letterboxd (optional)',
       letterboxdBody:
         'Sync watched films locally via your public Letterboxd username (RSS) to hide seen movies.',

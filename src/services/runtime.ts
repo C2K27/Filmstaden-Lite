@@ -21,6 +21,15 @@ const ENV_API_BASE_URL =
         .VITE_API_BASE_URL
     : '';
 
+const ENV_DIST_CHANNEL =
+  typeof import.meta !== 'undefined' &&
+  typeof (import.meta as ImportMeta & {env?: Record<string, string | undefined>}).env
+    ?.VITE_DIST_CHANNEL === 'string'
+    ? (import.meta as ImportMeta & {env?: Record<string, string | undefined>}).env!
+        .VITE_DIST_CHANNEL.trim()
+        .toLowerCase()
+    : '';
+
 export const LIVE_BACKEND_ORIGIN: string | null = sanitizeBackendOrigin(ENV_API_BASE_URL);
 
 interface CapacitorHttpRequestOptions {
@@ -40,7 +49,10 @@ interface CapacitorHttpNativeResponse {
 }
 
 interface CapacitorWindow extends Window {
-  FilmstadenAndroidBridge?: unknown;
+  FilmstadenAndroidBridge?: {
+    isFdroidBuild?: () => boolean;
+    [key: string]: unknown;
+  };
   Capacitor?: {
     isNativePlatform?: () => boolean;
     getPlatform?: () => string;
@@ -55,6 +67,23 @@ interface CapacitorWindow extends Window {
       };
     };
   };
+}
+
+export function isFdroidBuild(): boolean {
+  if (ENV_DIST_CHANNEL === 'fdroid') {
+    return true;
+  }
+  if (typeof window !== 'undefined') {
+    const win = window as CapacitorWindow;
+    try {
+      if (typeof win.FilmstadenAndroidBridge?.isFdroidBuild === 'function') {
+        return Boolean(win.FilmstadenAndroidBridge.isFdroidBuild());
+      }
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 export function isNativeAndroidApp(): boolean {

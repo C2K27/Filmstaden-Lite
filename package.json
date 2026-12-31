@@ -1,18 +1,25 @@
 {
-  "name": "react-example",
+  "name": "filmstaden-lite",
   "private": true,
   "version": "1.12.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/C2K27/Filmstaden-Lite.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
     "build": "vite build",
+    "build:fdroid": "VITE_DIST_CHANNEL=fdroid vite build",
+    "android:configure": "node scripts/configure-android.mjs",
+    "android:configure:fdroid": "FDROID_BUILD=1 node scripts/configure-android.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-react": "^6.1.1",

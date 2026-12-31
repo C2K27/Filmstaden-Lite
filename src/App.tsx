@@ -64,7 +64,7 @@ import {
   saveTickets,
   saveWatchlist,
 } from './services/vault';
-import {detectDeviceProfile, subscribeMediaQuery} from './services/runtime';
+import {detectDeviceProfile, isFdroidBuild, subscribeMediaQuery} from './services/runtime';
 import type {
   AppTab,
   LetterboxdEntry,
@@ -945,7 +945,8 @@ export default function App() {
         </AnimatePresence>
 
         <AnimatePresence>
-          {isOnline &&
+          {!isFdroidBuild() &&
+            isOnline &&
             !liveUpdate.dismissed &&
             (liveUpdate.status === 'available' || liveUpdate.status === 'updating') && (
               <motion.div

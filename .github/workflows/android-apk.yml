@@ -168,3 +168,82 @@ jobs:
           fail_on_unmatched_files: true
           make_latest: true
           overwrite_files: true
+
+  verify-fdroid-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build F-Droid FOSS web bundle
+        run: |
+          npm install --legacy-peer-deps
+          VITE_DIST_CHANNEL=fdroid npm run build
+
+      - name: Verify F-Droid web bundle compliance
+        run: |
+          if grep -rnIE 'fonts\.googleapis\.com|fonts\.gstatic\.com|ais-dev-|ais-pre-|AIza[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{20,}' dist/; then
+            echo "ERROR: External Google Fonts or preview/secret string detected in F-Droid dist bundle!"
+            exit 1
+          fi
+          echo "F-Droid web bundle verified (zero Google Fonts, zero preview URLs or secrets)."
+
+      - name: Generate and harden Capacitor Android project for F-Droid
+        run: |
+          npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npx cap add android
+          FDROID_BUILD=1 node scripts/configure-android.mjs
+          npx cap sync android
+
+      - name: Verify F-Droid Gradle and Java hardening
+        run: |
+          grep -q "includeInApk = false" android/app/build.gradle
+          grep -q "includeInBundle = false" android/app/build.gradle
+          if grep -q "com.google.gms.google-services" android/app/build.gradle; then
+            echo "ERROR: google-services plugin reference still present in build.gradle!"
+            exit 1
+          fi
+          MAIN_JAVA="android/app/src/main/java/se/filmstaden/lite/MainActivity.java"
+          grep -q "return true;" "$MAIN_JAVA"
+          if grep -qE "startVerifiedLiveUpdate|openAllowedExternalDownload|release-assets\.githubusercontent\.com" "$MAIN_JAVA"; then
+            echo "ERROR: Self-updater or external APK downloader found in F-Droid MainActivity.java!"
+            exit 1
+          fi
+          echo "F-Droid Gradle and Java hardening verified."
+
+      - name: Assemble unsigned release APK for F-Droid
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release-unsigned.apk ../Filmstaden-Lite-fdroid-unsigned.apk
+
+      - name: Verify unsigned release APK
+        run: |
+          test -s Filmstaden-Lite-fdroid-unsigned.apk
+          unzip -l Filmstaden-Lite-fdroid-unsigned.apk | grep -q "AndroidManifest.xml"
+          unzip -l Filmstaden-Lite-fdroid-unsigned.apk | grep -q "assets/public/index.html"
+          if unzip -p Filmstaden-Lite-fdroid-unsigned.apk assets/public/index.html | grep -q "fonts.googleapis.com"; then
+            echo "ERROR: Google Fonts link found inside F-Droid APK!"
+            exit 1
+          fi
+          echo "F-Droid unsigned release APK verified."
+
+      - name: Upload F-Droid unsigned APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Filmstaden-Lite-FDroid-Unsigned-APK
+          path: Filmstaden-Lite-fdroid-unsigned.apk
+

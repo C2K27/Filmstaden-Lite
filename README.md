@@ -23,6 +23,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-8.0%2B-27272A?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/F--Droid-Ready-1976D2?style=flat-square&logo=f-droid&logoColor=white" alt="F-Droid Ready" />
+  <img src="https://img.shields.io/badge/License-MIT-27272A?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/iOS_PWA-14%2B-27272A?style=flat-square&logo=apple&logoColor=white" alt="iOS 14+ PWA" />
   <img src="https://img.shields.io/badge/Privacy-Zero_Ads_%C2%B7_Zero_Tracking-27272A?style=flat-square" alt="Zero Ads Zero Tracking" />
   <img src="https://img.shields.io/badge/Languages-Svenska_%C2%B7_English-27272A?style=flat-square" alt="Swedish and English" />
@@ -39,6 +41,7 @@ https://filmstaden-lite.ai.studio/
 - **Verified Security & Checksums:** Strict exact-host HTTPS media allowlisting, versioned offline caches with retry-aware fallback states, and SHA-256 verified Android APK and OTA live updates.
 - **17 Cinemas Across 10 Regions:** Nearest theater sorting, favorite pinning, format filters (IMAX, Dolby Atmos, VIP, 3D), and interactive seat planning.
 - **Offline Ticket Vault & Cinema-Gate Mode:** Store QR screenshots or `.pkpass` tickets locally with PIN lock, privacy blur, max-contrast scanner mode, `.ics` calendar export, and isolated Swish/BankID checkout.
+- **F-Droid Ready FOSS Build:** Includes MIT `LICENSE`, Fastlane Triple-T metadata (`fastlane/metadata/android/`), F-Droid build recipe (`fdroid/se.filmstaden.lite.yml`), disabled Play `DependencyInfoBlock`, zero external font requests, and no self-updater when built with `VITE_DIST_CHANNEL=fdroid` and `FDROID_BUILD=1`.
 
 ---
 
@@ -61,4 +64,4 @@ Filmstaden Lite is free and ad-free. If you find it useful, you can optionally d
 
 ---
 
-*Independent, unofficial companion app. Not affiliated with or endorsed by Filmstaden AB.*
+*Licensed under the MIT License. Independent, unofficial companion app. Not affiliated with or endorsed by Filmstaden AB.*

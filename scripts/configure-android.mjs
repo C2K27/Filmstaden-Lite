@@ -26,6 +26,11 @@ if (!fs.existsSync(androidMainDir)) {
   throw new Error('Android project not found. Run "npx cap add android" first.');
 }
 
+const isFdroidBuild =
+  process.env.FDROID_BUILD === '1' ||
+  process.env.VITE_DIST_CHANNEL === 'fdroid' ||
+  process.argv.includes('--fdroid');
+
 const pkgPath = path.join(rootDir, 'package.json');
 const buildGradlePath = path.join(rootDir, 'android', 'app', 'build.gradle');
 let configuredVersionName = '1.12.0';
@@ -40,7 +45,7 @@ if (fs.existsSync(pkgPath)) {
   const major = Number.isFinite(parts[0]) ? parts[0] : 1;
   const minor = Number.isFinite(parts[1]) ? parts[1] : 12;
   const patch = Number.isFinite(parts[2]) ? parts[2] : 0;
-  const runNum = Number.parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10);
+  const runNum = isFdroidBuild ? 0 : Number.parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10);
   const runOffset = Number.isFinite(runNum) && runNum > 0 ? runNum : 0;
   configuredVersionCode = major * 10000 + minor * 100 + patch + runOffset;
 }
@@ -48,6 +53,17 @@ if (fs.existsSync(buildGradlePath)) {
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
   gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${configuredVersionCode}`);
   gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${configuredVersionName}"`);
+  if (!gradle.includes('dependenciesInfo')) {
+    gradle = gradle.replace(
+      /android\s*\{/,
+      `android {\n    dependenciesInfo {\n        includeInApk = false\n        includeInBundle = false\n    }`,
+    );
+  }
+  // Remove Capacitor's optional google-services.json block so fdroid scanner never flags com.google.gms.google-services
+  gradle = gradle.replace(
+    /\ntry\s*\{[\s\S]*?google-services\.json[\s\S]*?\}\s*catch\s*\([^)]*\)\s*\{[\s\S]*?\}\s*/m,
+    '\n',
+  );
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
 }
 
@@ -191,6 +207,10 @@ if (!manifestXml.includes('se.bankgirot.swish')) {
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="bankid" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="monero" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -1045,6 +1065,11 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean isFdroidBuild() {
+            return false;
+        }
+
+        @JavascriptInterface
         public boolean openExternalDownload(String url) {
             return openAllowedExternalDownload(url);
         }
@@ -1221,7 +1246,645 @@ public class MainActivity extends BridgeActivity {
     }
 }
 `;
-fs.writeFileSync(mainActivityPath, mainActivityJava, 'utf8');
+
+const fdroidMainActivityJava = `package se.filmstaden.lite;
+
+import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import androidx.annotation.NonNull;
+import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
+import java.io.File;
+
+public class MainActivity extends BridgeActivity {
+    private static final int CAMERA_PERMISSION_REQUEST_CODE = 4201;
+    private static final int NOTIFICATION_PERMISSION_REQUEST_CODE = 4202;
+    private static final String PREMIERE_CHANNEL_ID = "filmstaden_premieres";
+    private static final String RUNTIME_PREFS_NAME = "fslite_runtime_meta";
+    private static final String KEY_LAST_VERSION_CODE = "last_version_code";
+    private PermissionRequest pendingCameraRequest = null;
+
+    private volatile boolean currentIsDark = true;
+    private boolean upgradedThisLaunch = false;
+
+    @SuppressWarnings("deprecation")
+    private long getInstalledVersionCode() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return info.getLongVersionCode();
+            }
+            return info.versionCode;
+        } catch (Exception ignored) {
+            return -1L;
+        }
+    }
+
+    private void deleteRecursive(File target) {
+        if (target == null || !target.exists()) return;
+        if (target.isDirectory()) {
+            File[] children = target.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    deleteRecursive(child);
+                }
+            }
+        }
+        try {
+            target.delete();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void purgeStaleServiceWorkerBeforeWebViewBoot() {
+        long currentCode = getInstalledVersionCode();
+        if (currentCode <= 0L) return;
+        try {
+            SharedPreferences prefs = getSharedPreferences(RUNTIME_PREFS_NAME, Context.MODE_PRIVATE);
+            long previousCode = prefs.getLong(KEY_LAST_VERSION_CODE, -1L);
+            if (previousCode != currentCode) {
+                upgradedThisLaunch = true;
+                String dataDir = getApplicationInfo().dataDir;
+                if (dataDir != null && !dataDir.isEmpty()) {
+                    String[] staleSubpaths = new String[]{
+                        "app_webview/Service Worker",
+                        "app_webview/Default/Service Worker",
+                        "app_webview/Cache",
+                        "app_webview/Default/Cache",
+                        "app_webview/Code Cache",
+                        "app_webview/Default/Code Cache",
+                        "app_webview/GPUCache",
+                        "app_webview/Default/GPUCache"
+                    };
+                    for (String rel : staleSubpaths) {
+                        deleteRecursive(new File(dataDir, rel));
+                    }
+                }
+                prefs.edit().putLong(KEY_LAST_VERSION_CODE, currentCode).apply();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        purgeStaleServiceWorkerBeforeWebViewBoot();
+        super.onCreate(savedInstanceState);
+        configureEdgeToEdgeWindow();
+        createPremiereNotificationChannel();
+        attachNativeSafeAreaPadding();
+
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            WebView webView = this.bridge.getWebView();
+            if (upgradedThisLaunch) {
+                try {
+                    webView.clearCache(true);
+                } catch (Exception ignored) {
+                }
+            }
+            WebSettings settings = webView.getSettings();
+            if (settings != null) {
+                settings.setMediaPlaybackRequiresUserGesture(false);
+                settings.setDomStorageEnabled(true);
+            }
+            webView.setBackgroundColor(Color.parseColor("#111113"));
+            webView.setHapticFeedbackEnabled(true);
+            webView.addJavascriptInterface(new AndroidAppBridge(), "FilmstadenAndroidBridge");
+            webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+                @Override
+                public void onPermissionRequest(final PermissionRequest request) {
+                    if (request == null) {
+                        return;
+                    }
+
+                    Uri origin = request.getOrigin();
+                    boolean isLocalAppOrigin =
+                        origin != null
+                            && "https".equalsIgnoreCase(origin.getScheme())
+                            && "localhost".equalsIgnoreCase(origin.getHost());
+
+                    boolean wantsVideo = false;
+                    for (String resource : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
+                            wantsVideo = true;
+                            break;
+                        }
+                    }
+
+                    if (!isLocalAppOrigin || !wantsVideo) {
+                        runOnUiThread(request::deny);
+                        return;
+                    }
+
+                    runOnUiThread(() -> {
+                        if (
+                            ContextCompat.checkSelfPermission(
+                                MainActivity.this,
+                                Manifest.permission.CAMERA
+                            ) == PackageManager.PERMISSION_GRANTED
+                        ) {
+                            request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                        } else {
+                            if (pendingCameraRequest != null) {
+                                pendingCameraRequest.deny();
+                            }
+                            pendingCameraRequest = request;
+                            ActivityCompat.requestPermissions(
+                                MainActivity.this,
+                                new String[]{Manifest.permission.CAMERA},
+                                CAMERA_PERMISSION_REQUEST_CODE
+                            );
+                        }
+                    });
+                }
+            });
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        requestInsetRefresh();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            requestInsetRefresh();
+            applySystemBarAppearance(currentIsDark);
+        }
+    }
+
+    private int getFallbackStatusBarHeightPx() {
+        int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (resId > 0) {
+            int px = getResources().getDimensionPixelSize(resId);
+            if (px > 0) {
+                return px;
+            }
+        }
+        float density = getResources().getDisplayMetrics().density;
+        return Math.round(32f * (density > 0f ? density : 1f));
+    }
+
+    private void configureEdgeToEdgeWindow() {
+        Window window = getWindow();
+        if (window == null) {
+            return;
+        }
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(lp);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setNavigationBarContrastEnforced(false);
+        }
+        applySystemBarAppearance(currentIsDark);
+    }
+
+    private void applySystemBarAppearance(final boolean isDark) {
+        currentIsDark = isDark;
+        runOnUiThread(() -> {
+            Window window = getWindow();
+            int bgColor = Color.parseColor(isDark ? "#111113" : "#F6F6F8");
+            if (window != null) {
+                View decor = window.getDecorView();
+                if (decor != null) {
+                    decor.setBackgroundColor(bgColor);
+                    WindowInsetsControllerCompat controller =
+                        WindowCompat.getInsetsController(window, decor);
+                    if (controller != null) {
+                        controller.setAppearanceLightStatusBars(!isDark);
+                        controller.setAppearanceLightNavigationBars(!isDark);
+                    }
+                }
+            }
+            View rootView = findViewById(android.R.id.content);
+            if (rootView != null) {
+                rootView.setBackgroundColor(bgColor);
+            }
+            if (this.bridge != null && this.bridge.getWebView() != null) {
+                this.bridge.getWebView().setBackgroundColor(bgColor);
+            }
+        });
+    }
+
+    private void attachNativeSafeAreaPadding() {
+        View rootView = findViewById(android.R.id.content);
+        if (rootView == null) {
+            return;
+        }
+        int bgColor = Color.parseColor(currentIsDark ? "#111113" : "#F6F6F8");
+        rootView.setBackgroundColor(bgColor);
+        rootView.setPadding(0, getFallbackStatusBarHeightPx(), 0, 0);
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootView, (view, windowInsets) -> {
+            Insets systemAndCutout = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+            );
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+
+            int top = systemAndCutout.top;
+            if (top <= 0 && windowInsets.isVisible(WindowInsetsCompat.Type.statusBars())) {
+                top = getFallbackStatusBarHeightPx();
+            }
+            int bottom = Math.max(systemAndCutout.bottom, ime.bottom);
+            int left = Math.max(0, systemAndCutout.left);
+            int right = Math.max(0, systemAndCutout.right);
+
+            view.setPadding(left, top, right, bottom);
+            markWebViewNativeInsetActive();
+            return WindowInsetsCompat.CONSUMED;
+        });
+        ViewCompat.requestApplyInsets(rootView);
+    }
+
+    private void requestInsetRefresh() {
+        View rootView = findViewById(android.R.id.content);
+        if (rootView != null) {
+            ViewCompat.requestApplyInsets(rootView);
+        }
+    }
+
+    private void markWebViewNativeInsetActive() {
+        if (this.bridge == null || this.bridge.getWebView() == null) {
+            return;
+        }
+        runOnUiThread(() -> {
+            WebView webView = this.bridge.getWebView();
+            if (webView != null) {
+                webView.evaluateJavascript(
+                    "(function(){var el=document.documentElement;if(el)el.classList.add('android-native-inset');})();",
+                    null
+                );
+            }
+        });
+    }
+
+    private void createPremiereNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                PREMIERE_CHANNEL_ID,
+                "Premiere Reminders",
+                NotificationManager.IMPORTANCE_DEFAULT
+            );
+            channel.setDescription("Day-before and opening-day reminders for upcoming cinema releases.");
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) {
+                manager.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    private boolean hasNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return true;
+        }
+        return ContextCompat.checkSelfPermission(
+            MainActivity.this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void dispatchNotificationPermissionResult(final String state) {
+        if (this.bridge == null || this.bridge.getWebView() == null) {
+            return;
+        }
+        final String safeState = "granted".equals(state) ? "granted" : "denied";
+        runOnUiThread(() -> {
+            WebView webView = this.bridge.getWebView();
+            if (webView != null) {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('fslite:android-notification-permission', { detail: { state: '" + safeState + "' } }));",
+                    null
+                );
+            }
+        });
+    }
+
+    @SuppressWarnings("deprecation")
+    private Vibrator getHardwareVibrator() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager manager = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (manager != null) {
+                    return manager.getDefaultVibrator();
+                }
+            }
+            return (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void performHardwareHaptic(String kind, String strength) {
+        final String safeKind = kind == null ? "tap" : kind;
+        final String safeStrength =
+            "light".equals(strength) || "strong".equals(strength) ? strength : "medium";
+
+        final boolean isLight = "light".equals(safeStrength);
+        final boolean isStrong = "strong".equals(safeStrength);
+
+        final Vibrator vibrator = getHardwareVibrator();
+        if (vibrator != null && vibrator.hasVibrator()) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if ("deselect".equals(safeKind)) {
+                        long[] timings = isLight
+                            ? new long[]{0, 10, 20, 8}
+                            : isStrong
+                                ? new long[]{0, 24, 30, 18}
+                                : new long[]{0, 16, 26, 12};
+                        int amp1 = isLight ? 85 : isStrong ? 225 : 155;
+                        int amp2 = isLight ? 60 : isStrong ? 175 : 115;
+                        vibrator.vibrate(VibrationEffect.createWaveform(timings, new int[]{0, amp1, 0, amp2}, -1));
+                        return;
+                    }
+                    if ("confirm".equals(safeKind)) {
+                        long[] timings = isLight
+                            ? new long[]{0, 14, 26, 18}
+                            : isStrong
+                                ? new long[]{0, 32, 36, 44}
+                                : new long[]{0, 22, 32, 30};
+                        int amp1 = isLight ? 105 : isStrong ? 235 : 170;
+                        int amp2 = isLight ? 130 : isStrong ? 255 : 210;
+                        vibrator.vibrate(VibrationEffect.createWaveform(timings, new int[]{0, amp1, 0, amp2}, -1));
+                        return;
+                    }
+                    if ("warning".equals(safeKind)) {
+                        long[] timings = isLight
+                            ? new long[]{0, 22, 34, 22}
+                            : isStrong
+                                ? new long[]{0, 48, 46, 48}
+                                : new long[]{0, 34, 40, 34};
+                        int amp = isLight ? 130 : isStrong ? 255 : 205;
+                        vibrator.vibrate(VibrationEffect.createWaveform(timings, new int[]{0, amp, 0, amp}, -1));
+                        return;
+                    }
+                    if ("select".equals(safeKind)) {
+                        long duration = isLight ? 16L : isStrong ? 38L : 26L;
+                        int amp = isLight ? 105 : isStrong ? 245 : 185;
+                        vibrator.vibrate(VibrationEffect.createOneShot(duration, amp));
+                        return;
+                    }
+
+                    long duration = isLight ? 11L : isStrong ? 28L : 18L;
+                    int amp = isLight ? 85 : isStrong ? 220 : 150;
+                    vibrator.vibrate(VibrationEffect.createOneShot(duration, amp));
+                    return;
+                } else {
+                    long duration = "warning".equals(safeKind)
+                        ? (isStrong ? 50L : 34L)
+                        : "select".equals(safeKind) || "confirm".equals(safeKind)
+                            ? (isLight ? 16L : isStrong ? 38L : 26L)
+                            : (isLight ? 12L : isStrong ? 28L : 18L);
+                    vibrator.vibrate(duration);
+                    return;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        final int constant;
+        if ("confirm".equals(safeKind) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            constant = HapticFeedbackConstants.CONFIRM;
+        } else if ("warning".equals(safeKind) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            constant = HapticFeedbackConstants.REJECT;
+        } else if ("select".equals(safeKind)) {
+            constant = HapticFeedbackConstants.KEYBOARD_TAP;
+        } else {
+            constant = HapticFeedbackConstants.VIRTUAL_KEY;
+        }
+        runOnUiThread(() -> {
+            View target =
+                (MainActivity.this.bridge != null && MainActivity.this.bridge.getWebView() != null)
+                    ? MainActivity.this.bridge.getWebView()
+                    : findViewById(android.R.id.content);
+            if (target != null) {
+                target.performHapticFeedback(
+                    constant,
+                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+                );
+            }
+        });
+    }
+
+    private final class AndroidAppBridge {
+        @JavascriptInterface
+        public String getSafeAreaInsetsJson() {
+            return "{\\"top\\":0,\\"bottom\\":0,\\"left\\":0,\\"right\\":0,\\"nativeInset\\":true}";
+        }
+
+        @JavascriptInterface
+        public void setSystemBarTheme(boolean isDark) {
+            applySystemBarAppearance(isDark);
+        }
+
+        @JavascriptInterface
+        public void triggerHaptic(String kind) {
+            performHardwareHaptic(kind, "medium");
+        }
+
+        @JavascriptInterface
+        public void triggerHapticWithStrength(String kind, String strength) {
+            performHardwareHaptic(kind, strength);
+        }
+
+        @JavascriptInterface
+        public boolean isFdroidBuild() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean hasLiveUpdater() {
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean hasPrivateCheckout() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean openPrivateCheckout(String url, String title, boolean isDark, String lang) {
+            return openPrivateCheckoutWithTimer(url, title, isDark, lang, 600);
+        }
+
+        @JavascriptInterface
+        public boolean openPrivateCheckoutWithTimer(
+            String url,
+            String title,
+            boolean isDark,
+            String lang,
+            int remainingSeconds
+        ) {
+            if (url == null || url.trim().isEmpty()) {
+                return false;
+            }
+            Uri parsed;
+            try {
+                parsed = Uri.parse(url.trim());
+            } catch (Exception e) {
+                return false;
+            }
+            String scheme = parsed.getScheme();
+            String host = parsed.getHost();
+            if (scheme == null || host == null) {
+                return false;
+            }
+            String lowerHost = host.toLowerCase(java.util.Locale.ROOT);
+            boolean isHttps = "https".equalsIgnoreCase(scheme);
+            boolean isFilmstadenHost =
+                "filmstaden.se".equals(lowerHost) || lowerHost.endsWith(".filmstaden.se");
+            if (!isHttps || !isFilmstadenHost) {
+                return false;
+            }
+
+            final String safeUrl = parsed.toString();
+            final String safeTitle =
+                (title == null || title.trim().isEmpty())
+                    ? "Filmstaden"
+                    : title.trim().substring(0, Math.min(title.trim().length(), 80));
+            final String safeLang = "sv".equalsIgnoreCase(lang) ? "sv" : "en";
+            final int safeSeconds = Math.max(60, Math.min(3600, remainingSeconds > 0 ? remainingSeconds : 600));
+
+            runOnUiThread(() -> {
+                Intent intent = new Intent(MainActivity.this, PrivateCheckoutActivity.class);
+                intent.putExtra(PrivateCheckoutActivity.EXTRA_URL, safeUrl);
+                intent.putExtra(PrivateCheckoutActivity.EXTRA_TITLE, safeTitle);
+                intent.putExtra(PrivateCheckoutActivity.EXTRA_IS_DARK, isDark);
+                intent.putExtra(PrivateCheckoutActivity.EXTRA_LANG, safeLang);
+                intent.putExtra(PrivateCheckoutActivity.EXTRA_SESSION_SECONDS, safeSeconds);
+                startActivity(intent);
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public String getNotificationPermission() {
+            return hasNotificationPermission() ? "granted" : "default";
+        }
+
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            if (hasNotificationPermission()) {
+                dispatchNotificationPermissionResult("granted");
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runOnUiThread(() -> ActivityCompat.requestPermissions(
+                    MainActivity.this,
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    NOTIFICATION_PERMISSION_REQUEST_CODE
+                ));
+            } else {
+                dispatchNotificationPermissionResult("granted");
+            }
+        }
+
+        @JavascriptInterface
+        public boolean showPremiereNotification(String tag, String title, String body) {
+            if (!hasNotificationPermission()) {
+                return false;
+            }
+            final String safeTitle = title == null ? "Filmstaden Lite" : title.trim().substring(0, Math.min(title.trim().length(), 140));
+            final String safeBody = body == null ? "" : body.trim().substring(0, Math.min(body.trim().length(), 280));
+            final int notifId = (tag == null || tag.isEmpty() ? safeTitle : tag).hashCode();
+
+            runOnUiThread(() -> {
+                NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (manager == null) {
+                    return;
+                }
+                Intent intent = new Intent(MainActivity.this, MainActivity.class);
+                intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    flags |= PendingIntent.FLAG_IMMUTABLE;
+                }
+                PendingIntent pendingIntent = PendingIntent.getActivity(MainActivity.this, notifId, intent, flags);
+
+                NotificationCompat.Builder builder = new NotificationCompat.Builder(MainActivity.this, PREMIERE_CHANNEL_ID)
+                    .setSmallIcon(getApplicationInfo().icon)
+                    .setContentTitle(safeTitle)
+                    .setContentText(safeBody)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(safeBody))
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setAutoCancel(true)
+                    .setContentIntent(pendingIntent);
+
+                manager.notify(notifId, builder.build());
+            });
+            return true;
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+        int requestCode,
+        @NonNull String[] permissions,
+        @NonNull int[] grantResults
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == CAMERA_PERMISSION_REQUEST_CODE && pendingCameraRequest != null) {
+            final PermissionRequest request = pendingCameraRequest;
+            pendingCameraRequest = null;
+            boolean granted =
+                grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            runOnUiThread(() -> {
+                if (granted) {
+                    request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                } else {
+                    request.deny();
+                }
+            });
+        } else if (requestCode == NOTIFICATION_PERMISSION_REQUEST_CODE) {
+            boolean granted =
+                grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            dispatchNotificationPermissionResult(granted ? "granted" : "denied");
+        }
+    }
+}
+`;
+fs.writeFileSync(mainActivityPath, isFdroidBuild ? fdroidMainActivityJava : mainActivityJava, 'utf8');
 
 const privateCheckoutJava = `package se.filmstaden.lite;
 
@@ -2209,4 +2872,6 @@ public class PrivateCheckoutActivity extends AppCompatActivity {
 `;
 fs.writeFileSync(checkoutActivityPath, privateCheckoutJava, 'utf8');
 
-console.log('Configured Android adaptive icons, manifest permissions, camera bridge, native premiere notifications, edge-to-edge safe areas, and isolated PrivateCheckoutActivity.');
+console.log(
+  `Configured Android (${isFdroidBuild ? 'F-Droid FOSS mode, self-updater disabled' : 'GitHub APK mode'}, versionName=${configuredVersionName}, versionCode=${configuredVersionCode}) with adaptive icons, dependenciesInfo disabled, manifest permissions, camera bridge, native premiere notifications, edge-to-edge safe areas, and isolated PrivateCheckoutActivity.`,
+);

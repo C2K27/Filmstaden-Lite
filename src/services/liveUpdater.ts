@@ -10,7 +10,7 @@ import {
   type LiveUpdateManifest,
   openApkDownloadUrl,
 } from './releases';
-import {isNativeAndroidApp} from './runtime';
+import {isFdroidBuild, isNativeAndroidApp} from './runtime';
 
 export type LiveUpdateStatus =
   | 'idle'
@@ -53,6 +53,9 @@ function getNativeLiveBridge(): NativeLiveUpdateBridge | null {
 }
 
 function readActiveVersion(): {activeVersion: string; isRunningLiveBundle: boolean} {
+  if (isFdroidBuild()) {
+    return {activeVersion: APP_VERSION, isRunningLiveBundle: false};
+  }
   const bridge = getNativeLiveBridge();
   if (bridge && typeof bridge.getLiveBundleVersion === 'function') {
     try {
@@ -67,6 +70,7 @@ function readActiveVersion(): {activeVersion: string; isRunningLiveBundle: boole
 }
 
 export function useLiveUpdater(): LiveUpdaterState {
+  const fdroid = isFdroidBuild();
   const initial = readActiveVersion();
   const [activeVersion] = useState(initial.activeVersion);
   const [isRunningLiveBundle] = useState(initial.isRunningLiveBundle);
@@ -84,6 +88,7 @@ export function useLiveUpdater(): LiveUpdaterState {
   const checkingRef = useRef(false);
 
   useEffect(() => {
+    if (fdroid) return;
     const bridge = getNativeLiveBridge();
     if (bridge && typeof bridge.markLiveBundleHealthy === 'function') {
       try {
@@ -108,10 +113,10 @@ export function useLiveUpdater(): LiveUpdaterState {
     return () => {
       window.removeEventListener('fslite:live-update-status', onNativeStatus);
     };
-  }, []);
+  }, [fdroid]);
 
   useEffect(() => {
-    if (isNativeAndroidApp()) return;
+    if (fdroid || isNativeAndroidApp()) return;
     try {
       const updateSW = registerSW({
         immediate: true,
@@ -129,10 +134,11 @@ export function useLiveUpdater(): LiveUpdaterState {
       swUpdateFnRef.current = updateSW;
     } catch {
     }
-  }, []);
+  }, [fdroid]);
 
   const checkForUpdates = useCallback(
     async (manual = false): Promise<boolean> => {
+      if (fdroid) return false;
       if (checkingRef.current) return false;
       checkingRef.current = true;
       if (manual) {
@@ -212,10 +218,11 @@ export function useLiveUpdater(): LiveUpdaterState {
         checkingRef.current = false;
       }
     },
-    [activeVersion],
+    [activeVersion, fdroid],
   );
 
   useEffect(() => {
+    if (fdroid) return;
     const timer = window.setTimeout(() => {
       void checkForUpdates(false);
     }, 3500);
@@ -244,9 +251,10 @@ export function useLiveUpdater(): LiveUpdaterState {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('online', handleOnline);
     };
-  }, [checkForUpdates]);
+  }, [checkForUpdates, fdroid]);
 
   const applyUpdate = useCallback(async () => {
+    if (fdroid) return;
     setErrorMessage(null);
 
     if (source === 'ota' && pendingManifestRef.current) {
@@ -281,7 +289,7 @@ export function useLiveUpdater(): LiveUpdaterState {
     } catch {
       window.location.reload();
     }
-  }, [source]);
+  }, [fdroid, source]);
 
   const dismissBanner = useCallback(() => {
     setDismissed(true);

@@ -1,0 +1,5 @@
+- Biografexklusiv svensk filmkatalog i 10 regioner plus Hela Sverige med aktuella föreställningstider och Europe/Stockholm-datum
+- Rena filmkort med åtgärder i kortfoten, IMDb-sortering och officiella biograftrailers
+- Cinema-Gate högkontrastläge för QR-biljetter och .ics-kalenderexport
+- F-Droid FOSS-bygge utan självuppdaterare, utan externa typsnittsanrop och utan Play DependencyInfoBlock
+- Valfri Monero-donation (XMR) med QR-kod, kopieringsknapp och plånbokslänk
