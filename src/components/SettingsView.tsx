@@ -249,7 +249,7 @@ export function SettingsView({
           initial={{opacity: 0, y: 10}}
           animate={{opacity: 1, y: 0}}
           transition={SETTINGS_CARD_SPRING}
-          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.14] p-4 sm:p-5 space-y-3.5 sm:space-y-4 transition-colors"
+          className="rounded-2xl glass-panel p-4 sm:p-5 space-y-3.5 sm:space-y-4 transition-colors"
         >
           <div className="flex items-start gap-3">
             <Globe className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
@@ -263,7 +263,7 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]">
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl glass-track">
             {(
               [
                 {id: 'system', label: t.settings.langSystem},
@@ -288,7 +288,7 @@ export function SettingsView({
                     <motion.span
                       layoutId="settings-lang-pill"
                       transition={SETTINGS_PILL_SPRING}
-                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#111113] ring-1 ring-black/10 dark:ring-white/10 shadow-xs"
+                      className="absolute inset-0 rounded-lg bg-white/95 dark:bg-white/[0.13] border border-black/[0.07] dark:border-white/[0.12] shadow-xs"
                     />
                   )}
                   <span className="relative z-10">{opt.label}</span>
@@ -302,7 +302,7 @@ export function SettingsView({
           initial={{opacity: 0, y: 10}}
           animate={{opacity: 1, y: 0}}
           transition={{...SETTINGS_CARD_SPRING, delay: 0.03}}
-          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.14] p-4 sm:p-5 space-y-3.5 sm:space-y-4 transition-colors"
+          className="rounded-2xl glass-panel p-4 sm:p-5 space-y-3.5 sm:space-y-4 transition-colors"
         >
           <div className="flex items-start gap-3">
             {isDark ? (
@@ -323,7 +323,7 @@ export function SettingsView({
           <div
             role="group"
             aria-label={t.settings.themeTitle}
-            className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]"
+            className="grid grid-cols-3 gap-1.5 p-1 rounded-xl glass-track"
           >
             {(
               [
@@ -349,7 +349,7 @@ export function SettingsView({
                     <motion.span
                       layoutId="settings-theme-pill"
                       transition={SETTINGS_PILL_SPRING}
-                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#111113] ring-1 ring-black/10 dark:ring-white/10 shadow-xs"
+                      className="absolute inset-0 rounded-lg bg-white/95 dark:bg-white/[0.13] border border-black/[0.07] dark:border-white/[0.12] shadow-xs"
                     />
                   )}
                   <span className="relative z-10">{opt.label}</span>
@@ -363,7 +363,7 @@ export function SettingsView({
           initial={{opacity: 0, y: 10}}
           animate={{opacity: 1, y: 0}}
           transition={{...SETTINGS_CARD_SPRING, delay: 0.05}}
-          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.14] dark:hover:border-white/[0.14] p-4 sm:p-5 space-y-4 transition-colors md:col-span-2"
+          className="rounded-2xl glass-panel p-4 sm:p-5 space-y-4 transition-colors md:col-span-2"
         >
           <div className="flex items-start gap-3">
             <Vibrate className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
@@ -384,7 +384,7 @@ export function SettingsView({
             <div
               role="group"
               aria-label={t.settings.hapticsLabel}
-              className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]"
+              className="grid grid-cols-3 gap-1.5 p-1 rounded-xl glass-track"
             >
               {(
                 [
@@ -416,7 +416,7 @@ export function SettingsView({
                       <motion.span
                         layoutId="settings-haptics-pill"
                         transition={SETTINGS_PILL_SPRING}
-                        className="absolute inset-0 rounded-lg bg-white dark:bg-[#111113] ring-1 ring-black/10 dark:ring-white/10 shadow-xs"
+                        className="absolute inset-0 rounded-lg bg-white/95 dark:bg-white/[0.13] border border-black/[0.07] dark:border-white/[0.12] shadow-xs"
                       />
                     )}
                     <span className="relative z-10">{opt.label}</span>
@@ -436,7 +436,7 @@ export function SettingsView({
                   type="button"
                   data-custom-haptic="true"
                   onClick={() => emitHaptic('confirm', prefs.hapticsStrength)}
-                  className="min-h-[34px] px-3 rounded-lg bg-black/[0.05] dark:bg-white/[0.07] hover:bg-black/[0.09] dark:hover:bg-white/[0.12] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                  className="min-h-[34px] px-3 rounded-lg glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
                 >
                   <Vibrate className="w-3.5 h-3.5 text-[#C81E2B]" />
                   <span>{t.settings.hapticsTestBtn}</span>
@@ -445,7 +445,7 @@ export function SettingsView({
               <div
                 role="group"
                 aria-label={t.settings.hapticsStrengthLabel}
-                className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]"
+                className="grid grid-cols-3 gap-1.5 p-1 rounded-xl glass-track"
               >
                 {(
                   [
@@ -475,7 +475,7 @@ export function SettingsView({
                         <motion.span
                           layoutId="settings-haptics-strength-pill"
                           transition={SETTINGS_PILL_SPRING}
-                          className="absolute inset-0 rounded-lg bg-white dark:bg-[#111113] ring-1 ring-black/10 dark:ring-white/10 shadow-xs"
+                          className="absolute inset-0 rounded-lg bg-white/95 dark:bg-white/[0.13] border border-black/[0.07] dark:border-white/[0.12] shadow-xs"
                         />
                       )}
                       <span className="relative z-10">{opt.label}</span>
@@ -531,7 +531,7 @@ export function SettingsView({
           </div>
         </motion.section>
 
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
+        <section className="rounded-2xl glass-panel p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
           <div className="flex items-start gap-3">
             <Clapperboard className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
             <div className="space-y-0.5 min-w-0">
@@ -556,7 +556,7 @@ export function SettingsView({
                   <span>@{prefs.letterboxdUsername}</span>
                   <ExternalLink className="w-3.5 h-3.5 text-[#71717A]" />
                 </a>
-                <p className="text-xs text-emerald-700 dark:text-emerald-400 tabular-nums">
+                <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] tabular-nums">
                   {letterboxdCount} {t.settings.letterboxdSyncedSuffix}
                 </p>
               </div>
@@ -566,7 +566,7 @@ export function SettingsView({
                   type="button"
                   disabled={!isOnline || letterboxdLoading}
                   onClick={() => onSyncLetterboxd(prefs.letterboxdUsername!)}
-                  className="min-h-[42px] px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  className="min-h-[42px] px-3.5 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${letterboxdLoading ? 'animate-spin' : ''}`} />
                   <span>{t.settings.letterboxdConnectBtn}</span>
@@ -577,7 +577,7 @@ export function SettingsView({
                     onDisconnectLetterboxd();
                     setLbDraft('');
                   }}
-                  className="min-h-[42px] px-3.5 rounded-xl border border-black/10 dark:border-white/10 text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
+                  className="min-h-[42px] px-3.5 rounded-xl glass-control text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
                 >
                   {t.settings.letterboxdDisconnectBtn}
                 </button>
@@ -590,12 +590,12 @@ export function SettingsView({
                 value={lbDraft}
                 onChange={(e) => setLbDraft(e.target.value)}
                 placeholder={t.settings.letterboxdPlaceholder}
-                className="flex-1 h-11 px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm text-[#141417] dark:text-[#F5F5F7] placeholder:text-[#71717A] focus:outline-none focus:border-[#C81E2B]"
+                className="flex-1 h-11 px-3.5 rounded-xl glass-control text-sm text-[#141417] dark:text-[#F5F5F7] placeholder:text-[#71717A] focus:outline-none focus:border-[#C81E2B]"
               />
               <button
                 type="submit"
                 disabled={!isOnline || letterboxdLoading || !lbDraft.trim()}
-                className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] px-4 rounded-xl btn-spatial-primary text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
                 {letterboxdLoading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -612,7 +612,7 @@ export function SettingsView({
           )}
         </section>
 
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
+        <section className="rounded-2xl glass-panel p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
           <div className="flex items-start gap-3">
             <Film className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
             <div>
@@ -625,7 +625,7 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]">
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl glass-track">
             {(
               [
                 {id: 'click', label: t.showtimes.trailerModeClick},
@@ -650,7 +650,7 @@ export function SettingsView({
                     <motion.span
                       layoutId="settings-trailer-pill"
                       transition={SETTINGS_PILL_SPRING}
-                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#111113] ring-1 ring-black/10 dark:ring-white/10 shadow-xs"
+                      className="absolute inset-0 rounded-lg bg-white/95 dark:bg-white/[0.13] border border-black/[0.07] dark:border-white/[0.12] shadow-xs"
                     />
                   )}
                   <span className="relative z-10">{opt.label}</span>
@@ -690,7 +690,7 @@ export function SettingsView({
           )}
         </section>
 
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
+        <section className="rounded-2xl glass-panel p-4 sm:p-5 space-y-3.5 sm:space-y-4 md:col-span-2">
           <div className="flex items-start gap-3">
             <Smartphone className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
             <div className="space-y-1">
@@ -705,7 +705,7 @@ export function SettingsView({
 
           <div className="space-y-3">
             {fdroid ? (
-              <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#141417] border border-black/[0.07] dark:border-white/[0.07] p-3.5 space-y-1">
+              <div className="rounded-xl glass-control p-3.5 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
                     Filmstaden Lite
@@ -721,8 +721,8 @@ export function SettingsView({
             ) : (
               <>
                 {isInstalled && (
-                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <p className="text-xs font-medium text-[#27272A] dark:text-[#D4D4D8] flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#C81E2B] dark:text-[#FF7A85] shrink-0" />
                     <span>{t.settings.installedNote}</span>
                   </p>
                 )}
@@ -732,7 +732,7 @@ export function SettingsView({
                     <button
                       type="button"
                       onClick={() => onInstallApp()}
-                      className="min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors cursor-pointer"
+                      className="min-h-[46px] px-4 rounded-xl btn-spatial-primary text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
                     >
                       <Download className="w-4 h-4 shrink-0" />
                       <span>{t.settings.installBtn}</span>
@@ -744,8 +744,8 @@ export function SettingsView({
                     onClick={() => setShowReleaseModal(true)}
                     className={`min-h-[46px] px-4 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
                       !isInstalled && isInstallable
-                        ? 'bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7]'
-                        : 'bg-[#C81E2B] hover:bg-[#B01824] text-white'
+                        ? 'glass-control hover:border-[#C81E2B]/55 text-[#141417] dark:text-[#F5F5F7]'
+                        : 'btn-spatial-primary'
                     }`}
                   >
                     <Smartphone className="w-4 h-4 shrink-0" />
@@ -759,7 +759,7 @@ export function SettingsView({
                       rel="noopener noreferrer"
                       download="Filmstaden-Lite.apk"
                       onClick={(e) => handleApkDownloadClick(e, GITHUB_LATEST_APK_URL)}
-                      className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+                      className="min-h-[46px] px-4 rounded-xl glass-control hover:border-[#C81E2B]/55 text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
                     >
                       <Download className="w-4 h-4 text-[#C81E2B] shrink-0" />
                       <span>
@@ -772,7 +772,7 @@ export function SettingsView({
                     <button
                       type="button"
                       onClick={() => setShowIOSGuide(true)}
-                      className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] whitespace-nowrap transition-colors cursor-pointer"
+                      className="min-h-[46px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap transition-colors cursor-pointer"
                     >
                       {t.settings.installIosBtn}
                     </button>
@@ -855,7 +855,7 @@ export function SettingsView({
           </div>
         </section>
 
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-4 sm:space-y-5">
+        <section className="rounded-2xl glass-panel p-4 sm:p-5 space-y-4 sm:space-y-5">
           <div className="flex items-start gap-3">
             <Shield className="w-5 h-5 text-[#C81E2B] shrink-0 mt-0.5" />
             <div>
@@ -908,7 +908,7 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={handleRemovePin}
-                className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] transition-colors cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] transition-colors cursor-pointer"
               >
                 {t.settings.removePinBtn}
               </button>
@@ -924,11 +924,11 @@ export function SettingsView({
                     setPinError(null);
                   }}
                   placeholder={t.settings.pinPlaceholder}
-                  className="w-28 h-11 px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono text-center tracking-widest text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                  className="w-28 h-11 px-3 rounded-xl glass-control text-sm font-mono text-center tracking-widest text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
                 />
                 <button
                   type="submit"
-                  className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-xs font-medium transition-colors cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-xl btn-spatial-primary text-xs font-medium cursor-pointer"
                 >
                   {t.settings.setPinBtn}
                 </button>
@@ -938,7 +938,7 @@ export function SettingsView({
           </div>
         </section>
 
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 flex flex-col justify-between gap-4 sm:gap-5">
+        <section className="rounded-2xl glass-panel p-4 sm:p-5 flex flex-col justify-between gap-4 sm:gap-5">
           <div className="space-y-4">
             <div>
               <h2 className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
@@ -958,7 +958,7 @@ export function SettingsView({
                   </p>
                 </div>
                 {premiereRemindersCount > 0 && (
-                  <span className="text-xs font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">
+                  <span className="text-xs font-mono tabular-nums text-[#C81E2B] dark:text-[#FF7A85] font-medium">
                     {premiereRemindersCount} {t.settings.remindersActiveSuffix}
                   </span>
                 )}
@@ -978,7 +978,7 @@ export function SettingsView({
                     type="button"
                     whileTap={{scale: 0.97, transition: SETTINGS_PRESS_SPRING}}
                     onClick={() => onRequestNotificationPermission()}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="min-h-[40px] px-3.5 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Bell className="w-3.5 h-3.5 text-[#C81E2B]" />
                     <span>{t.settings.remindersEnableBtn}</span>
@@ -990,7 +990,7 @@ export function SettingsView({
                     type="button"
                     whileTap={{scale: 0.97, transition: SETTINGS_PRESS_SPRING}}
                     onClick={onClearPremiereReminders}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-black/10 dark:border-white/10 text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
+                    className="min-h-[40px] px-3.5 rounded-xl glass-control text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
                   >
                     {t.settings.remindersClearBtn}
                   </motion.button>
@@ -1014,7 +1014,7 @@ export function SettingsView({
           </motion.button>
         </section>
 
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 space-y-2.5 sm:space-y-3 md:col-span-2">
+        <section className="rounded-2xl glass-panel p-4 sm:p-5 space-y-2.5 sm:space-y-3 md:col-span-2">
           <div className="flex items-center gap-2">
             <Info className="w-5 h-5 text-[#C81E2B] shrink-0" />
             <h2 className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
@@ -1028,7 +1028,7 @@ export function SettingsView({
           </ul>
         </section>
 
-        <section className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-5 md:col-span-2 space-y-4">
+        <section className="rounded-2xl glass-panel p-4 sm:p-5 md:col-span-2 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
             <div className="flex items-start gap-3">
               <MoneroEmblem className="w-5 h-5 shrink-0 mt-0.5" />
@@ -1050,7 +1050,7 @@ export function SettingsView({
                 setShowMoneroSupport((prev) => !prev);
               }}
               aria-expanded={showMoneroSupport}
-              className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#FF6600]/60 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className="min-h-[44px] px-4 rounded-xl glass-control hover:border-[#FF6600]/60 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
               {showMoneroSupport ? (
                 <EyeOff className="w-4 h-4 text-[#71717A] shrink-0" />
@@ -1080,7 +1080,7 @@ export function SettingsView({
                   {t.settings.supportAddressLabel}
                 </p>
 
-                <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.07] dark:border-white/[0.07] p-3">
+                <div className="rounded-xl glass-control p-3">
                   <p className="font-mono text-xs leading-relaxed break-all select-all text-[#141417] dark:text-[#F5F5F7]">
                     {MONERO_DONATION_ADDRESS}
                   </p>
@@ -1093,7 +1093,7 @@ export function SettingsView({
                     onClick={handleCopyMoneroAddress}
                     className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       moneroCopied
-                        ? 'bg-emerald-600 text-white'
+                        ? 'btn-spatial-primary'
                         : 'bg-[#141417] dark:bg-[#F5F5F7] text-white dark:text-[#141417] hover:opacity-90'
                     }`}
                   >
@@ -1109,7 +1109,7 @@ export function SettingsView({
 
                   <a
                     href={MONERO_DONATION_URI}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 hover:border-[#FF6600]/60 text-xs font-semibold text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+                    className="min-h-[44px] px-4 rounded-xl glass-control hover:border-[#FF6600]/60 text-xs font-semibold text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
                   >
                     <ExternalLink className="w-3.5 h-3.5 text-[#FF6600] shrink-0" />
                     <span>{t.settings.supportOpenWalletBtn}</span>
@@ -1128,7 +1128,7 @@ export function SettingsView({
             animate={{opacity: 1}}
             exit={{opacity: 0}}
             transition={{duration: 0.16}}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop p-4"
             onClick={() => setShowIOSGuide(false)}
           >
             <motion.div
@@ -1139,7 +1139,7 @@ export function SettingsView({
               exit={{opacity: 0, y: 10, scale: 0.96}}
               transition={SETTINGS_CARD_SPRING}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 p-5 sm:p-6 space-y-4"
+              className="w-full max-w-sm max-h-[88dvh] overflow-y-auto rounded-2xl glass-sheet p-5 sm:p-6 space-y-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-bold text-[#141417] dark:text-[#F5F5F7]">

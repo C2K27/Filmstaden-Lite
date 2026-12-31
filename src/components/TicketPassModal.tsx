@@ -1,4 +1,5 @@
 import {CheckCircle2, Clock, Lock, Maximize2, Minimize2, Sun, X} from 'lucide-react';
+import {motion} from 'motion/react';
 import {type FormEvent, useCallback, useEffect, useRef, useState} from 'react';
 import {formatFullDate, type TranslationBundle} from '../i18n/translations';
 import {formatTicketShowtimeCountdown} from '../services/countdown';
@@ -207,7 +208,7 @@ export function TicketPassModal({
               {formatFullDate(ticket.dateISO, lang)} · {ticket.time}
             </p>
             {countdown && (
-              <p className="text-xs font-mono tabular-nums font-semibold text-emerald-400">
+              <p className="text-xs font-mono tabular-nums font-semibold text-white">
                 {countdown.label}
               </p>
             )}
@@ -231,16 +232,22 @@ export function TicketPassModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-3.5 sm:px-4 pt-[calc(0.75rem+var(--app-safe-top))] pb-[calc(0.75rem+var(--app-safe-bottom))]"
+    <motion.div
+      initial={{opacity: 0}}
+      animate={{opacity: 1}}
+      transition={{duration: 0.16}}
+      className="fixed inset-0 z-50 flex items-center justify-center glass-backdrop px-3.5 sm:px-4 pt-[calc(0.75rem+var(--app-safe-top))] pb-[calc(0.75rem+var(--app-safe-bottom))]"
       onClick={onClose}
     >
-      <div
+      <motion.div
         role="dialog"
         aria-modal="true"
         aria-label={t.tickets.passTitle}
+        initial={{opacity: 0, y: 18, scale: 0.97}}
+        animate={{opacity: 1, y: 0, scale: 1}}
+        transition={{type: 'spring', stiffness: 420, damping: 32, mass: 0.85}}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm max-h-[88dvh] flex flex-col rounded-3xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 overflow-hidden shadow-2xl"
+        className="w-full max-w-sm max-h-[88dvh] flex flex-col rounded-3xl glass-sheet overflow-hidden shadow-2xl"
       >
 
         <div className="px-5 py-3.5 sm:py-4 bg-[#C81E2B] text-white flex items-center justify-between gap-2 shrink-0">
@@ -283,14 +290,14 @@ export function TicketPassModal({
                 }}
                 placeholder="••••"
                 autoFocus
-                className="w-36 h-12 mx-auto block text-center font-mono text-xl tracking-[0.4em] rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/15 dark:border-white/15 text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                className="w-36 h-12 mx-auto block text-center font-mono text-xl tracking-[0.4em] rounded-xl glass-control text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
               />
               {pinError && (
                 <p className="text-xs text-red-600 dark:text-red-400">{t.tickets.pinInvalid}</p>
               )}
               <button
                 type="submit"
-                className="w-full min-h-[46px] rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium transition-colors cursor-pointer"
+                className="w-full min-h-[46px] rounded-xl btn-spatial-primary text-sm font-medium cursor-pointer"
               >
                 {t.tickets.unlockBtn}
               </button>
@@ -356,7 +363,7 @@ export function TicketPassModal({
                       <span>{countdown.label}</span>
                     </span>
                   )}
-                  <span className="font-medium text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1">
+                  <span className="font-medium text-[#52525B] dark:text-[#A1A1AA] inline-flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                     <span>{t.offline.readyLabel}</span>
                   </span>
@@ -377,10 +384,10 @@ export function TicketPassModal({
                   <button
                     type="button"
                     onClick={toggleWakeLock}
-                    className={`w-full min-h-[44px] px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer ${
+                    className={`w-full min-h-[44px] px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                       wakeActive
-                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300'
-                        : 'bg-[#F6F6F8] dark:bg-[#242429] border-transparent text-[#141417] dark:text-[#F5F5F7]'
+                        ? 'bg-amber-500/15 border border-amber-500/40 text-amber-700 dark:text-amber-300'
+                        : 'glass-control text-[#141417] dark:text-[#F5F5F7]'
                     }`}
                   >
                     <Sun className="w-4 h-4 shrink-0" />
@@ -394,7 +401,7 @@ export function TicketPassModal({
             </>
           )}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

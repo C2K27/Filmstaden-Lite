@@ -13,6 +13,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import {motion} from 'motion/react';
 import {type FormEvent, useCallback, useEffect, useRef, useState} from 'react';
 import {toLocalISODate, type TranslationBundle} from '../i18n/translations';
 import {
@@ -362,19 +363,25 @@ export function LiveQrScannerModal({
   const isLiveViewVisible = phase === 'starting' || phase === 'scanning';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm p-0 md:p-4"
+    <motion.div
+      initial={{opacity: 0}}
+      animate={{opacity: 1}}
+      transition={{duration: 0.16}}
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center glass-backdrop p-0 md:p-4"
       onClick={() => {
         stopCamera();
         onClose();
       }}
     >
-      <div
+      <motion.div
         role="dialog"
         aria-modal="true"
         aria-label={t.tickets.liveScannerTitle}
+        initial={{opacity: 0, y: 24, scale: 0.98}}
+        animate={{opacity: 1, y: 0, scale: 1}}
+        transition={{type: 'spring', stiffness: 420, damping: 32, mass: 0.85}}
         onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-3.5 sm:space-y-4"
+        className="w-full md:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl glass-sheet p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-3.5 sm:space-y-4"
       >
         <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto md:hidden" />
 
@@ -389,7 +396,7 @@ export function LiveQrScannerModal({
                 <>
                   {' '}
                   <span aria-hidden="true">·</span>{' '}
-                  <span className="font-mono tabular-nums font-medium text-emerald-700 dark:text-emerald-400">
+                  <span className="font-mono tabular-nums font-medium text-[#141417] dark:text-[#F5F5F7]">
                     {sessionCount} {t.tickets.liveScannerBatchCount}
                   </span>
                 </>
@@ -409,7 +416,7 @@ export function LiveQrScannerModal({
           </button>
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-3 rounded-xl glass-panel px-3.5 py-2.5">
           <div className="flex items-center gap-2 text-xs font-medium text-[#141417] dark:text-[#F5F5F7]">
             <Zap
               className={`w-4 h-4 shrink-0 ${
@@ -529,10 +536,10 @@ export function LiveQrScannerModal({
 
         {phase === 'saved' && lastSavedTicket && (
           <div className="space-y-4">
-            <div className="rounded-2xl bg-[#F6F6F8] dark:bg-[#242429] p-4 sm:p-5 flex items-start justify-between gap-4">
+            <div className="rounded-2xl glass-panel p-4 sm:p-5 flex items-start justify-between gap-4">
               <div className="min-w-0 space-y-2">
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-[#C81E2B] dark:text-[#FF7A85]" />
                   <span>{t.tickets.liveScannerSavedTitle}</span>
                 </div>
 
@@ -598,7 +605,7 @@ export function LiveQrScannerModal({
               <button
                 type="button"
                 onClick={() => startScanner(activeDeviceId)}
-                className="min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] px-4 rounded-xl btn-spatial-primary text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <Camera className="w-4 h-4 shrink-0" />
                 <span>{t.tickets.liveScannerScanNext}</span>
@@ -611,7 +618,7 @@ export function LiveQrScannerModal({
                   onClose();
                   onEditTicket(lastSavedTicket);
                 }}
-                className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <Pencil className="w-4 h-4 shrink-0" />
                 <span>{t.tickets.liveScannerEditDetails}</span>
@@ -624,7 +631,7 @@ export function LiveQrScannerModal({
                   onClose();
                   onOpenPass(lastSavedTicket);
                 }}
-                className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <QrCode className="w-4 h-4 shrink-0" />
                 <span>{t.tickets.liveScannerOpenPass}</span>
@@ -635,10 +642,10 @@ export function LiveQrScannerModal({
 
         {phase === 'review' && capturedData && (
           <form onSubmit={handleSaveReviewForm} className="space-y-4">
-            <div className="rounded-2xl bg-[#F6F6F8] dark:bg-[#242429] p-4 flex items-center justify-between gap-4">
+            <div className="rounded-2xl glass-panel p-4 flex items-center justify-between gap-4">
               <div className="min-w-0 space-y-1">
-                <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-[#C81E2B] dark:text-[#FF7A85]" />
                   <span>{t.tickets.liveScannerCapturedTitle}</span>
                 </p>
                 <p className="text-xs font-mono text-[#141417] dark:text-[#F5F5F7] break-all">
@@ -665,7 +672,7 @@ export function LiveQrScannerModal({
                   value={movieTitle}
                   onChange={(e) => setMovieTitle(e.target.value)}
                   placeholder={t.tickets.liveScannerDefaultMovie}
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                  className="w-full h-11 px-3.5 rounded-xl glass-control text-sm text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
                 />
               </label>
 
@@ -679,7 +686,7 @@ export function LiveQrScannerModal({
                   value={theaterName}
                   onChange={(e) => setTheaterName(e.target.value)}
                   placeholder={t.tickets.fieldTheaterPlaceholder}
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                  className="w-full h-11 px-3.5 rounded-xl glass-control text-sm text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
                 />
                 <datalist id="fslite-verified-theaters">
                   {theaters.map((th) => (
@@ -696,7 +703,7 @@ export function LiveQrScannerModal({
                   type="date"
                   value={dateISO}
                   onChange={(e) => setDateISO(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                  className="w-full h-11 px-3 rounded-xl glass-control text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
                 />
               </label>
 
@@ -708,7 +715,7 @@ export function LiveQrScannerModal({
                   type="time"
                   value={time}
                   onChange={(e) => setTime(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                  className="w-full h-11 px-3 rounded-xl glass-control text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
                 />
               </label>
 
@@ -722,7 +729,7 @@ export function LiveQrScannerModal({
                     value={hall}
                     onChange={(e) => setHall(e.target.value)}
                     placeholder="1"
-                    className="w-full h-11 px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                    className="w-full h-11 px-3 rounded-xl glass-control text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
                   />
                 </label>
                 <label className="block space-y-1">
@@ -734,7 +741,7 @@ export function LiveQrScannerModal({
                     value={row}
                     onChange={(e) => setRow(e.target.value)}
                     placeholder="6"
-                    className="w-full h-11 px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                    className="w-full h-11 px-3 rounded-xl glass-control text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
                   />
                 </label>
                 <label className="block space-y-1">
@@ -746,7 +753,7 @@ export function LiveQrScannerModal({
                     value={seat}
                     onChange={(e) => setSeat(e.target.value)}
                     placeholder="14"
-                    className="w-full h-11 px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                    className="w-full h-11 px-3 rounded-xl glass-control text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
                   />
                 </label>
               </div>
@@ -756,14 +763,14 @@ export function LiveQrScannerModal({
               <button
                 type="button"
                 onClick={() => startScanner(activeDeviceId)}
-                className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>{t.tickets.liveScannerScanNext}</span>
               </button>
               <button
                 type="submit"
-                className="flex-1 min-h-[46px] px-5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium transition-colors whitespace-nowrap cursor-pointer"
+                className="flex-1 min-h-[46px] px-5 rounded-xl btn-spatial-primary text-sm font-medium whitespace-nowrap cursor-pointer"
               >
                 {t.tickets.liveScannerSaveNow}
               </button>
@@ -794,7 +801,7 @@ export function LiveQrScannerModal({
                   onClose();
                   onOpenPass(duplicateTicket);
                 }}
-                className="min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] px-4 rounded-xl btn-spatial-primary text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <QrCode className="w-4 h-4 shrink-0" />
                 <span>{t.tickets.liveScannerOpenExisting}</span>
@@ -803,7 +810,7 @@ export function LiveQrScannerModal({
               <button
                 type="button"
                 onClick={() => startScanner(activeDeviceId)}
-                className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <Camera className="w-4 h-4 shrink-0" />
                 <span>{t.tickets.liveScannerScanNext}</span>
@@ -812,7 +819,7 @@ export function LiveQrScannerModal({
               <button
                 type="button"
                 onClick={handleSaveDuplicateAnyway}
-                className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                className="min-h-[46px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <span>{t.tickets.liveScannerSaveAnyway}</span>
               </button>
@@ -821,7 +828,7 @@ export function LiveQrScannerModal({
         )}
 
         {phase === 'error' && (
-          <div className="rounded-2xl bg-[#F6F6F8] dark:bg-[#242429] p-5 text-center space-y-4">
+          <div className="rounded-2xl glass-panel p-5 text-center space-y-4">
             <div className="w-11 h-11 rounded-2xl bg-red-500/12 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
               <AlertCircle className="w-5 h-5" />
             </div>
@@ -832,7 +839,7 @@ export function LiveQrScannerModal({
               <button
                 type="button"
                 onClick={() => startScanner(activeDeviceId)}
-                className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl btn-spatial-primary text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4 shrink-0" />
                 <span>{t.tickets.liveScannerRetry}</span>
@@ -843,7 +850,7 @@ export function LiveQrScannerModal({
                   stopCamera();
                   onSwitchToFileImport();
                 }}
-                className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <FileUp className="w-4 h-4 shrink-0" />
                 <span>{t.tickets.liveScannerImportPhoto}</span>
@@ -851,7 +858,7 @@ export function LiveQrScannerModal({
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

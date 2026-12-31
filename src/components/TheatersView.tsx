@@ -174,11 +174,11 @@ export function TheatersView({
 
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.07] dark:border-white/[0.07] overflow-x-auto no-scrollbar max-w-full">
+          <div className="flex items-center gap-1 p-1 rounded-2xl glass-panel overflow-x-auto no-scrollbar max-w-full">
             <button
               type="button"
               onClick={() => setCityFilter('all')}
-              className={`relative min-h-[40px] px-3.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`relative min-h-[40px] px-3.5 rounded-xl text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 cityFilter === 'all'
                   ? 'text-white'
                   : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
@@ -188,7 +188,7 @@ export function TheatersView({
                 <motion.span
                   layoutId="theaters-city-active"
                   transition={{type: 'spring', stiffness: 440, damping: 34}}
-                  className="absolute inset-0 rounded-lg bg-[#C81E2B]"
+                  className="absolute inset-0 rounded-xl bg-[#C81E2B] shadow-[0_6px_16px_-6px_rgba(200,30,43,0.7)]"
                 />
               )}
               <span className="relative z-10">{t.theaters.allCities}</span>
@@ -200,7 +200,7 @@ export function TheatersView({
                   key={city.id}
                   type="button"
                   onClick={() => setCityFilter(city.id)}
-                  className={`relative min-h-[40px] px-3.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`relative min-h-[40px] px-3.5 rounded-xl text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     active
                       ? 'text-white'
                       : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
@@ -210,7 +210,7 @@ export function TheatersView({
                     <motion.span
                       layoutId="theaters-city-active"
                       transition={{type: 'spring', stiffness: 440, damping: 34}}
-                      className="absolute inset-0 rounded-lg bg-[#C81E2B]"
+                      className="absolute inset-0 rounded-xl bg-[#C81E2B] shadow-[0_6px_16px_-6px_rgba(200,30,43,0.7)]"
                     />
                   )}
                   <span className="relative z-10">{city.label[lang]}</span>
@@ -229,7 +229,7 @@ export function TheatersView({
             className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60 ${
               nearestEnabled
                 ? 'bg-[#C81E2B]/12 border-[#C81E2B]/45 text-[#B71C1C] dark:text-[#FF7A85]'
-                : 'bg-white dark:bg-[#1B1B1F] border-black/10 dark:border-white/10 text-[#141417] dark:text-[#F5F5F7] hover:border-black/25 dark:hover:border-white/25'
+                : 'glass-control text-[#141417] dark:text-[#F5F5F7]'
             }`}
           >
             {locating ? (
@@ -253,7 +253,7 @@ export function TheatersView({
             className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               favoritesOnly
                 ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300'
-                : 'bg-white dark:bg-[#1B1B1F] border-black/10 dark:border-white/10 text-[#52525B] dark:text-[#A1A1AA] hover:border-black/25 dark:hover:border-white/25'
+                : 'glass-control text-[#52525B] dark:text-[#A1A1AA]'
             }`}
           >
             <Star className={`w-4 h-4 ${favoritesOnly ? 'fill-amber-400 text-amber-400' : ''}`} />
@@ -277,7 +277,7 @@ export function TheatersView({
           initial={{opacity: 0, y: 10, scale: 0.985}}
           animate={{opacity: 1, y: 0, scale: 1}}
           transition={THEATER_CARD_SPRING}
-          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-8 text-center space-y-2"
+          className="rounded-2xl glass-panel p-8 text-center space-y-2"
         >
           <p className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
             {t.theaters.noFavoritesTitle}
@@ -301,8 +301,8 @@ export function TheatersView({
                   exit={{opacity: 0, scale: 0.96, transition: {duration: 0.12}}}
                   transition={{...THEATER_CARD_SPRING, delay: Math.min(idx * 0.025, 0.18)}}
                   whileHover={{y: -3, transition: THEATER_HOVER_SPRING}}
-                  whileTap={{scale: 0.975, transition: THEATER_PRESS_SPRING}}
-                  className="group rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/45 dark:hover:border-[#FF7A85]/40 active:border-[#C81E2B]/65 dark:active:border-[#FF7A85]/55 active:bg-[#C81E2B]/[0.025] dark:active:bg-white/[0.035] hover:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.18)] dark:hover:shadow-[0_14px_32px_-12px_rgba(0,0,0,0.68)] p-4 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 transition-[border-color,box-shadow,background-color] duration-200"
+                  whileTap={{scale: 0.985, transition: THEATER_PRESS_SPRING}}
+                  className="group rounded-2xl glass-panel glass-panel-interactive p-4 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4"
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-3">
@@ -358,7 +358,7 @@ export function TheatersView({
                       whileHover={{x: 1.5, transition: THEATER_HOVER_SPRING}}
                       whileTap={{scale: 0.97, transition: THEATER_PRESS_SPRING}}
                       onClick={() => onOpenTheaterShowtimes(theater)}
-                      className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="min-h-[44px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <span>{t.theaters.viewShowtimes}</span>
                       <ArrowRight className="w-4 h-4 text-[#C81E2B]" />

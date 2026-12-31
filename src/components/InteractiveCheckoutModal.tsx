@@ -439,7 +439,7 @@ export function InteractiveCheckoutModal({
           exit={{opacity: 0}}
           transition={{duration: 0.18}}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/65 backdrop-blur-sm p-0 md:p-4"
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center glass-backdrop p-0 md:p-4"
         >
           <motion.div
             key="checkout-sheet"
@@ -451,7 +451,7 @@ export function InteractiveCheckoutModal({
             exit={{opacity: 0, y: 28, scale: 0.98}}
             transition={SHEET_SPRING}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full md:max-w-2xl max-h-[92dvh] md:max-h-[90dvh] flex flex-col overflow-hidden rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#161619] border-t md:border border-black/10 dark:border-white/10 shadow-2xl"
+            className="relative w-full md:max-w-2xl max-h-[92dvh] md:max-h-[90dvh] flex flex-col overflow-hidden rounded-t-3xl md:rounded-2xl glass-sheet shadow-2xl"
           >
 
             <div className="pt-2.5 pb-1 md:hidden flex justify-center shrink-0">
@@ -503,9 +503,11 @@ export function InteractiveCheckoutModal({
                     <div className="inline-flex items-center gap-1.5 font-mono tabular-nums text-sm font-semibold">
                       <Clock
                         className={`w-3.5 h-3.5 shrink-0 ${
-                          isWarning || isExpired
-                            ? 'animate-pulse'
-                            : 'text-[#C81E2B] dark:text-[#FF7A85]'
+                          isExpired
+                            ? 'text-red-600 dark:text-red-400'
+                            : isWarning
+                              ? 'text-amber-600 dark:text-amber-300'
+                              : 'text-[#C81E2B] dark:text-[#FF7A85]'
                         }`}
                       />
                       <span>{formatTimer(remainingSeconds)}</span>
@@ -577,7 +579,7 @@ export function InteractiveCheckoutModal({
                         data-custom-haptic="true"
                         whileTap={{scale: 0.97, transition: SEAT_TAP_SPRING}}
                         onClick={handleRestartSession}
-                        className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl btn-spatial-primary text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <RotateCcw className="w-4 h-4" />
                         <span>{t.checkout.restartSessionBtn}</span>
@@ -585,7 +587,7 @@ export function InteractiveCheckoutModal({
                       <button
                         type="button"
                         onClick={onClose}
-                        className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-black/[0.05] dark:bg-white/[0.08] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] cursor-pointer"
+                        className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] cursor-pointer"
                       >
                         {t.settings.closeBtn}
                       </button>
@@ -610,7 +612,7 @@ export function InteractiveCheckoutModal({
                         <select
                           value={selectedTheaterId}
                           onChange={(e) => handleChangeTheater(e.target.value)}
-                          className="w-full min-h-[42px] px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#222227] border border-black/10 dark:border-white/10 text-sm text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C81E2B]"
+                          className="w-full min-h-[42px] px-3 rounded-xl glass-control text-sm text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C81E2B]"
                         >
                           {theaters.map((th) => (
                             <option key={th.id} value={th.id}>
@@ -624,7 +626,7 @@ export function InteractiveCheckoutModal({
                         <span className="text-xs font-medium text-[#52525B] dark:text-[#A1A1AA]">
                           {t.checkout.formatLabel} · {t.checkout.hallLabel} {hallNumber}
                         </span>
-                        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F6F6F8] dark:bg-[#222227] border border-black/[0.07] dark:border-white/[0.08] overflow-x-auto no-scrollbar">
+                        <div className="flex items-center gap-1 p-1 rounded-xl glass-track overflow-x-auto no-scrollbar">
                           {availableFormats.map((fmt) => {
                             const active = selectedFormat === fmt;
                             return (
@@ -656,10 +658,10 @@ export function InteractiveCheckoutModal({
                               type="button"
                               whileTap={{scale: 0.94, transition: SEAT_TAP_SPRING}}
                               onClick={() => setSelectedTime(slot)}
-                              className={`min-h-[38px] px-3 rounded-xl font-mono tabular-nums text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                              className={`min-h-[38px] px-3 rounded-xl font-mono tabular-nums text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                                 active
-                                  ? 'bg-[#C81E2B] border-[#C81E2B] text-white'
-                                  : 'bg-[#F6F6F8] dark:bg-[#222227] border-black/10 dark:border-white/10 text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B]/50'
+                                  ? 'btn-spatial-primary'
+                                  : 'glass-control text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B]/50'
                               }`}
                             >
                               {slot}
@@ -818,7 +820,7 @@ export function InteractiveCheckoutModal({
                       </button>
                     </div>
 
-                    <div className="rounded-2xl bg-[#F6F6F8] dark:bg-[#1E1E23] border border-black/[0.08] dark:border-white/[0.08] p-4 space-y-3">
+                    <div className="rounded-2xl glass-panel p-4 space-y-3">
                       <div className="space-y-0.5">
                         <p className="text-base font-bold text-[#141417] dark:text-[#F5F5F7]">
                           {context.movieTitle}
@@ -866,7 +868,7 @@ export function InteractiveCheckoutModal({
                       </div>
                     </div>
 
-                    <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.03] border border-black/[0.07] dark:border-white/[0.07] p-3.5 space-y-2 text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
+                    <div className="rounded-2xl glass-panel p-3.5 space-y-2 text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
                       <p className="flex items-start gap-2 text-[#141417] dark:text-[#E4E4E7]">
                         <ShieldCheck className="w-4 h-4 text-[#C81E2B] dark:text-[#FF7A85] shrink-0 mt-0.5" />
                         <span>
@@ -885,7 +887,7 @@ export function InteractiveCheckoutModal({
             </div>
 
             {!isExpired && (
-              <div className="px-4 sm:px-6 pt-3 sheet-pb-safe md:pb-5 border-t border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#161619]/95 backdrop-blur-md shrink-0">
+              <div className="px-4 sm:px-6 pt-3 sheet-pb-safe md:pb-5 border-t border-black/[0.08] dark:border-white/[0.08] bg-white/75 dark:bg-[#16161B]/75 backdrop-blur-md shrink-0">
                 {step === 'seats' ? (
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-3 text-xs">
@@ -925,7 +927,7 @@ export function InteractiveCheckoutModal({
                       onClick={goToReview}
                       className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
                         selectedSeats.length > 0
-                          ? 'bg-[#C81E2B] hover:bg-[#B01824] text-white cursor-pointer'
+                          ? 'btn-spatial-primary cursor-pointer'
                           : 'bg-black/[0.07] dark:bg-white/[0.08] text-[#71717A] cursor-not-allowed'
                       }`}
                     >
@@ -945,7 +947,7 @@ export function InteractiveCheckoutModal({
                         data-custom-haptic="true"
                         whileTap={{scale: 0.98, transition: SEAT_TAP_SPRING}}
                         onClick={handlePayAndroidPrivateClick}
-                        className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        className="w-full min-h-[48px] px-4 rounded-xl btn-spatial-primary text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <ShieldCheck className="w-4 h-4 shrink-0" />
                         <span>{t.checkout.payOfficialBtn}</span>
@@ -958,7 +960,7 @@ export function InteractiveCheckoutModal({
                         data-custom-haptic="true"
                         whileTap={{scale: 0.98, transition: SEAT_TAP_SPRING}}
                         onClick={handlePayOfficialClick}
-                        className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                        className="w-full min-h-[48px] px-4 rounded-xl btn-spatial-primary text-sm font-semibold flex items-center justify-center gap-2"
                       >
                         <span>{t.checkout.payOfficialBtn}</span>
                         <ExternalLink className="w-4 h-4 shrink-0" />
@@ -968,7 +970,7 @@ export function InteractiveCheckoutModal({
                       type="button"
                       whileTap={{scale: 0.98, transition: SEAT_TAP_SPRING}}
                       onClick={handleImportRealTicket}
-                      className="w-full min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      className="w-full min-h-[46px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Ticket className="w-4 h-4 text-[#C81E2B] shrink-0" />
                       <span>{t.checkout.importPurchasedTicketBtn}</span>

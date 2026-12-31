@@ -294,26 +294,26 @@ export function TrailerPlayer({
     <div className="space-y-2.5">
 
       {trailerMode === 'off' ? (
-        <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.08] dark:border-white/[0.08] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-xl glass-panel px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] flex items-center gap-2">
-            <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <Shield className="w-4 h-4 text-[#52525B] dark:text-[#A1A1AA] shrink-0" />
             <span>{t.showtimes.trailerDisabledNote}</span>
           </p>
           <button
             type="button"
             onClick={() => onChangeMode('auto')}
-            className="min-h-[40px] px-3.5 rounded-lg bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            className="min-h-[40px] px-3.5 rounded-lg glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B] whitespace-nowrap shrink-0 cursor-pointer"
           >
             {t.showtimes.trailerEnableBtn}
           </button>
         </div>
       ) : !hasActiveTrailer ? (
-        <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.08] dark:border-white/[0.08] px-4 py-3.5 flex items-center gap-2 text-xs text-[#52525B] dark:text-[#A1A1AA]">
+        <div className="rounded-xl glass-panel px-4 py-3.5 flex items-center gap-2 text-xs text-[#52525B] dark:text-[#A1A1AA]">
           <Film className="w-4 h-4 shrink-0" />
           <span>{t.showtimes.trailerUnavailable}</span>
         </div>
       ) : !isOnline ? (
-        <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.08] dark:border-white/[0.08] px-4 py-3.5 flex items-center gap-2 text-xs text-[#52525B] dark:text-[#A1A1AA]">
+        <div className="rounded-xl glass-panel px-4 py-3.5 flex items-center gap-2 text-xs text-[#52525B] dark:text-[#A1A1AA]">
           <WifiOff className="w-4 h-4 shrink-0 text-amber-500" />
           <span>{t.showtimes.trailerOfflineNote}</span>
         </div>
@@ -338,7 +338,7 @@ export function TrailerPlayer({
               <button
                 type="button"
                 onClick={handleReplayTrailer}
-                className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] active:scale-[0.98] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg whitespace-nowrap transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                className="min-h-[44px] px-4 rounded-xl btn-spatial-primary active:scale-[0.98] text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>{t.showtimes.replayTrailerBtn}</span>
@@ -435,7 +435,7 @@ export function TrailerPlayer({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#242429]">
+        <div className="flex items-center gap-1 p-1 rounded-xl glass-track">
           {(
             [
               {id: 'auto', label: t.showtimes.trailerModeAuto},
@@ -449,7 +449,7 @@ export function TrailerPlayer({
               onClick={() => onChangeMode(opt.id)}
               className={`min-h-[36px] px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 trailerMode === opt.id
-                  ? 'bg-white dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] shadow-xs'
+                  ? 'bg-white/95 dark:bg-white/[0.12] border border-black/[0.06] dark:border-white/[0.1] text-[#141417] dark:text-[#F5F5F7] shadow-xs'
                   : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
               }`}
             >
@@ -465,12 +465,12 @@ export function TrailerPlayer({
               onClick={handleToggleAudio}
               aria-label={sessionMuted ? t.showtimes.trailerUnmuteBtn : t.showtimes.trailerMuteBtn}
               title={sessionMuted ? t.showtimes.trailerUnmuteBtn : t.showtimes.trailerMuteBtn}
-              className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg bg-[#F6F6F8] dark:bg-[#242429] text-[11px] font-medium text-[#141417] dark:text-[#F5F5F7] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg glass-control text-[11px] font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {sessionMuted ? (
-                <VolumeX className="w-4 h-4 text-[#C81E2B]" />
+                <VolumeX className="w-4 h-4 text-[#C81E2B] dark:text-[#FF7A85]" />
               ) : (
-                <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <Volume2 className="w-4 h-4 text-[#141417] dark:text-[#F5F5F7]" />
               )}
               <span>
                 {sessionMuted ? t.showtimes.trailerUnmuteBtn : t.showtimes.trailerMuteBtn}
@@ -486,8 +486,8 @@ export function TrailerPlayer({
               title={isTheaterMode ? t.showtimes.theaterModeOn : t.showtimes.theaterModeOff}
               className={`hidden md:inline-flex min-h-[40px] px-2.5 rounded-lg text-[11px] font-medium items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 isTheaterMode
-                  ? 'bg-[#C81E2B]/12 text-[#B71C1C] dark:text-[#FF7A85]'
-                  : 'bg-[#F6F6F8] dark:bg-[#242429] text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                  ? 'bg-[#C81E2B]/14 border border-[#C81E2B]/30 text-[#B71C1C] dark:text-[#FF7A85]'
+                  : 'glass-control text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
               }`}
             >
               {isTheaterMode ? (
@@ -500,7 +500,7 @@ export function TrailerPlayer({
           )}
 
           {canSkipQueue && (
-            <div className="inline-flex items-center gap-1 bg-[#F6F6F8] dark:bg-[#242429] rounded-lg p-0.5">
+            <div className="inline-flex items-center gap-1 glass-track rounded-lg p-0.5">
               <button
                 type="button"
                 onClick={onPrevTrailer}

@@ -241,6 +241,7 @@ export function ShowtimesView({
   const [activeShowtimes, setActiveShowtimes] = useState<LiveMovieShowtimesPayload | null>(null);
   const [showtimesLoading, setShowtimesLoading] = useState(false);
   const [selectedShowtimeDate, setSelectedShowtimeDate] = useState<string>('');
+  const [selectedShowtimeFormat, setSelectedShowtimeFormat] = useState<string>('ALL');
   const [showAllShowtimeCinemas, setShowAllShowtimeCinemas] = useState(false);
   const [autoStartTrailer, setAutoStartTrailer] = useState(false);
   const [isTheaterMode, setIsTheaterMode] = useState(false);
@@ -1219,12 +1220,14 @@ export function ShowtimesView({
       setActiveShowtimes(null);
       setShowtimesLoading(false);
       setSelectedShowtimeDate('');
+      setSelectedShowtimeFormat('ALL');
       setShowAllShowtimeCinemas(false);
       return;
     }
     const controller = new AbortController();
     setActiveShowtimes(null);
     setShowtimesLoading(true);
+    setSelectedShowtimeFormat('ALL');
     setShowAllShowtimeCinemas(false);
 
     fetchLiveMovieShowtimes(activeMovieBioSeId, selectedCity, controller.signal)
@@ -1364,7 +1367,7 @@ export function ShowtimesView({
             transition={MOVIE_CARD_SPRING}
             className="overflow-hidden"
           >
-            <div className="rounded-2xl bg-[#C81E2B]/[0.08] dark:bg-[#C81E2B]/[0.14] border border-[#C81E2B]/25 p-3.5 sm:p-4 space-y-2.5">
+            <div className="rounded-2xl glass-panel border-[#C81E2B]/25 bg-[#C81E2B]/[0.07] dark:bg-[#C81E2B]/[0.13] p-3.5 sm:p-4 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#B01824] dark:text-[#FF7A85]">
                 <BellRing className="w-4 h-4 shrink-0" />
                 <span>{t.showtimes.premiereBannerHeading}</span>
@@ -1399,7 +1402,7 @@ export function ShowtimesView({
                           <button
                             type="button"
                             onClick={() => openLiveMovie(matchedMovie, false)}
-                            className="min-h-[38px] px-3 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-xs font-medium whitespace-nowrap transition-colors cursor-pointer"
+                            className="min-h-[38px] px-3 rounded-xl btn-spatial-primary text-xs font-medium whitespace-nowrap cursor-pointer"
                           >
                             {t.showtimes.detailsTitle}
                           </button>
@@ -1411,7 +1414,7 @@ export function ShowtimesView({
                             onClick={(e) =>
                               handleFilmstadenLinkClick(e, reminder.officialSearchUrl, reminder.title, lang)
                             }
-                            className="min-h-[38px] px-3 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                            className="min-h-[38px] px-3 rounded-xl btn-spatial-primary text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap"
                           >
                             <span>filmstaden.se</span>
                             <ExternalLink className="w-3 h-3 shrink-0" />
@@ -1436,7 +1439,7 @@ export function ShowtimesView({
         )}
       </AnimatePresence>
 
-      <section aria-label={t.showtimes.headingToday} className="space-y-2 md:space-y-3">
+      <section aria-label={t.showtimes.headingToday} className="space-y-2.5 md:space-y-3">
         {hasImportedSchedule && (
           <div className="flex items-start md:items-end justify-between gap-2.5">
             <h1 className="text-lg md:text-2xl font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7]">
@@ -1454,7 +1457,7 @@ export function ShowtimesView({
               aria-label={t.showtimes.theaterFilterLabel}
               value={selectedCity}
               onChange={(e) => onSelectCity(e.target.value as RegionScope)}
-              className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#141417] dark:text-[#F5F5F7] truncate focus:outline-none focus:border-[#C81E2B] cursor-pointer"
+              className="w-full min-h-[44px] pl-9 pr-3 rounded-xl glass-control text-xs font-semibold text-[#141417] dark:text-[#F5F5F7] truncate focus:outline-none focus:border-[#C81E2B] cursor-pointer"
             >
               <option value="all">{t.showtimes.allSwedenLabel}</option>
               {CITIES.map((city) => (
@@ -1470,7 +1473,7 @@ export function ShowtimesView({
               type="button"
               onClick={() => onToggleFavorite(activeTheater.id)}
               aria-label={t.showtimes.favoriteStar}
-              className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 rounded-xl glass-control inline-flex items-center justify-center transition-colors cursor-pointer"
             >
               <Star
                 className={`w-4 h-4 ${
@@ -1487,10 +1490,10 @@ export function ShowtimesView({
             whileTap={{scale: 0.95, transition: MOVIE_PRESS_SPRING}}
             aria-expanded={mobileFiltersOpen}
             onClick={() => setMobileFiltersOpen((v) => !v)}
-            className={`min-h-[44px] min-w-[44px] px-3 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            className={`min-h-[44px] min-w-[44px] px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               mobileFiltersOpen || activeMobileFilterCount > 0
-                ? 'bg-[#C81E2B] border-[#C81E2B] text-white'
-                : 'bg-white dark:bg-[#1B1B1F] border-black/10 dark:border-white/10 text-[#141417] dark:text-[#F5F5F7]'
+                ? 'btn-spatial-primary'
+                : 'glass-control text-[#141417] dark:text-[#F5F5F7]'
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
@@ -1595,9 +1598,9 @@ export function ShowtimesView({
               transition={{duration: 0.2, ease: 'easeOut'}}
               className="md:hidden overflow-hidden"
             >
-              <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-3 space-y-2.5">
+              <div className="rounded-2xl glass-panel p-3 space-y-2.5">
 
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#242429] overflow-x-auto no-scrollbar">
+                <div className="flex items-center gap-1 p-1 rounded-xl glass-track overflow-x-auto no-scrollbar">
                   <button
                     type="button"
                     onClick={() => onSelectCity('all')}
@@ -1633,7 +1636,7 @@ export function ShowtimesView({
                     aria-label={t.showtimes.theaterFilterLabel}
                     value={selectedTheaterId}
                     onChange={(e) => onSelectTheater(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer"
+                    className="w-full min-h-[44px] px-3 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer"
                   >
                     <option value="all">
                       {t.showtimes.allTheatersInCity} {currentCityLabel}
@@ -1782,11 +1785,11 @@ export function ShowtimesView({
         </AnimatePresence>
 
         <div className="hidden md:flex items-center gap-2.5">
-          <div className="flex-1 min-w-0 flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.07] dark:border-white/[0.07] overflow-x-auto no-scrollbar">
+          <div className="flex-1 min-w-0 flex items-center gap-1 p-1 rounded-2xl glass-panel overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => onSelectCity('all')}
-              className={`relative min-h-[38px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`relative min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 selectedCity === 'all'
                   ? 'text-white'
                   : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
@@ -1796,7 +1799,7 @@ export function ShowtimesView({
                 <motion.span
                   layoutId="city-pill-active"
                   transition={{type: 'spring', stiffness: 420, damping: 34}}
-                  className="absolute inset-0 rounded-lg bg-[#C81E2B]"
+                  className="absolute inset-0 rounded-xl bg-[#C81E2B] shadow-[0_6px_16px_-6px_rgba(200,30,43,0.7)]"
                 />
               )}
               <span className="relative z-10">{t.showtimes.allSwedenLabel}</span>
@@ -1808,7 +1811,7 @@ export function ShowtimesView({
                   key={city.id}
                   type="button"
                   onClick={() => onSelectCity(city.id)}
-                  className={`relative min-h-[38px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`relative min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     active
                       ? 'text-white'
                       : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
@@ -1818,7 +1821,7 @@ export function ShowtimesView({
                     <motion.span
                       layoutId="city-pill-active"
                       transition={{type: 'spring', stiffness: 420, damping: 34}}
-                      className="absolute inset-0 rounded-lg bg-[#C81E2B]"
+                      className="absolute inset-0 rounded-xl bg-[#C81E2B] shadow-[0_6px_16px_-6px_rgba(200,30,43,0.7)]"
                     />
                   )}
                   <span className="relative z-10">{city.label[lang]}</span>
@@ -1832,7 +1835,7 @@ export function ShowtimesView({
               aria-label={t.showtimes.theaterFilterLabel}
               value={selectedTheaterId}
               onChange={(e) => onSelectTheater(e.target.value)}
-              className="min-h-[44px] min-w-[200px] max-w-[240px] px-3 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer shrink-0"
+              className="min-h-[44px] min-w-[200px] max-w-[240px] px-3 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer shrink-0"
             >
               <option value="all">
                 {t.showtimes.allTheatersInCity} {currentCityLabel}
@@ -1859,7 +1862,7 @@ export function ShowtimesView({
                   lang,
                 )
               }
-              className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#141417] dark:text-[#F5F5F7] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[44px] px-3.5 rounded-xl glass-control hover:border-[#C81E2B]/50 text-[#141417] dark:text-[#F5F5F7] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <span>{t.showtimes.searchActionBtn}</span>
               <ExternalLink className="w-3.5 h-3.5 text-[#C81E2B]" />
@@ -1868,7 +1871,7 @@ export function ShowtimesView({
         </div>
 
         {hasImportedSchedule && (
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="flex items-center gap-1.5 p-1 rounded-2xl glass-panel overflow-x-auto no-scrollbar">
             {Array.from({length: 7}, (_, idx) => {
               const label = formatShortDayLabel(idx, lang);
               const active = dayOffset === idx;
@@ -1877,15 +1880,22 @@ export function ShowtimesView({
                   key={idx}
                   type="button"
                   onClick={() => setDayOffset(idx)}
-                  className={`min-h-[52px] min-w-[82px] px-3.5 py-2 rounded-xl flex flex-col items-center justify-center text-center whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                  className={`relative min-h-[50px] min-w-[82px] px-3.5 py-2 rounded-xl flex flex-col items-center justify-center text-center whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#141417] text-white border-[#141417] dark:bg-[#F5F5F7] dark:text-[#111113] dark:border-[#F5F5F7]'
-                      : 'bg-white dark:bg-[#1B1B1F] text-[#141417] dark:text-[#F5F5F7] border-black/[0.08] dark:border-white/[0.08] hover:border-black/20 dark:hover:border-white/20'
+                      ? 'text-white dark:text-[#111113]'
+                      : 'text-[#141417] dark:text-[#F5F5F7] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
                   }`}
                 >
-                  <span className="text-xs font-semibold">{label.top}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="imported-day-active"
+                      transition={{type: 'spring', stiffness: 460, damping: 34}}
+                      className="absolute inset-0 rounded-xl bg-[#141417] dark:bg-[#F5F5F7] shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10 text-xs font-semibold">{label.top}</span>
                   <span
-                    className={`text-[11px] tabular-nums ${
+                    className={`relative z-10 text-[11px] tabular-nums ${
                       active ? 'opacity-80' : 'text-[#52525B] dark:text-[#A1A1AA]'
                     }`}
                   >
@@ -1903,10 +1913,10 @@ export function ShowtimesView({
             whileTap={{scale: 0.96, transition: MOVIE_PRESS_SPRING}}
             aria-pressed={onlyWithTrailers}
             onClick={() => setOnlyWithTrailers((v) => !v)}
-            className={`min-h-[40px] px-3.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
               onlyWithTrailers
-                ? 'bg-[#C81E2B] border-[#C81E2B] text-white'
-                : 'bg-white dark:bg-[#1B1B1F] border-black/12 dark:border-white/12 text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B]'
+                ? 'btn-spatial-primary'
+                : 'glass-control text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B]/50'
             }`}
           >
             <Play
@@ -1930,10 +1940,10 @@ export function ShowtimesView({
               whileTap={{scale: 0.96, transition: MOVIE_PRESS_SPRING}}
               aria-pressed={hideSeen}
               onClick={() => setHideSeen((v) => !v)}
-              className={`min-h-[40px] px-3.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                 hideSeen
-                  ? 'bg-[#141417] border-[#141417] text-white dark:bg-[#F5F5F7] dark:border-[#F5F5F7] dark:text-[#111113]'
-                  : 'bg-white dark:bg-[#1B1B1F] border-black/12 dark:border-white/12 text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B]'
+                  ? 'bg-[#141417] text-white dark:bg-[#F5F5F7] dark:text-[#111113] border border-transparent shadow-xs'
+                  : 'glass-control text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B]/50'
               }`}
             >
               <EyeOff className="w-3.5 h-3.5 shrink-0" />
@@ -1962,10 +1972,10 @@ export function ShowtimesView({
                 key={fmt}
                 type="button"
                 onClick={() => setFormatFilter(fmt)}
-                className={`min-h-[40px] px-3.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#C81E2B]/12 border-[#C81E2B] text-[#B71C1C] dark:text-[#FF7A85]'
-                    : 'bg-transparent border-black/10 dark:border-white/10 text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                    ? 'bg-[#C81E2B]/12 border-[#C81E2B]/65 text-[#B71C1C] dark:text-[#FF7A85]'
+                    : 'glass-control text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
                 }`}
               >
                 {fmt === 'ALL' ? t.showtimes.allFormats : fmt}
@@ -1979,7 +1989,7 @@ export function ShowtimesView({
         <div className="space-y-4 md:space-y-6">
           {hasImportedSchedule ? (
             groupedMovies.length === 0 ? (
-              <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-8 text-center space-y-3">
+              <div className="rounded-2xl glass-panel p-8 text-center space-y-3">
                 <p className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
                   {onlyWithTrailers
                     ? t.showtimes.noTrailerMatchesTitle
@@ -1993,13 +2003,13 @@ export function ShowtimesView({
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="min-h-[44px] px-5 rounded-xl bg-[#C81E2B] text-white text-sm font-medium hover:bg-[#B01824] transition-colors cursor-pointer"
+                  className="min-h-[44px] px-5 rounded-xl btn-spatial-primary text-sm font-medium cursor-pointer"
                 >
                   {t.showtimes.resetFilters}
                 </button>
               </div>
             ) : (
-              <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] divide-y divide-black/[0.07] dark:divide-white/[0.07] overflow-hidden">
+              <div className="rounded-2xl glass-panel divide-y divide-black/[0.06] dark:divide-white/[0.07] overflow-hidden">
                 {groupedMovies.map(({movie, screenings}, idx) => {
                   const hasTrailer =
                     isValidYoutubeKey(movie.youtubeKey) || isSafeVideoUrl(movie.trailerUrl);
@@ -2078,7 +2088,7 @@ export function ShowtimesView({
                                 onClick={() =>
                                   setActiveScreening({screening: sc, movie, theater: th})
                                 }
-                                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B] dark:hover:border-[#C81E2B] hover:shadow-xs transition-[border-color,box-shadow] text-left flex flex-col justify-center cursor-pointer"
+                                className="min-h-[44px] px-3 py-1.5 rounded-xl glass-control hover:border-[#C81E2B] dark:hover:border-[#FF7A85]/70 hover:shadow-xs transition-[border-color,box-shadow,background-color] text-left flex flex-col justify-center cursor-pointer"
                               >
                                 <span className="font-mono tabular-nums text-sm font-semibold text-[#141417] dark:text-[#F5F5F7] leading-tight">
                                   {sc.time}
@@ -2106,7 +2116,7 @@ export function ShowtimesView({
                   <div
                     role="tablist"
                     aria-label={t.showtimes.nowPlayingHeading}
-                    className="grid grid-cols-3 md:inline-flex items-center gap-1 p-1 rounded-2xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] w-full md:w-auto"
+                    className="grid grid-cols-3 md:inline-flex items-center gap-1 p-1 rounded-2xl glass-panel w-full md:w-auto"
                   >
                     {catalogTabs.map((tab) => {
                       const active = movieTab === tab.id;
@@ -2127,7 +2137,7 @@ export function ShowtimesView({
                             <motion.span
                               layoutId="movie-catalog-tab"
                               transition={{type: 'spring', stiffness: 430, damping: 34}}
-                              className="absolute inset-0 rounded-xl bg-white dark:bg-[#2A2A31] ring-1 ring-black/[0.07] dark:ring-white/[0.08] shadow-xs"
+                              className="absolute inset-0 rounded-xl bg-white/95 dark:bg-white/[0.13] border border-black/[0.07] dark:border-white/[0.12] shadow-xs"
                             />
                           )}
                           <span className="relative z-10 truncate">{tab.label}</span>
@@ -2150,7 +2160,7 @@ export function ShowtimesView({
                       aria-label={t.showtimes.sortDefault}
                       value={movieSort}
                       onChange={(e) => setMovieSort(e.target.value as MovieSortOption)}
-                      className="min-h-[44px] px-2.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer"
+                      className="min-h-[44px] px-2.5 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B] cursor-pointer"
                     >
                       <option value="default">{t.showtimes.sortDefault}</option>
                       <option value="imdb">{t.showtimes.sortImdbHigh}</option>
@@ -2161,7 +2171,7 @@ export function ShowtimesView({
                     <div
                       role="group"
                       aria-label={t.showtimes.viewLayoutLabel}
-                      className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08]"
+                      className="inline-flex items-center gap-1 p-1 rounded-xl glass-panel"
                     >
                       <button
                         type="button"
@@ -2178,7 +2188,7 @@ export function ShowtimesView({
                           <motion.span
                             layoutId="movie-view-mode-pill"
                             transition={{type: 'spring', stiffness: 460, damping: 34}}
-                            className="absolute inset-0 rounded-lg bg-white dark:bg-[#2A2A31] shadow-xs ring-1 ring-black/[0.06] dark:ring-white/[0.06]"
+                            className="absolute inset-0 rounded-lg bg-white/95 dark:bg-white/[0.13] border border-black/[0.06] dark:border-white/[0.1] shadow-xs"
                           />
                         )}
                         <LayoutGrid className="relative z-10 w-3.5 h-3.5" />
@@ -2201,7 +2211,7 @@ export function ShowtimesView({
                           <motion.span
                             layoutId="movie-view-mode-pill"
                             transition={{type: 'spring', stiffness: 460, damping: 34}}
-                            className="absolute inset-0 rounded-lg bg-white dark:bg-[#2A2A31] shadow-xs ring-1 ring-black/[0.06] dark:ring-white/[0.06]"
+                            className="absolute inset-0 rounded-lg bg-white/95 dark:bg-white/[0.13] border border-black/[0.06] dark:border-white/[0.1] shadow-xs"
                           />
                         )}
                         <List className="relative z-10 w-3.5 h-3.5" />
@@ -2291,7 +2301,7 @@ export function ShowtimesView({
                       }
                       aria-label={t.showtimes.refreshMovies}
                       title={t.showtimes.refreshMovies}
-                      className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45"
+                      className="w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 rounded-xl glass-control hover:border-[#C81E2B]/55 text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45"
                     >
                       <RefreshCw
                         className={`w-4 h-4 ${
@@ -2420,13 +2430,13 @@ export function ShowtimesView({
 
                 {activeTabLoading ? (
                   movieViewMode === 'list' ? (
-                    <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] divide-y divide-black/[0.06] dark:divide-white/[0.06] overflow-hidden">
+                    <div className="rounded-2xl glass-panel divide-y divide-black/[0.06] dark:divide-white/[0.06] overflow-hidden">
                       {Array.from({length: 5}, (_, idx) => (
-                        <div key={idx} className="p-3.5 flex items-center gap-3.5 animate-pulse">
-                          <div className="w-12 h-16 rounded-lg bg-black/[0.06] dark:bg-white/[0.06] shrink-0" />
+                        <div key={idx} className="p-3.5 flex items-center gap-3.5">
+                          <div className="w-12 h-16 rounded-lg skeleton-glass shrink-0" />
                           <div className="flex-1 space-y-2">
-                            <div className="h-4 w-1/2 rounded bg-black/[0.06] dark:bg-white/[0.06]" />
-                            <div className="h-3 w-1/3 rounded bg-black/[0.05] dark:bg-white/[0.05]" />
+                            <div className="h-4 w-1/2 rounded skeleton-glass" />
+                            <div className="h-3 w-1/3 rounded skeleton-glass" />
                           </div>
                         </div>
                       ))}
@@ -2436,17 +2446,17 @@ export function ShowtimesView({
                       {Array.from({length: 6}, (_, idx) => (
                         <div
                           key={idx}
-                          className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-3 space-y-2.5 animate-pulse"
+                          className="rounded-2xl glass-panel p-3 space-y-2.5"
                         >
-                          <div className="aspect-[3/4] rounded-xl bg-black/[0.06] dark:bg-white/[0.06]" />
-                          <div className="h-4 w-3/4 rounded bg-black/[0.06] dark:bg-white/[0.06]" />
-                          <div className="h-3 w-1/2 rounded bg-black/[0.05] dark:bg-white/[0.05]" />
+                          <div className="aspect-[3/4] rounded-xl skeleton-glass" />
+                          <div className="h-4 w-3/4 rounded skeleton-glass" />
+                          <div className="h-3 w-1/2 rounded skeleton-glass" />
                         </div>
                       ))}
                     </div>
                   )
                 ) : activeTabError ? (
-                  <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-6 text-center space-y-3">
+                  <div className="rounded-2xl glass-panel p-6 text-center space-y-3">
                     <Film className="w-6 h-6 text-[#71717A] mx-auto" />
                     <div className="space-y-1">
                       <p className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
@@ -2490,7 +2500,7 @@ export function ShowtimesView({
                     </div>
                   </div>
                 ) : movieTab === 'watchlist' && watchlist.length === 0 ? (
-                  <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-8 text-center space-y-3">
+                  <div className="rounded-2xl glass-panel p-8 text-center space-y-3">
                     <div className="w-11 h-11 rounded-2xl bg-[#C81E2B]/12 text-[#C81E2B] dark:text-[#FF7A85] flex items-center justify-center mx-auto">
                       <Bookmark className="w-5 h-5" />
                     </div>
@@ -2506,21 +2516,21 @@ export function ShowtimesView({
                       <button
                         type="button"
                         onClick={() => handleSelectMovieTab('now_playing')}
-                        className="min-h-[42px] px-4 rounded-xl bg-[#C81E2B] text-white text-xs font-medium cursor-pointer"
+                        className="min-h-[42px] px-4 rounded-xl btn-spatial-primary text-xs font-medium cursor-pointer"
                       >
                         {t.showtimes.tabNowPlaying}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSelectMovieTab('upcoming')}
-                        className="min-h-[42px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-[#141417] dark:text-[#F5F5F7] text-xs font-medium cursor-pointer"
+                        className="min-h-[42px] px-4 rounded-xl glass-control text-[#141417] dark:text-[#F5F5F7] text-xs font-medium cursor-pointer"
                       >
                         {t.showtimes.tabUpcoming}
                       </button>
                     </div>
                   </div>
                 ) : filteredLiveMovies.length === 0 ? (
-                  <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-6 text-center space-y-3">
+                  <div className="rounded-2xl glass-panel p-6 text-center space-y-3">
                     <p className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
                       {hideSeen
                         ? t.showtimes.noUnseenMatchesTitle
@@ -2545,7 +2555,7 @@ export function ShowtimesView({
                           setMonthFilter('ALL');
                           onSearchQueryChange('');
                         }}
-                        className="min-h-[42px] px-4 rounded-xl bg-[#C81E2B] text-white text-xs font-medium cursor-pointer"
+                        className="min-h-[42px] px-4 rounded-xl btn-spatial-primary text-xs font-medium cursor-pointer"
                       >
                         {t.showtimes.resetFilters}
                       </button>
@@ -2562,7 +2572,7 @@ export function ShowtimesView({
                               lang,
                             )
                           }
-                          className="min-h-[42px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-[#141417] dark:text-[#F5F5F7] text-xs font-medium inline-flex items-center gap-1.5"
+                          className="min-h-[42px] px-4 rounded-xl glass-control text-[#141417] dark:text-[#F5F5F7] text-xs font-medium inline-flex items-center gap-1.5"
                         >
                           <span>{t.showtimes.searchActionBtn}</span>
                           <ExternalLink className="w-3.5 h-3.5 text-[#C81E2B]" />
@@ -2571,7 +2581,7 @@ export function ShowtimesView({
                     </div>
                   </div>
                 ) : movieViewMode === 'list' ? (
-                  <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] divide-y divide-black/[0.07] dark:divide-white/[0.07] overflow-hidden">
+                  <div className="rounded-2xl glass-panel divide-y divide-black/[0.06] dark:divide-white/[0.07] overflow-hidden">
                     <AnimatePresence mode="popLayout" initial={false}>
                       {paginatedMovies.map((movie, idx) => {
                         const isSaved = watchlistIds.has(movie.id);
@@ -2677,8 +2687,8 @@ export function ShowtimesView({
                                   {lbMatch && (
                                     <>
                                       <span aria-hidden="true">·</span>
-                                      <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
-                                        <Check className="w-3 h-3" />
+                                      <span className="inline-flex items-center gap-1 text-[#27272A] dark:text-[#D4D4D8] font-medium tabular-nums">
+                                        <Check className="w-3 h-3 text-[#C81E2B] dark:text-[#FF7A85]" />
                                         <span>
                                           Letterboxd{lbMatch.rating ? ` ★${lbMatch.rating}` : ''}
                                         </span>
@@ -2801,7 +2811,7 @@ export function ShowtimesView({
                               delay: Math.min(idx * 0.025, 0.2),
                             }}
                             whileHover={{y: -4, transition: MOVIE_HOVER_SPRING}}
-                            className="group relative rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/55 dark:hover:border-[#FF7A85]/45 hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.2)] dark:hover:shadow-[0_16px_34px_-12px_rgba(0,0,0,0.72)] p-2.5 sm:p-3 flex flex-col gap-2 transition-[border-color,box-shadow,background-color] duration-200"
+                            className="group relative rounded-2xl glass-panel glass-panel-interactive p-2.5 sm:p-3 flex flex-col gap-2"
                           >
                             <button
                               type="button"
@@ -2872,8 +2882,8 @@ export function ShowtimesView({
                                   {premiereCountdown}
                                 </p>
                               ) : lbMatch ? (
-                                <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1 tabular-nums">
-                                  <Check className="w-3 h-3 shrink-0" />
+                                <p className="text-[11px] font-medium text-[#52525B] dark:text-[#D4D4D8] inline-flex items-center gap-1 tabular-nums">
+                                  <Check className="w-3 h-3 text-[#C81E2B] dark:text-[#FF7A85] shrink-0" />
                                   <span>
                                     Letterboxd{lbMatch.rating ? ` ★${lbMatch.rating}` : ''}
                                   </span>
@@ -2972,14 +2982,14 @@ export function ShowtimesView({
                         <button
                           type="button"
                           onClick={() => setVisibleCount((c) => c + CATALOG_PAGE_SIZE)}
-                          className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-xs font-medium transition-colors cursor-pointer"
+                          className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-xl btn-spatial-primary text-xs font-medium cursor-pointer"
                         >
                           {t.showtimes.loadMoreMoviesBtn}
                         </button>
                         <button
                           type="button"
                           onClick={() => setVisibleCount(filteredLiveMovies.length)}
-                          className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] tabular-nums transition-colors cursor-pointer"
+                          className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-xl glass-control hover:border-[#C81E2B]/55 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] tabular-nums transition-colors cursor-pointer"
                         >
                           {t.showtimes.showAllMoviesBtn} ({filteredLiveMovies.length})
                         </button>
@@ -2990,7 +3000,7 @@ export function ShowtimesView({
 
               <section className="space-y-3">
                 {visibleTheaters.length === 0 ? (
-                  <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-8 text-center space-y-3">
+                  <div className="rounded-2xl glass-panel p-8 text-center space-y-3">
                     <p className="text-base font-semibold text-[#141417] dark:text-[#F5F5F7]">
                       {t.showtimes.noResultsTitle}
                     </p>
@@ -3000,13 +3010,13 @@ export function ShowtimesView({
                     <button
                       type="button"
                       onClick={resetAllFilters}
-                      className="min-h-[44px] px-5 rounded-xl bg-[#C81E2B] text-white text-sm font-medium hover:bg-[#B01824] transition-colors cursor-pointer"
+                      className="min-h-[44px] px-5 rounded-xl btn-spatial-primary text-sm font-medium cursor-pointer"
                     >
                       {t.showtimes.resetFilters}
                     </button>
                   </div>
                 ) : (
-                  <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] divide-y divide-black/[0.07] dark:divide-white/[0.07] overflow-hidden">
+                  <div className="rounded-2xl glass-panel divide-y divide-black/[0.06] dark:divide-white/[0.07] overflow-hidden">
                     {visibleTheaters.map((theater) => {
                       const isFav = favoriteTheaterIds.includes(theater.id);
                       return (
@@ -3057,7 +3067,7 @@ export function ShowtimesView({
                                   officialUrl: theater.officialUrl,
                                 })
                               }
-                              className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                              className="flex-1 min-h-[44px] px-4 rounded-xl btn-spatial-primary text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
                             >
                               <span>{t.showtimes.selectSeatsAndBook}</span>
                               <Ticket className="w-4 h-4 shrink-0" />
@@ -3071,7 +3081,7 @@ export function ShowtimesView({
                                   cityLabel: theater.cityName[lang],
                                 })
                               }
-                              className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                              className="min-h-[44px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                             >
                               <Ticket className="w-4 h-4 text-[#C81E2B] shrink-0" />
                               <span>{t.showtimes.saveTicketForTheater}</span>
@@ -3084,7 +3094,7 @@ export function ShowtimesView({
                 )}
               </section>
 
-              <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-3">
+              <div className="rounded-2xl glass-panel p-5 space-y-3">
                 <h2 className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
                   {t.showtimes.officialLinksHeading}
                 </h2>
@@ -3104,7 +3114,7 @@ export function ShowtimesView({
                         lang,
                       )
                     }
-                    className="min-h-[44px] px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-between gap-2 transition-colors"
+                    className="min-h-[44px] px-3.5 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-between gap-2 transition-colors"
                   >
                     <span>{t.showtimes.openAllMoviesOfficial}</span>
                     <ExternalLink className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
@@ -3121,7 +3131,7 @@ export function ShowtimesView({
                         lang,
                       )
                     }
-                    className="min-h-[44px] px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-between gap-2 transition-colors"
+                    className="min-h-[44px] px-3.5 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-between gap-2 transition-colors"
                   >
                     <span>{t.showtimes.openAllShowtimesOfficial}</span>
                     <ExternalLink className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
@@ -3138,7 +3148,7 @@ export function ShowtimesView({
                         lang,
                       )
                     }
-                    className="min-h-[44px] px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-between gap-2 transition-colors"
+                    className="min-h-[44px] px-3.5 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-between gap-2 transition-colors"
                   >
                     <span>{t.showtimes.openAllTheatersOfficial}</span>
                     <ExternalLink className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
@@ -3157,7 +3167,7 @@ export function ShowtimesView({
           {upcomingTicket ? (
             <motion.div
               whileHover={{y: -2.5, transition: MOVIE_HOVER_SPRING}}
-              className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] hover:border-[#C81E2B]/45 dark:hover:border-[#FF7A85]/40 hover:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.16)] dark:hover:shadow-[0_14px_30px_-12px_rgba(0,0,0,0.65)] p-5 space-y-4 transition-[border-color,box-shadow] duration-200"
+              className="rounded-2xl glass-panel glass-panel-interactive p-5 space-y-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
@@ -3196,8 +3206,8 @@ export function ShowtimesView({
                       <span>{sidebarTicketCountdown.label}</span>
                     </p>
                   )}
-                  <div className="pt-0.5 flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <div className="pt-0.5 flex items-center gap-1.5 text-xs text-[#52525B] dark:text-[#A1A1AA]">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[#71717A] dark:text-[#A1A1AA]" />
                     <span>{t.offline.readyLabel}</span>
                   </div>
                 </div>
@@ -3227,14 +3237,14 @@ export function ShowtimesView({
                 whileHover={{y: -1, transition: MOVIE_HOVER_SPRING}}
                 whileTap={{scale: 0.98, transition: MOVIE_PRESS_SPRING}}
                 onClick={() => onOpenTicketPass(upcomingTicket)}
-                className="w-full min-h-[44px] rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="w-full min-h-[44px] rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Ticket className="w-4 h-4 text-[#C81E2B]" />
                 <span>{t.showtimes.openTicketPass}</span>
               </motion.button>
             </motion.div>
           ) : (
-            <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-3">
+            <div className="rounded-2xl glass-panel p-5 space-y-3">
               <div className="flex items-center gap-2 text-[#141417] dark:text-[#F5F5F7]">
                 <Ticket className="w-4 h-4 text-[#C81E2B]" />
                 <h2 className="text-sm font-semibold">{t.tickets.heading}</h2>
@@ -3245,7 +3255,7 @@ export function ShowtimesView({
               <button
                 type="button"
                 onClick={onGoToTickets}
-                className="w-full min-h-[44px] rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] transition-colors cursor-pointer"
+                className="w-full min-h-[44px] rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] transition-colors cursor-pointer"
               >
                 {t.tickets.addTicket}
               </button>
@@ -3253,7 +3263,7 @@ export function ShowtimesView({
           )}
 
           {favoriteTheatersAll.length > 0 && (
-            <div className="rounded-2xl bg-white dark:bg-[#1B1B1F] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-3">
+            <div className="rounded-2xl glass-panel p-5 space-y-3">
               <h2 className="text-sm font-semibold text-[#141417] dark:text-[#F5F5F7]">
                 {t.theaters.favoritesOnly}
               </h2>
@@ -3301,7 +3311,7 @@ export function ShowtimesView({
             animate={{opacity: 1}}
             exit={{opacity: 0}}
             transition={{duration: 0.16}}
-            className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm p-0 md:p-4"
+            className="fixed inset-0 z-50 flex items-end md:items-center justify-center glass-backdrop p-0 md:p-4"
             onClick={closeLiveMovie}
           >
             <motion.div
@@ -3312,7 +3322,7 @@ export function ShowtimesView({
               initial={{opacity: 0, y: 28, scale: 0.985}}
               animate={{opacity: 1, y: 0, scale: 1}}
               exit={{opacity: 0, y: 40, scale: 0.985}}
-              transition={{duration: 0.2, ease: 'easeOut'}}
+              transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
               drag="y"
               dragControls={modalDragControls}
               dragListener={false}
@@ -3331,7 +3341,7 @@ export function ShowtimesView({
               onTouchEnd={handleModalTouchEnd}
               onTouchCancel={handleModalTouchEnd}
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5 transition-[max-width] duration-200 ${
+              className={`w-full max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl md:rounded-2xl glass-sheet p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5 transition-[max-width] duration-200 ${
                 isTheaterMode ? 'md:max-w-5xl' : 'md:max-w-2xl'
               }`}
             >
@@ -3446,7 +3456,7 @@ export function ShowtimesView({
                           {activeLiveLetterboxd && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
+                              <span className="text-[#27272A] dark:text-[#D4D4D8] font-medium tabular-nums">
                                 {t.settings.letterboxdLoggedLabel}
                                 {activeLiveLetterboxd.rating
                                   ? ` ★${activeLiveLetterboxd.rating}`
@@ -3677,7 +3687,7 @@ export function ShowtimesView({
                     </div>
 
                     {!activeLiveMovie.isUpcoming && activeLiveMovie.bioSeId && (
-                      <div className="space-y-2.5 pt-2 border-t border-black/[0.08] dark:border-white/[0.08]">
+                      <div className="space-y-3 pt-3 border-t border-black/[0.08] dark:border-white/[0.09]">
                         <div className="flex items-center justify-between gap-2">
                           <h3 className="text-xs font-semibold uppercase tracking-wider text-[#52525B] dark:text-[#A1A1AA]">
                             {t.showtimes.liveShowtimesHeading} · {conciseScopeLabel}
@@ -3693,14 +3703,25 @@ export function ShowtimesView({
                         </div>
 
                         {showtimesLoading ? (
-                          <p className="text-xs text-[#71717A] inline-flex items-center gap-1.5 py-2">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                            <span>{t.showtimes.loadingShowtimes}</span>
-                          </p>
+                          <div className="space-y-2.5 py-1">
+                            <div className="flex gap-1.5">
+                              <div className="h-9 w-20 rounded-xl skeleton-glass" />
+                              <div className="h-9 w-20 rounded-xl skeleton-glass" />
+                              <div className="h-9 w-20 rounded-xl skeleton-glass" />
+                            </div>
+                            <div className="rounded-2xl glass-panel p-3.5 space-y-2.5">
+                              <div className="h-3.5 w-40 rounded skeleton-glass" />
+                              <div className="flex gap-2">
+                                <div className="h-11 w-20 rounded-xl skeleton-glass" />
+                                <div className="h-11 w-20 rounded-xl skeleton-glass" />
+                                <div className="h-11 w-20 rounded-xl skeleton-glass" />
+                              </div>
+                            </div>
+                          </div>
                         ) : activeShowtimes && activeShowtimes.cinemas.length > 0 ? (
                           <div className="space-y-3">
                             {activeShowtimes.dates.length > 1 && (
-                              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                              <div className="flex items-center gap-1 p-1 rounded-2xl glass-track overflow-x-auto no-scrollbar">
                                 {activeShowtimes.dates.slice(0, 7).map((dateISO) => {
                                   const active =
                                     (selectedShowtimeDate || activeShowtimes.dates[0]) === dateISO;
@@ -3708,14 +3729,26 @@ export function ShowtimesView({
                                     <button
                                       key={dateISO}
                                       type="button"
-                                      onClick={() => setSelectedShowtimeDate(dateISO)}
-                                      className={`min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 tabular-nums border transition-colors cursor-pointer ${
+                                      onClick={() => {
+                                        setSelectedShowtimeDate(dateISO);
+                                        setSelectedShowtimeFormat('ALL');
+                                      }}
+                                      className={`relative min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 tabular-nums transition-colors cursor-pointer ${
                                         active
-                                          ? 'bg-[#C81E2B] border-[#C81E2B] text-white'
-                                          : 'bg-[#F6F6F8] dark:bg-[#242429] border-black/[0.08] dark:border-white/[0.08] text-[#141417] dark:text-[#F5F5F7]'
+                                          ? 'text-white'
+                                          : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
                                       }`}
                                     >
-                                      {formatPremiereDate(dateISO, lang)}
+                                      {active && (
+                                        <motion.span
+                                          layoutId="live-showtime-date"
+                                          transition={{type: 'spring', stiffness: 460, damping: 34}}
+                                          className="absolute inset-0 rounded-xl bg-[#C81E2B] shadow-[0_6px_16px_-6px_rgba(200,30,43,0.75)]"
+                                        />
+                                      )}
+                                      <span className="relative z-10">
+                                        {formatPremiereDate(dateISO, lang)}
+                                      </span>
                                     </button>
                                   );
                                 })}
@@ -3724,101 +3757,172 @@ export function ShowtimesView({
 
                             {(() => {
                               const activeDate = selectedShowtimeDate || activeShowtimes.dates[0];
-                              const matchingCinemas = activeShowtimes.cinemas
+                              const dayCinemas = activeShowtimes.cinemas
                                 .map((cinema) => ({
                                   ...cinema,
                                   sessions: cinema.sessions.filter((s) => s.dateISO === activeDate),
                                 }))
                                 .filter((cinema) => cinema.sessions.length > 0);
+
+                              const dayFormats = Array.from(
+                                new Set(
+                                  dayCinemas.flatMap((cinema) =>
+                                    cinema.sessions.flatMap((s) => {
+                                      const tags: string[] = [];
+                                      if (s.format) tags.push(s.format);
+                                      if (s.isAtmos) tags.push('Atmos');
+                                      return tags;
+                                    }),
+                                  ),
+                                ),
+                              );
+
+                              const matchingCinemas =
+                                selectedShowtimeFormat === 'ALL'
+                                  ? dayCinemas
+                                  : dayCinemas
+                                      .map((cinema) => ({
+                                        ...cinema,
+                                        sessions: cinema.sessions.filter(
+                                          (s) =>
+                                            s.format === selectedShowtimeFormat ||
+                                            (selectedShowtimeFormat === 'Atmos' && s.isAtmos),
+                                        ),
+                                      }))
+                                      .filter((cinema) => cinema.sessions.length > 0);
+
                               const visibleCinemas = showAllShowtimeCinemas
                                 ? matchingCinemas
-                                : matchingCinemas.slice(0, 5);
-
-                              if (matchingCinemas.length === 0) {
-                                return (
-                                  <p className="text-xs text-[#71717A]">
-                                    {t.showtimes.noLiveShowtimes}
-                                  </p>
-                                );
-                              }
+                                : matchingCinemas.slice(0, 6);
 
                               return (
                                 <div className="space-y-2.5">
-                                  {visibleCinemas.map((cinema) => (
-                                    <div
-                                      key={cinema.cinemaId}
-                                      className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.06] dark:border-white/[0.06] p-3 space-y-2"
-                                    >
-                                      <div className="flex items-baseline justify-between gap-2">
-                                        <p className="text-xs font-semibold text-[#141417] dark:text-[#F5F5F7] truncate">
-                                          {cinema.cinemaName}
-                                        </p>
-                                        <span className="text-[11px] font-mono tabular-nums text-[#71717A] shrink-0">
-                                          {[
-                                            cinema.address,
-                                            typeof cinema.distanceKm === 'number'
-                                              ? `${cinema.distanceKm} km`
-                                              : null,
-                                          ]
-                                            .filter(Boolean)
-                                            .join(' · ')}
-                                        </span>
-                                      </div>
-                                      <div className="flex flex-wrap gap-1.5">
-                                        {cinema.sessions.map((session) => (
-                                          <a
-                                            key={session.id}
-                                            href={
-                                              session.bookingUrl ||
-                                              activeLiveMovie.officialSearchUrl
+                                  {dayFormats.length > 1 && (
+                                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedShowtimeFormat('ALL')}
+                                        className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                                          selectedShowtimeFormat === 'ALL'
+                                            ? 'bg-[#141417] text-white border-[#141417] dark:bg-[#F5F5F7] dark:text-[#111113] dark:border-[#F5F5F7]'
+                                            : 'glass-control text-[#52525B] dark:text-[#A1A1AA]'
+                                        }`}
+                                      >
+                                        {t.showtimes.allFormats}
+                                      </button>
+                                      {dayFormats.map((fmt) => {
+                                        const active = selectedShowtimeFormat === fmt;
+                                        return (
+                                          <button
+                                            key={fmt}
+                                            type="button"
+                                            onClick={() =>
+                                              setSelectedShowtimeFormat(active ? 'ALL' : fmt)
                                             }
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            onClick={(e) => {
-                                              if (
-                                                !session.bookingUrl ||
-                                                session.bookingUrl.includes('filmstaden.se')
-                                              ) {
-                                                handleFilmstadenLinkClick(
-                                                  e,
-                                                  session.bookingUrl ||
-                                                    activeLiveMovie.officialSearchUrl,
-                                                  `${activeLiveMovie.title} ${session.time}`,
-                                                  lang,
-                                                );
-                                              }
-                                            }}
-                                            aria-label={`${t.showtimes.bookSessionAria} ${session.time} ${cinema.cinemaName}`}
-                                            className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] transition-colors flex flex-col justify-center"
+                                            className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                                              active
+                                                ? 'bg-[#C81E2B]/14 border-[#C81E2B] text-[#B71C1C] dark:text-[#FF7A85]'
+                                                : 'glass-control text-[#52525B] dark:text-[#A1A1AA]'
+                                            }`}
                                           >
-                                            <span className="font-mono tabular-nums text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
-                                              {session.time}
-                                            </span>
-                                            {(session.format || session.isAtmos) && (
-                                              <span className="text-[10px] text-[#71717A] leading-tight">
-                                                {[
-                                                  session.format,
-                                                  session.isAtmos ? 'Atmos' : null,
-                                                ]
-                                                  .filter(Boolean)
-                                                  .join(' · ')}
-                                              </span>
-                                            )}
-                                          </a>
-                                        ))}
-                                      </div>
+                                            {fmt}
+                                          </button>
+                                        );
+                                      })}
                                     </div>
-                                  ))}
-
-                                  {matchingCinemas.length > 5 && !showAllShowtimeCinemas && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setShowAllShowtimeCinemas(true)}
-                                      className="min-h-[44px] w-full rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] hover:text-[#C81E2B] dark:hover:text-[#FF7A85] transition-colors cursor-pointer"
-                                    >
-                                      {t.showtimes.showAllCinemasBtn} ({matchingCinemas.length})
-                                    </button>
                                   )}
+
+                                  <AnimatePresence mode="wait">
+                                    <motion.div
+                                      key={`${activeDate}-${selectedShowtimeFormat}`}
+                                      initial={{opacity: 0, y: 6}}
+                                      animate={{opacity: 1, y: 0}}
+                                      exit={{opacity: 0, y: -4}}
+                                      transition={{duration: 0.16, ease: [0.16, 1, 0.3, 1]}}
+                                      className="space-y-2.5"
+                                    >
+                                      {matchingCinemas.length === 0 ? (
+                                        <p className="text-xs text-[#71717A] py-2">
+                                          {t.showtimes.noLiveShowtimes}
+                                        </p>
+                                      ) : (
+                                        <div className="rounded-2xl glass-panel divide-y divide-black/[0.06] dark:divide-white/[0.07] overflow-hidden">
+                                          {visibleCinemas.map((cinema) => (
+                                            <div key={cinema.cinemaId} className="p-3.5 space-y-2.5">
+                                              <div className="flex items-baseline justify-between gap-2">
+                                                <p className="text-xs font-semibold text-[#141417] dark:text-[#F5F5F7] truncate">
+                                                  {cinema.cinemaName}
+                                                </p>
+                                                <span className="text-[11px] font-mono tabular-nums text-[#71717A] shrink-0">
+                                                  {[
+                                                    cinema.address,
+                                                    typeof cinema.distanceKm === 'number'
+                                                      ? `${cinema.distanceKm} km`
+                                                      : null,
+                                                  ]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                                </span>
+                                              </div>
+                                              <div className="flex flex-wrap gap-1.5">
+                                                {cinema.sessions.map((session) => (
+                                                  <a
+                                                    key={session.id}
+                                                    href={
+                                                      session.bookingUrl ||
+                                                      activeLiveMovie.officialSearchUrl
+                                                    }
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    onClick={(e) => {
+                                                      if (
+                                                        !session.bookingUrl ||
+                                                        session.bookingUrl.includes('filmstaden.se')
+                                                      ) {
+                                                        handleFilmstadenLinkClick(
+                                                          e,
+                                                          session.bookingUrl ||
+                                                            activeLiveMovie.officialSearchUrl,
+                                                          `${activeLiveMovie.title} ${session.time}`,
+                                                          lang,
+                                                        );
+                                                      }
+                                                    }}
+                                                    aria-label={`${t.showtimes.bookSessionAria} ${session.time} ${cinema.cinemaName}`}
+                                                    className="min-h-[44px] min-w-[74px] px-3 py-1.5 rounded-xl glass-control hover:border-[#C81E2B] dark:hover:border-[#FF7A85]/75 hover:-translate-y-0.5 transition-[transform,border-color,background-color] duration-150 flex flex-col justify-center"
+                                                  >
+                                                    <span className="font-mono tabular-nums text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                                                      {session.time}
+                                                    </span>
+                                                    {(session.format || session.isAtmos) && (
+                                                      <span className="text-[10px] text-[#71717A] leading-tight">
+                                                        {[
+                                                          session.format,
+                                                          session.isAtmos ? 'Atmos' : null,
+                                                        ]
+                                                          .filter(Boolean)
+                                                          .join(' · ')}
+                                                      </span>
+                                                    )}
+                                                  </a>
+                                                ))}
+                                              </div>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      {matchingCinemas.length > 6 && !showAllShowtimeCinemas && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setShowAllShowtimeCinemas(true)}
+                                          className="min-h-[44px] w-full rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] hover:text-[#C81E2B] dark:hover:text-[#FF7A85] transition-colors cursor-pointer"
+                                        >
+                                          {t.showtimes.showAllCinemasBtn} ({matchingCinemas.length})
+                                        </button>
+                                      )}
+                                    </motion.div>
+                                  </AnimatePresence>
                                 </div>
                               );
                             })()}
@@ -3845,7 +3949,7 @@ export function ShowtimesView({
                             officialUrl: targetMovie.officialSearchUrl,
                           });
                         }}
-                        className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        className="flex-1 min-h-[46px] px-4 rounded-xl btn-spatial-primary text-sm font-medium flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Ticket className="w-4 h-4 shrink-0" />
                         <span>{t.showtimes.selectSeatsAndBook}</span>
@@ -3860,7 +3964,7 @@ export function ShowtimesView({
                           className={`min-h-[46px] px-4 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 border transition-colors cursor-pointer ${
                             reminderIds.has(activeLiveMovie.id)
                               ? 'bg-[#C81E2B]/12 border-[#C81E2B] text-[#B71C1C] dark:text-[#FF7A85]'
-                              : 'bg-[#F6F6F8] dark:bg-[#242429] border-transparent hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-[#141417] dark:text-[#F5F5F7]'
+                              : 'glass-control text-[#141417] dark:text-[#F5F5F7]'
                           }`}
                         >
                           {reminderIds.has(activeLiveMovie.id) ? (
@@ -3883,7 +3987,7 @@ export function ShowtimesView({
                         }
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors"
+                        className="min-h-[46px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors"
                       >
                         <span>Letterboxd</span>
                         <ExternalLink className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
@@ -3897,7 +4001,7 @@ export function ShowtimesView({
                         }
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors"
+                        className="min-h-[46px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors"
                       >
                         <span>IMDb</span>
                         <ExternalLink className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
@@ -3915,7 +4019,7 @@ export function ShowtimesView({
                             cityLabel: theater?.cityName[lang] || currentCityLabel,
                           });
                         }}
-                        className="min-h-[46px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        className="min-h-[46px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                       >
                         <Ticket className="w-4 h-4 text-[#C81E2B] shrink-0" />
                         <span>{t.showtimes.saveTicketAfterBooking}</span>
@@ -3931,7 +4035,7 @@ export function ShowtimesView({
 
       {activeImportedMovie && (
         <div
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/60 backdrop-blur-sm p-0 md:p-4"
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center glass-backdrop p-0 md:p-4"
           onClick={() => setActiveImportedMovie(null)}
         >
           <div
@@ -3939,7 +4043,7 @@ export function ShowtimesView({
             aria-modal="true"
             aria-label={activeImportedMovie.title[lang]}
             onClick={(e) => e.stopPropagation()}
-            className="w-full md:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5"
+            className="w-full md:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl glass-sheet p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5"
           >
             <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto md:hidden" />
 
@@ -4044,7 +4148,7 @@ export function ShowtimesView({
 
       {activeScreening && (
         <div
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/60 backdrop-blur-sm p-0 md:p-4"
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center glass-backdrop p-0 md:p-4"
           onClick={() => setActiveScreening(null)}
         >
           <div
@@ -4052,7 +4156,7 @@ export function ShowtimesView({
             aria-modal="true"
             aria-label={t.showtimes.screeningSheetTitle}
             onClick={(e) => e.stopPropagation()}
-            className="w-full md:max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5"
+            className="w-full md:max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl glass-sheet p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5"
           >
             <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto md:hidden" />
 

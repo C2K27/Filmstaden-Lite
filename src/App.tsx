@@ -672,565 +672,578 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={deviceProfile.isLiteDevice ? 'always' : 'user'}>
-      <div className="min-h-screen-safe bg-[#F6F6F8] dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] transition-colors duration-200">
+      <div className="relative min-h-screen-safe bg-[#F2F3F7] dark:bg-[#0D0D10] text-[#141417] dark:text-[#F5F5F7] transition-colors duration-200">
+        <div aria-hidden="true" className="spatial-ambient" />
 
-        <header className="hidden md:block sticky top-0 z-30 bg-[#F6F6F8]/90 dark:bg-[#111113]/90 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
-          <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
+        <div className="relative z-10">
+          {/* Desktop floating frosted spatial bar */}
+          <div className="hidden md:block sticky top-3 z-30 px-4 lg:px-6 pointer-events-none">
+            <header className="pointer-events-auto max-w-6xl mx-auto rounded-2xl glass-bar transition-colors duration-200">
+              <div className="px-4 lg:px-5 h-[60px] flex items-center justify-between gap-5">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('showtimes')}
+                  className="flex items-center gap-2.5 text-[16px] font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 rounded-xl px-1.5 py-1 hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  <img
+                    src="/pwa-192x192.png"
+                    alt="Filmstaden Lite"
+                    className="w-7 h-7 rounded-lg object-cover shrink-0 shadow-xs"
+                  />
+                  <span>{t.appName}</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('showtimes')}
-              className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <img
-                src="/pwa-192x192.png"
-                alt="Filmstaden Lite"
-                className="w-8 h-8 rounded-lg object-cover shrink-0"
-              />
-              <span>{t.appName}</span>
-            </button>
+                <nav
+                  aria-label="Main navigation"
+                  className="flex items-center gap-1 p-1 rounded-xl glass-track"
+                >
+                  {navItems.map((item) => {
+                    const active = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveTab(item.id)}
+                        className={`relative px-3.5 py-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                          active
+                            ? 'text-[#141417] dark:text-[#F5F5F7]'
+                            : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="desktop-nav-capsule"
+                            transition={{type: 'spring', stiffness: 460, damping: 34}}
+                            className="absolute inset-0 rounded-lg bg-white/95 dark:bg-white/[0.13] border border-black/[0.06] dark:border-white/[0.12] shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
 
-            <nav aria-label="Main navigation" className="flex items-center gap-7">
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="relative w-44 lg:w-60">
+                    <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      ref={desktopSearchRef}
+                      type="search"
+                      value={movieSearchQuery}
+                      onChange={(e) => handleHeaderSearchChange(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          if (movieSearchQuery) {
+                            e.preventDefault();
+                            setMovieSearchQuery('');
+                          } else {
+                            desktopSearchRef.current?.blur();
+                          }
+                        }
+                      }}
+                      placeholder={t.nav.searchPlaceholder}
+                      aria-label={t.nav.openSearch}
+                      className="w-full h-9 pl-9 pr-8 rounded-xl glass-control text-sm text-[#141417] dark:text-[#F5F5F7] placeholder:text-[#71717A] focus:border-[#C81E2B] focus:outline-none transition-colors"
+                    />
+                    {movieSearchQuery ? (
+                      <button
+                        type="button"
+                        onClick={() => setMovieSearchQuery('')}
+                        aria-label={t.showtimes.clearSearch}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-[#71717A] hover:text-[#141417] dark:hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <kbd
+                        aria-hidden="true"
+                        className="hidden lg:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded border border-black/10 dark:border-white/10 text-[10px] font-mono text-[#71717A] pointer-events-none"
+                      >
+                        /
+                      </kbd>
+                    )}
+                  </div>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{scale: 0.92}}
+                    onClick={handleQuickToggleTheme}
+                    aria-label={isDark ? t.nav.switchToLight : t.nav.switchToDark}
+                    title={isDark ? t.nav.switchToLight : t.nav.switchToDark}
+                    className="w-9 h-9 rounded-xl glass-control flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
+                  >
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={isDark ? 'sun' : 'moon'}
+                        initial={{rotate: -45, opacity: 0, scale: 0.8}}
+                        animate={{rotate: 0, opacity: 1, scale: 1}}
+                        exit={{rotate: 45, opacity: 0, scale: 0.8}}
+                        transition={{duration: 0.16}}
+                        className="flex items-center justify-center"
+                      >
+                        {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                      </motion.span>
+                    </AnimatePresence>
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{scale: 0.97}}
+                    onClick={() => handleOpenImport('qr_image')}
+                    className="h-9 px-3.5 rounded-xl btn-spatial-primary text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{t.nav.addTicket}</span>
+                  </motion.button>
+                </div>
+              </div>
+            </header>
+          </div>
+
+          {/* Mobile frosted spatial header */}
+          <header className="md:hidden sticky top-0 z-30 mobile-header-top px-safe glass-bar border-x-0 border-t-0 transition-colors duration-200">
+            <div className="h-[48px] px-3.5 flex items-center justify-between">
+              <AnimatePresence mode="wait" initial={false}>
+                {mobileSearchOpen ? (
+                  <motion.form
+                    key="mobile-header-search"
+                    initial={{opacity: 0, x: 10}}
+                    animate={{opacity: 1, x: 0}}
+                    exit={{opacity: 0, x: 10}}
+                    transition={{duration: 0.16, ease: 'easeOut'}}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      mobileSearchRef.current?.blur();
+                    }}
+                    className="flex items-center gap-1.5 w-full"
+                  >
+                    <div className="relative flex-1">
+                      <Search className="w-4 h-4 text-[#C81E2B] dark:text-[#FF7A85] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        ref={mobileSearchRef}
+                        type="search"
+                        enterKeyHint="search"
+                        value={movieSearchQuery}
+                        onChange={(e) => handleHeaderSearchChange(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            if (movieSearchQuery) {
+                              setMovieSearchQuery('');
+                            } else {
+                              setMobileSearchOpen(false);
+                            }
+                          }
+                        }}
+                        placeholder={t.nav.searchPlaceholder}
+                        aria-label={t.nav.openSearch}
+                        className="w-full h-10 pl-9 pr-9 rounded-xl glass-control border-[#C81E2B]/55 dark:border-[#FF7A85]/50 text-sm text-[#141417] dark:text-[#F5F5F7] placeholder:text-[#71717A] focus:outline-none focus:border-[#C81E2B]"
+                      />
+                      {movieSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMovieSearchQuery('');
+                            mobileSearchRef.current?.focus();
+                          }}
+                          aria-label={t.showtimes.clearSearch}
+                          className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-[#71717A] hover:text-[#141417] dark:hover:text-white cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                    <motion.button
+                      type="button"
+                      whileTap={{scale: 0.9}}
+                      onClick={() => setMobileSearchOpen(false)}
+                      aria-label={t.nav.closeSearch}
+                      className="min-h-[44px] px-2.5 rounded-xl flex items-center justify-center text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] shrink-0 cursor-pointer"
+                    >
+                      {t.settings.closeBtn}
+                    </motion.button>
+                  </motion.form>
+                ) : (
+                  <motion.div
+                    key="mobile-header-default"
+                    initial={{opacity: 0, x: -8}}
+                    animate={{opacity: 1, x: 0}}
+                    exit={{opacity: 0, x: -8}}
+                    transition={{duration: 0.14, ease: 'easeOut'}}
+                    className="flex items-center justify-between w-full gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('showtimes')}
+                      className="flex items-center gap-2 text-[15px] font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <img
+                        src="/pwa-192x192.png"
+                        alt="Filmstaden Lite"
+                        className="w-6 h-6 rounded-md object-cover shrink-0 shadow-xs"
+                      />
+                      <span>{t.appName}</span>
+                    </button>
+
+                    <div className="flex items-center gap-0.5">
+                      <motion.button
+                        type="button"
+                        whileTap={{scale: 0.9}}
+                        onClick={() => setMobileSearchOpen(true)}
+                        aria-label={t.nav.openSearch}
+                        className={`relative min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                          movieSearchQuery.trim()
+                            ? 'text-[#C81E2B] dark:text-[#FF7A85]'
+                            : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                        }`}
+                      >
+                        <Search className="w-4 h-4" />
+                        {movieSearchQuery.trim() && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[#C81E2B] dark:bg-[#FF7A85]"
+                          />
+                        )}
+                      </motion.button>
+
+                      <motion.button
+                        type="button"
+                        whileTap={{scale: 0.9}}
+                        onClick={handleQuickToggleTheme}
+                        aria-label={isDark ? t.nav.switchToLight : t.nav.switchToDark}
+                        className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+                      >
+                        {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                      </motion.button>
+
+                      <button
+                        type="button"
+                        onClick={handleQuickToggleLanguage}
+                        aria-label={t.settings.languageTitle}
+                        className="min-h-[44px] min-w-[44px] px-2 rounded-xl flex items-center justify-center gap-1 text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+                      >
+                        <Languages className="w-4 h-4" />
+                        <span className="uppercase">{lang}</span>
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </header>
+
+          <AnimatePresence>
+            {!isOnline && (
+              <motion.div
+                role="status"
+                initial={{opacity: 0, height: 0}}
+                animate={{opacity: 1, height: 'auto'}}
+                exit={{opacity: 0, height: 0}}
+                className="overflow-hidden bg-amber-500/14 backdrop-blur-md border-b border-amber-500/25 text-amber-900 dark:text-amber-200"
+              >
+                <div className="max-w-6xl mx-auto px-4 md:px-6 py-2.5 flex items-center gap-2.5 text-xs">
+                  <WifiOff className="w-4 h-4 shrink-0" />
+                  <p>
+                    <strong className="font-semibold">{t.offline.bannerTitle}:</strong>{' '}
+                    {t.offline.bannerBody}
+                  </p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {!isFdroidBuild() &&
+              isOnline &&
+              !liveUpdate.dismissed &&
+              (liveUpdate.status === 'available' || liveUpdate.status === 'updating') && (
+                <motion.div
+                  role="status"
+                  initial={{opacity: 0, height: 0}}
+                  animate={{opacity: 1, height: 'auto'}}
+                  exit={{opacity: 0, height: 0}}
+                  className="overflow-hidden bg-[#C81E2B]/10 dark:bg-[#C81E2B]/18 backdrop-blur-md border-b border-[#C81E2B]/25 text-[#141417] dark:text-[#F5F5F7]"
+                >
+                  <div className="max-w-6xl mx-auto px-4 md:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Download className="w-4 h-4 text-[#C81E2B] dark:text-[#FF7A85] shrink-0" />
+                      <p className="truncate">
+                        <strong className="font-semibold">
+                          {t.settings.liveUpdateBannerTitle}
+                          {liveUpdate.availableVersion ? ` (v${liveUpdate.availableVersion})` : ''}:
+                        </strong>{' '}
+                        <span className="text-[#52525B] dark:text-[#D4D4D8]">
+                          {t.settings.liveUpdateBannerBody}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={liveUpdate.status === 'updating'}
+                        onClick={() => {
+                          void liveUpdate.applyUpdate();
+                        }}
+                        className="min-h-[34px] px-3 rounded-lg btn-spatial-primary disabled:opacity-70 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {liveUpdate.status === 'updating' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {liveUpdate.status === 'updating'
+                            ? t.settings.liveUpdateUpdatingBtn
+                            : t.settings.liveUpdateApplyBtn}
+                        </span>
+                      </button>
+                      {liveUpdate.status !== 'updating' && (
+                        <button
+                          type="button"
+                          onClick={liveUpdate.dismissBanner}
+                          aria-label={t.settings.closeBtn}
+                          className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+          </AnimatePresence>
+
+          <main className="max-w-6xl mx-auto px-3.5 sm:px-4 md:px-6 pt-3 main-pb-safe md:pt-7 md:pb-10">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeTab}
+                initial={{opacity: 0, y: 8, scale: 0.992}}
+                animate={{opacity: 1, y: 0, scale: 1}}
+                exit={{opacity: 0, y: -4, scale: 0.996}}
+                transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
+              >
+                {activeTab === 'showtimes' && (
+                  <ShowtimesView
+                    catalog={catalog}
+                    lang={lang}
+                    t={t}
+                    isOnline={isOnline}
+                    searchQuery={movieSearchQuery}
+                    onSearchQueryChange={handleHeaderSearchChange}
+                    onFocusHeaderSearch={() => {
+                      if (window.innerWidth >= 768) {
+                        desktopSearchRef.current?.focus();
+                      } else {
+                        setMobileSearchOpen(true);
+                      }
+                    }}
+                    selectedCity={prefs.selectedCity}
+                    selectedTheaterId={prefs.selectedTheaterId}
+                    favoriteTheaterIds={prefs.favoriteTheaterIds}
+                    upcomingTicket={nextUpcomingTicket}
+                    watchlist={watchlist}
+                    premiereReminders={premiereReminders}
+                    activePremiereAlerts={activePremiereAlerts}
+                    letterboxdEntries={letterboxdEntries}
+                    seenTicketTitles={seenTicketTitles}
+                    onToggleWatchlist={handleToggleWatchlist}
+                    onHealWatchlistMedia={handleHealWatchlistMedia}
+                    onTogglePremiereReminder={handleTogglePremiereReminder}
+                    onDismissPremiereAlert={handleDismissPremiereAlert}
+                    privacyBlurDefault={prefs.privacyBlurDefault}
+                    trailerMode={prefs.trailerMode}
+                    trailerMuted={prefs.trailerMuted}
+                    movieViewMode={prefs.movieViewMode}
+                    onChangeTrailerMode={(mode) => updatePrefs({trailerMode: mode})}
+                    onToggleTrailerMuted={() => updatePrefs({trailerMuted: !prefs.trailerMuted})}
+                    onChangeMovieViewMode={(mode) => updatePrefs({movieViewMode: mode})}
+                    onSelectCity={handleSelectCity}
+                    onSelectTheater={(theaterId) => updatePrefs({selectedTheaterId: theaterId})}
+                    onToggleFavorite={handleToggleFavorite}
+                    onOpenTicketPass={(tk) => setActivePassTicket(tk)}
+                    onGoToTickets={() => setActiveTab('tickets')}
+                    onStartCheckout={(ctx) => setCheckoutContext(ctx)}
+                    onSaveTicketFromScreening={(prefill) => {
+                      setEditingTicket(null);
+                      setImportPrefill(prefill);
+                      setImportMode('qr_image');
+                      setImportModalOpen(true);
+                    }}
+                  />
+                )}
+
+                {activeTab === 'tickets' && (
+                  <TicketsView
+                    tickets={tickets}
+                    letterboxdEntries={letterboxdEntries}
+                    lang={lang}
+                    t={t}
+                    privacyBlurDefault={prefs.privacyBlurDefault}
+                    onOpenImport={handleOpenImport}
+                    onOpenLiveScanner={() => setLiveScannerOpen(true)}
+                    onEditTicket={handleEditTicket}
+                    onUpdateTicketSeen={handleUpdateTicketSeen}
+                    onOpenPass={(tk) => setActivePassTicket(tk)}
+                    onDeleteTicket={handleDeleteTicket}
+                  />
+                )}
+
+                {activeTab === 'theaters' && (
+                  <TheatersView
+                    theaters={catalog.theaters}
+                    favoriteTheaterIds={prefs.favoriteTheaterIds}
+                    lang={lang}
+                    t={t}
+                    onToggleFavorite={handleToggleFavorite}
+                    onOpenTheaterShowtimes={handleOpenTheaterShowtimes}
+                  />
+                )}
+
+                {activeTab === 'settings' && (
+                  <SettingsView
+                    prefs={prefs}
+                    isDark={isDark}
+                    lang={lang}
+                    t={t}
+                    isOnline={isOnline}
+                    isInstallable={isInstallable}
+                    isInstalled={isInstalled}
+                    isIOS={isIOS}
+                    liveUpdate={liveUpdate}
+                    letterboxdCount={letterboxdEntries.length}
+                    letterboxdLoading={letterboxdLoading}
+                    letterboxdError={letterboxdError}
+                    premiereRemindersCount={premiereReminders.length}
+                    notificationPermission={notificationPermission}
+                    onRequestNotificationPermission={handleRequestNotificationPermission}
+                    onClearPremiereReminders={handleClearPremiereReminders}
+                    onSyncLetterboxd={handleSyncLetterboxd}
+                    onDisconnectLetterboxd={handleDisconnectLetterboxd}
+                    onInstallApp={install}
+                    onUpdatePrefs={updatePrefs}
+                    onWipeAllData={handleWipeAllData}
+                    onNotify={showToast}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </main>
+
+          {/* Mobile floating frosted glass dock */}
+          <nav
+            aria-label="Mobile navigation"
+            className="md:hidden fixed dock-bottom-safe left-3 right-3 z-40 rounded-2xl glass-bar px-1.5 py-1 transition-colors duration-200"
+          >
+            <div className="grid grid-cols-4 h-[52px] gap-1">
               {navItems.map((item) => {
+                const Icon = item.icon;
                 const active = activeTab === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
-                    className={`relative py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-xl transition-colors cursor-pointer ${
                       active
-                        ? 'text-[#141417] dark:text-[#F5F5F7]'
-                        : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                        ? 'text-[#C81E2B] dark:text-[#FF7A85]'
+                        : 'text-[#52525B] dark:text-[#A1A1AA]'
                     }`}
                   >
-                    {item.label}
                     {active && (
                       <motion.span
-                        layoutId="desktop-nav-underline"
-                        transition={{type: 'spring', stiffness: 460, damping: 36}}
-                        className="absolute left-0 right-0 -bottom-[13px] h-0.5 bg-[#C81E2B] rounded-full"
+                        layoutId="mobile-nav-capsule"
+                        transition={{type: 'spring', stiffness: 460, damping: 34}}
+                        className="absolute inset-0 rounded-xl bg-[#C81E2B]/10 dark:bg-white/[0.11] border border-[#C81E2B]/20 dark:border-white/[0.12]"
                       />
                     )}
+                    <Icon
+                      className="relative z-10 w-[20px] h-[20px]"
+                      strokeWidth={active ? 2.25 : 1.8}
+                    />
+                    <span className="relative z-10 text-[10px] font-medium tracking-tight truncate max-w-[74px]">
+                      {item.label}
+                    </span>
                   </button>
                 );
               })}
-            </nav>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="relative w-48 lg:w-64">
-                <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  ref={desktopSearchRef}
-                  type="search"
-                  value={movieSearchQuery}
-                  onChange={(e) => handleHeaderSearchChange(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      if (movieSearchQuery) {
-                        e.preventDefault();
-                        setMovieSearchQuery('');
-                      } else {
-                        desktopSearchRef.current?.blur();
-                      }
-                    }
-                  }}
-                  placeholder={t.nav.searchPlaceholder}
-                  aria-label={t.nav.openSearch}
-                  className="w-full h-10 pl-9 pr-8 rounded-xl bg-black/[0.045] dark:bg-white/[0.06] border border-transparent hover:border-black/10 dark:hover:border-white/10 focus:bg-white dark:focus:bg-[#1B1B1F] focus:border-[#C81E2B] text-sm text-[#141417] dark:text-[#F5F5F7] placeholder:text-[#71717A] focus:outline-none transition-colors"
-                />
-                {movieSearchQuery ? (
-                  <button
-                    type="button"
-                    onClick={() => setMovieSearchQuery('')}
-                    aria-label={t.showtimes.clearSearch}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-lg text-[#71717A] hover:text-[#141417] dark:hover:text-white cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                ) : (
-                  <kbd
-                    aria-hidden="true"
-                    className="hidden lg:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded border border-black/10 dark:border-white/10 text-[10px] font-mono text-[#71717A] pointer-events-none"
-                  >
-                    /
-                  </kbd>
-                )}
-              </div>
-
-              <motion.button
-                type="button"
-                whileTap={{scale: 0.92}}
-                onClick={handleQuickToggleTheme}
-                aria-label={isDark ? t.nav.switchToLight : t.nav.switchToDark}
-                title={isDark ? t.nav.switchToLight : t.nav.switchToDark}
-                className="w-10 h-10 rounded-xl flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
-              >
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.span
-                    key={isDark ? 'sun' : 'moon'}
-                    initial={{rotate: -45, opacity: 0, scale: 0.8}}
-                    animate={{rotate: 0, opacity: 1, scale: 1}}
-                    exit={{rotate: 45, opacity: 0, scale: 0.8}}
-                    transition={{duration: 0.16}}
-                    className="flex items-center justify-center"
-                  >
-                    {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-                  </motion.span>
-                </AnimatePresence>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{scale: 0.97}}
-                onClick={() => handleOpenImport('qr_image')}
-                className="min-h-[40px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{t.nav.addTicket}</span>
-              </motion.button>
             </div>
-          </div>
-        </header>
+          </nav>
 
-        <header className="md:hidden sticky top-0 z-30 mobile-header-top px-safe bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200">
-          <div className="h-[50px] px-3.5 flex items-center justify-between">
-            <AnimatePresence mode="wait" initial={false}>
-              {mobileSearchOpen ? (
-                <motion.form
-                  key="mobile-header-search"
-                  initial={{opacity: 0, x: 10}}
-                  animate={{opacity: 1, x: 0}}
-                  exit={{opacity: 0, x: 10}}
-                  transition={{duration: 0.16, ease: 'easeOut'}}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    mobileSearchRef.current?.blur();
-                  }}
-                  className="flex items-center gap-1.5 w-full"
-                >
-                  <div className="relative flex-1">
-                    <Search className="w-4 h-4 text-[#C81E2B] dark:text-[#FF7A85] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      ref={mobileSearchRef}
-                      type="search"
-                      enterKeyHint="search"
-                      value={movieSearchQuery}
-                      onChange={(e) => handleHeaderSearchChange(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') {
-                          e.preventDefault();
-                          if (movieSearchQuery) {
-                            setMovieSearchQuery('');
-                          } else {
-                            setMobileSearchOpen(false);
-                          }
-                        }
-                      }}
-                      placeholder={t.nav.searchPlaceholder}
-                      aria-label={t.nav.openSearch}
-                      className="w-full h-10 pl-9 pr-9 rounded-xl bg-white dark:bg-[#1B1B1F] border border-[#C81E2B]/55 dark:border-[#FF7A85]/50 text-sm text-[#141417] dark:text-[#F5F5F7] placeholder:text-[#71717A] focus:outline-none focus:border-[#C81E2B]"
-                    />
-                    {movieSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMovieSearchQuery('');
-                          mobileSearchRef.current?.focus();
-                        }}
-                        aria-label={t.showtimes.clearSearch}
-                        className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-[#71717A] hover:text-[#141417] dark:hover:text-white cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                  <motion.button
-                    type="button"
-                    whileTap={{scale: 0.9}}
-                    onClick={() => setMobileSearchOpen(false)}
-                    aria-label={t.nav.closeSearch}
-                    className="min-h-[44px] px-2.5 rounded-xl flex items-center justify-center text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] shrink-0 cursor-pointer"
-                  >
-                    {t.settings.closeBtn}
-                  </motion.button>
-                </motion.form>
-              ) : (
-                <motion.div
-                  key="mobile-header-default"
-                  initial={{opacity: 0, x: -8}}
-                  animate={{opacity: 1, x: 0}}
-                  exit={{opacity: 0, x: -8}}
-                  transition={{duration: 0.14, ease: 'easeOut'}}
-                  className="flex items-center justify-between w-full gap-2"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('showtimes')}
-                    className="flex items-center gap-2 text-[15px] font-bold tracking-tight text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <img
-                      src="/pwa-192x192.png"
-                      alt="Filmstaden Lite"
-                      className="w-6 h-6 rounded-md object-cover shrink-0"
-                    />
-                    <span>{t.appName}</span>
-                  </button>
+          <LiveQrScannerModal
+            open={liveScannerOpen}
+            tickets={tickets}
+            theaters={catalog.theaters}
+            defaultTheater={defaultScannerTheater}
+            lang={lang}
+            t={t}
+            onClose={() => setLiveScannerOpen(false)}
+            onImportTicket={(ticket) => handleSaveTicket(ticket, false)}
+            onEditTicket={(ticket) => handleEditTicket(ticket)}
+            onOpenPass={(ticket) => setActivePassTicket(ticket)}
+            onSwitchToFileImport={() => {
+              setLiveScannerOpen(false);
+              handleOpenImport('qr_image');
+            }}
+          />
 
-                  <div className="flex items-center gap-0.5">
-                    <motion.button
-                      type="button"
-                      whileTap={{scale: 0.9}}
-                      onClick={() => setMobileSearchOpen(true)}
-                      aria-label={t.nav.openSearch}
-                      className={`relative min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                        movieSearchQuery.trim()
-                          ? 'text-[#C81E2B] dark:text-[#FF7A85]'
-                          : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
-                      }`}
-                    >
-                      <Search className="w-4 h-4" />
-                      {movieSearchQuery.trim() && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[#C81E2B] dark:bg-[#FF7A85]"
-                        />
-                      )}
-                    </motion.button>
+          <TicketImportModal
+            open={importModalOpen}
+            initialMode={importMode}
+            editingTicket={editingTicket}
+            prefill={importPrefill}
+            theaters={catalog.theaters}
+            lang={lang}
+            t={t}
+            onClose={() => {
+              setImportModalOpen(false);
+              setEditingTicket(null);
+            }}
+            onSave={handleSaveTicket}
+          />
 
-                    <motion.button
-                      type="button"
-                      whileTap={{scale: 0.9}}
-                      onClick={handleQuickToggleTheme}
-                      aria-label={isDark ? t.nav.switchToLight : t.nav.switchToDark}
-                      className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
-                    >
-                      {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-                    </motion.button>
+          <TicketPassModal
+            ticket={activePassTicket}
+            lang={lang}
+            t={t}
+            privacyBlurDefault={prefs.privacyBlurDefault}
+            pinHash={prefs.pinHash}
+            pinSalt={prefs.pinSalt}
+            onClose={() => setActivePassTicket(null)}
+          />
 
-                    <button
-                      type="button"
-                      onClick={handleQuickToggleLanguage}
-                      aria-label={t.settings.languageTitle}
-                      className="min-h-[44px] min-w-[44px] px-2 rounded-xl flex items-center justify-center gap-1 text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
-                    >
-                      <Languages className="w-4 h-4" />
-                      <span className="uppercase">{lang}</span>
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </header>
+          <InteractiveCheckoutModal
+            context={checkoutContext}
+            theaters={catalog.theaters}
+            lang={lang}
+            t={t}
+            hapticsMode={prefs.hapticsMode}
+            hapticsStrength={prefs.hapticsStrength}
+            seatSoundEnabled={prefs.seatSoundEnabled}
+            onClose={() => setCheckoutContext(null)}
+            onImportPurchasedTicket={(prefill) => {
+              setEditingTicket(null);
+              setImportPrefill(prefill);
+              setImportMode('qr_image');
+              setImportModalOpen(true);
+            }}
+          />
 
-        <AnimatePresence>
-          {!isOnline && (
-            <motion.div
-              role="status"
-              initial={{opacity: 0, height: 0}}
-              animate={{opacity: 1, height: 'auto'}}
-              exit={{opacity: 0, height: 0}}
-              className="overflow-hidden bg-amber-500/15 border-b border-amber-500/25 text-amber-900 dark:text-amber-200"
-            >
-              <div className="max-w-6xl mx-auto px-4 md:px-6 py-2.5 flex items-center gap-2.5 text-xs">
-                <WifiOff className="w-4 h-4 shrink-0" />
-                <p>
-                  <strong className="font-semibold">{t.offline.bannerTitle}:</strong>{' '}
-                  {t.offline.bannerBody}
-                </p>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <AnimatePresence>
-          {!isFdroidBuild() &&
-            isOnline &&
-            !liveUpdate.dismissed &&
-            (liveUpdate.status === 'available' || liveUpdate.status === 'updating') && (
+          <AnimatePresence>
+            {toast && (
               <motion.div
                 role="status"
-                initial={{opacity: 0, height: 0}}
-                animate={{opacity: 1, height: 'auto'}}
-                exit={{opacity: 0, height: 0}}
-                className="overflow-hidden bg-[#C81E2B]/10 dark:bg-[#C81E2B]/18 border-b border-[#C81E2B]/25 text-[#141417] dark:text-[#F5F5F7]"
+                aria-live="polite"
+                initial={{opacity: 0, y: 16, scale: 0.96}}
+                animate={{opacity: 1, y: 0, scale: 1}}
+                exit={{opacity: 0, y: 12, scale: 0.96}}
+                transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
+                className="fixed toast-bottom-safe md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-[#141417]/92 dark:bg-[#F5F5F7]/92 backdrop-blur-xl border border-white/15 dark:border-black/10 text-white dark:text-[#111113] text-xs font-medium shadow-xl whitespace-nowrap"
               >
-                <div className="max-w-6xl mx-auto px-4 md:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Download className="w-4 h-4 text-[#C81E2B] dark:text-[#FF7A85] shrink-0" />
-                    <p className="truncate">
-                      <strong className="font-semibold">
-                        {t.settings.liveUpdateBannerTitle}
-                        {liveUpdate.availableVersion ? ` (v${liveUpdate.availableVersion})` : ''}:
-                      </strong>{' '}
-                      <span className="text-[#52525B] dark:text-[#D4D4D8]">
-                        {t.settings.liveUpdateBannerBody}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      disabled={liveUpdate.status === 'updating'}
-                      onClick={() => {
-                        void liveUpdate.applyUpdate();
-                      }}
-                      className="min-h-[34px] px-3 rounded-lg bg-[#C81E2B] hover:bg-[#B01824] disabled:opacity-70 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                    >
-                      {liveUpdate.status === 'updating' ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Download className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {liveUpdate.status === 'updating'
-                          ? t.settings.liveUpdateUpdatingBtn
-                          : t.settings.liveUpdateApplyBtn}
-                      </span>
-                    </button>
-                    {liveUpdate.status !== 'updating' && (
-                      <button
-                        type="button"
-                        onClick={liveUpdate.dismissBanner}
-                        aria-label={t.settings.closeBtn}
-                        className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7] cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                {toast}
               </motion.div>
             )}
-        </AnimatePresence>
-
-        <main className="max-w-6xl mx-auto px-3.5 sm:px-4 md:px-6 pt-3 main-pb-safe md:py-8 md:pb-8">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{opacity: 0, y: 6}}
-              animate={{opacity: 1, y: 0}}
-              exit={{opacity: 0, y: -4}}
-              transition={{duration: 0.16, ease: 'easeOut'}}
-            >
-              {activeTab === 'showtimes' && (
-                <ShowtimesView
-                  catalog={catalog}
-                  lang={lang}
-                  t={t}
-                  isOnline={isOnline}
-                  searchQuery={movieSearchQuery}
-                  onSearchQueryChange={handleHeaderSearchChange}
-                  onFocusHeaderSearch={() => {
-                    if (window.innerWidth >= 768) {
-                      desktopSearchRef.current?.focus();
-                    } else {
-                      setMobileSearchOpen(true);
-                    }
-                  }}
-                  selectedCity={prefs.selectedCity}
-                  selectedTheaterId={prefs.selectedTheaterId}
-                  favoriteTheaterIds={prefs.favoriteTheaterIds}
-                  upcomingTicket={nextUpcomingTicket}
-                  watchlist={watchlist}
-                  premiereReminders={premiereReminders}
-                  activePremiereAlerts={activePremiereAlerts}
-                  letterboxdEntries={letterboxdEntries}
-                  seenTicketTitles={seenTicketTitles}
-                  onToggleWatchlist={handleToggleWatchlist}
-                  onHealWatchlistMedia={handleHealWatchlistMedia}
-                  onTogglePremiereReminder={handleTogglePremiereReminder}
-                  onDismissPremiereAlert={handleDismissPremiereAlert}
-                  privacyBlurDefault={prefs.privacyBlurDefault}
-                  trailerMode={prefs.trailerMode}
-                  trailerMuted={prefs.trailerMuted}
-                  movieViewMode={prefs.movieViewMode}
-                  onChangeTrailerMode={(mode) => updatePrefs({trailerMode: mode})}
-                  onToggleTrailerMuted={() => updatePrefs({trailerMuted: !prefs.trailerMuted})}
-                  onChangeMovieViewMode={(mode) => updatePrefs({movieViewMode: mode})}
-                  onSelectCity={handleSelectCity}
-                  onSelectTheater={(theaterId) => updatePrefs({selectedTheaterId: theaterId})}
-                  onToggleFavorite={handleToggleFavorite}
-                  onOpenTicketPass={(tk) => setActivePassTicket(tk)}
-                  onGoToTickets={() => setActiveTab('tickets')}
-                  onStartCheckout={(ctx) => setCheckoutContext(ctx)}
-                  onSaveTicketFromScreening={(prefill) => {
-                    setEditingTicket(null);
-                    setImportPrefill(prefill);
-                    setImportMode('qr_image');
-                    setImportModalOpen(true);
-                  }}
-                />
-              )}
-
-              {activeTab === 'tickets' && (
-                <TicketsView
-                  tickets={tickets}
-                  letterboxdEntries={letterboxdEntries}
-                  lang={lang}
-                  t={t}
-                  privacyBlurDefault={prefs.privacyBlurDefault}
-                  onOpenImport={handleOpenImport}
-                  onOpenLiveScanner={() => setLiveScannerOpen(true)}
-                  onEditTicket={handleEditTicket}
-                  onUpdateTicketSeen={handleUpdateTicketSeen}
-                  onOpenPass={(tk) => setActivePassTicket(tk)}
-                  onDeleteTicket={handleDeleteTicket}
-                />
-              )}
-
-              {activeTab === 'theaters' && (
-                <TheatersView
-                  theaters={catalog.theaters}
-                  favoriteTheaterIds={prefs.favoriteTheaterIds}
-                  lang={lang}
-                  t={t}
-                  onToggleFavorite={handleToggleFavorite}
-                  onOpenTheaterShowtimes={handleOpenTheaterShowtimes}
-                />
-              )}
-
-              {activeTab === 'settings' && (
-                <SettingsView
-                  prefs={prefs}
-                  isDark={isDark}
-                  lang={lang}
-                  t={t}
-                  isOnline={isOnline}
-                  isInstallable={isInstallable}
-                  isInstalled={isInstalled}
-                  isIOS={isIOS}
-                  liveUpdate={liveUpdate}
-                  letterboxdCount={letterboxdEntries.length}
-                  letterboxdLoading={letterboxdLoading}
-                  letterboxdError={letterboxdError}
-                  premiereRemindersCount={premiereReminders.length}
-                  notificationPermission={notificationPermission}
-                  onRequestNotificationPermission={handleRequestNotificationPermission}
-                  onClearPremiereReminders={handleClearPremiereReminders}
-                  onSyncLetterboxd={handleSyncLetterboxd}
-                  onDisconnectLetterboxd={handleDisconnectLetterboxd}
-                  onInstallApp={install}
-                  onUpdatePrefs={updatePrefs}
-                  onWipeAllData={handleWipeAllData}
-                  onNotify={showToast}
-                />
-              )}
-            </motion.div>
           </AnimatePresence>
-        </main>
-
-        <nav
-          aria-label="Mobile navigation"
-          className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#F6F6F8]/95 dark:bg-[#111113]/95 backdrop-blur-md border-t border-black/[0.08] dark:border-white/[0.08] pb-safe px-safe transition-colors duration-200"
-        >
-          <div className="grid grid-cols-4 h-[56px]">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] transition-colors cursor-pointer ${
-                    active
-                      ? 'text-[#C81E2B] dark:text-[#FF7A85]'
-                      : 'text-[#52525B] dark:text-[#A1A1AA]'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="mobile-nav-indicator"
-                      transition={{type: 'spring', stiffness: 460, damping: 36}}
-                      className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#C81E2B]"
-                    />
-                  )}
-                  <Icon className="w-[21px] h-[21px]" strokeWidth={active ? 2.25 : 1.8} />
-                  <span className="text-[10px] font-medium tracking-tight truncate max-w-[78px]">
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        <LiveQrScannerModal
-          open={liveScannerOpen}
-          tickets={tickets}
-          theaters={catalog.theaters}
-          defaultTheater={defaultScannerTheater}
-          lang={lang}
-          t={t}
-          onClose={() => setLiveScannerOpen(false)}
-          onImportTicket={(ticket) => handleSaveTicket(ticket, false)}
-          onEditTicket={(ticket) => handleEditTicket(ticket)}
-          onOpenPass={(ticket) => setActivePassTicket(ticket)}
-          onSwitchToFileImport={() => {
-            setLiveScannerOpen(false);
-            handleOpenImport('qr_image');
-          }}
-        />
-
-        <TicketImportModal
-          open={importModalOpen}
-          initialMode={importMode}
-          editingTicket={editingTicket}
-          prefill={importPrefill}
-          theaters={catalog.theaters}
-          lang={lang}
-          t={t}
-          onClose={() => {
-            setImportModalOpen(false);
-            setEditingTicket(null);
-          }}
-          onSave={handleSaveTicket}
-        />
-
-        <TicketPassModal
-          ticket={activePassTicket}
-          lang={lang}
-          t={t}
-          privacyBlurDefault={prefs.privacyBlurDefault}
-          pinHash={prefs.pinHash}
-          pinSalt={prefs.pinSalt}
-          onClose={() => setActivePassTicket(null)}
-        />
-
-        <InteractiveCheckoutModal
-          context={checkoutContext}
-          theaters={catalog.theaters}
-          lang={lang}
-          t={t}
-          hapticsMode={prefs.hapticsMode}
-          hapticsStrength={prefs.hapticsStrength}
-          seatSoundEnabled={prefs.seatSoundEnabled}
-          onClose={() => setCheckoutContext(null)}
-          onImportPurchasedTicket={(prefill) => {
-            setEditingTicket(null);
-            setImportPrefill(prefill);
-            setImportMode('qr_image');
-            setImportModalOpen(true);
-          }}
-        />
-
-        <AnimatePresence>
-          {toast && (
-            <motion.div
-              role="status"
-              aria-live="polite"
-              initial={{opacity: 0, y: 16, scale: 0.96}}
-              animate={{opacity: 1, y: 0, scale: 1}}
-              exit={{opacity: 0, y: 12, scale: 0.96}}
-              transition={{duration: 0.18, ease: 'easeOut'}}
-              className="fixed toast-bottom-safe md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#141417] dark:bg-[#F5F5F7] text-white dark:text-[#111113] text-xs font-medium shadow-lg whitespace-nowrap"
-            >
-              {toast}
-            </motion.div>
-          )}
-        </AnimatePresence>
+        </div>
       </div>
     </MotionConfig>
   );

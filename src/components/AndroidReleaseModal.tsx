@@ -110,7 +110,7 @@ export function AndroidReleaseModal({
           animate={{opacity: 1}}
           exit={{opacity: 0}}
           transition={{duration: 0.18}}
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/70 backdrop-blur-sm p-0 md:p-4"
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center glass-backdrop p-0 md:p-4"
           onClick={onClose}
         >
           <motion.div
@@ -123,7 +123,7 @@ export function AndroidReleaseModal({
             exit={{opacity: 0, y: 20, scale: 0.98}}
             transition={{type: 'spring', stiffness: 420, damping: 32, mass: 0.85}}
             onClick={(e) => e.stopPropagation()}
-            className="w-full md:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5"
+            className="w-full md:max-w-xl max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl glass-sheet p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5"
           >
             <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto md:hidden" />
 
@@ -168,18 +168,18 @@ export function AndroidReleaseModal({
             </div>
 
             {!isOnline && !release ? (
-              <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.08] dark:border-white/[0.08] p-5 flex items-start gap-3 text-xs text-[#52525B] dark:text-[#A1A1AA]">
+              <div className="rounded-xl glass-panel p-5 flex items-start gap-3 text-xs text-[#52525B] dark:text-[#A1A1AA]">
                 <WifiOff className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                 <p className="leading-relaxed">{t.settings.releaseOfflineNote}</p>
               </div>
             ) : loading && !release ? (
               <div className="space-y-4">
-                <div className="space-y-3 animate-pulse" aria-busy="true">
+                <div className="space-y-3" aria-busy="true">
                   <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
                     {t.settings.releaseLoading}
                   </p>
-                  <div className="h-14 rounded-xl bg-black/[0.06] dark:bg-white/[0.06]" />
-                  <div className="h-16 rounded-xl bg-black/[0.05] dark:bg-white/[0.05]" />
+                  <div className="h-14 rounded-xl skeleton-glass" />
+                  <div className="h-16 rounded-xl skeleton-glass" />
                 </div>
 
                 <a
@@ -188,14 +188,14 @@ export function AndroidReleaseModal({
                   rel="noopener noreferrer"
                   download="Filmstaden-Lite.apk"
                   onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
-                  className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  className="w-full min-h-[48px] px-4 rounded-xl btn-spatial-primary text-sm font-semibold inline-flex items-center justify-center gap-2"
                 >
                   <Download className="w-4 h-4 shrink-0" />
                   <span>{t.settings.releaseDirectFallbackBtn}</span>
                 </a>
               </div>
             ) : error && !release ? (
-              <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-4">
+              <div className="rounded-xl glass-panel p-5 space-y-4">
                 <div className="flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                   <div className="space-y-1">
@@ -215,7 +215,7 @@ export function AndroidReleaseModal({
                   download="Filmstaden-Lite.apk"
                   onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
                   whileTap={{scale: 0.98}}
-                  className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  className="w-full min-h-[48px] px-4 rounded-xl btn-spatial-primary text-sm font-semibold inline-flex items-center justify-center gap-2"
                 >
                   <Download className="w-4 h-4 shrink-0" />
                   <span>{t.settings.releaseDirectFallbackBtn}</span>
@@ -225,7 +225,7 @@ export function AndroidReleaseModal({
                   <button
                     type="button"
                     onClick={() => loadRelease(true)}
-                    className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-xl glass-control hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>{t.settings.releaseRetryBtn}</span>
@@ -234,7 +234,7 @@ export function AndroidReleaseModal({
                     href={releasesUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5"
+                    className="min-h-[44px] px-4 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5"
                   >
                     <span>{t.settings.releaseOpenGithub}</span>
                     <ExternalLink className="w-3.5 h-3.5 text-[#71717A]" />
@@ -242,7 +242,7 @@ export function AndroidReleaseModal({
                 </div>
               </div>
             ) : !release ? (
-              <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.08] dark:border-white/[0.08] p-5 space-y-4">
+              <div className="rounded-xl glass-panel p-5 space-y-4">
                 <div className="flex items-start gap-3">
                   <Package className="w-5 h-5 text-[#71717A] shrink-0 mt-0.5" />
                   <div className="space-y-1.5">
@@ -263,7 +263,7 @@ export function AndroidReleaseModal({
                     download="Filmstaden-Lite.apk"
                     onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
                     whileTap={{scale: 0.98}}
-                    className="w-full min-h-[48px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                    className="w-full min-h-[48px] px-4 rounded-xl btn-spatial-primary text-sm font-semibold inline-flex items-center justify-center gap-2"
                   >
                     <Download className="w-4 h-4 shrink-0" />
                     <span>{t.settings.releaseDirectFallbackBtn}</span>
@@ -273,7 +273,7 @@ export function AndroidReleaseModal({
                       href={releasesUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                      className="min-h-[44px] px-4 rounded-xl glass-control hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <span>{t.settings.releaseOpenGithub}</span>
                       <ExternalLink className="w-3.5 h-3.5 text-[#71717A]" />
@@ -282,7 +282,7 @@ export function AndroidReleaseModal({
                       href={actionsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                      className="min-h-[44px] px-4 rounded-xl glass-control hover:border-[#C81E2B] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <span>{t.settings.releaseOpenActions}</span>
                       <ExternalLink className="w-3.5 h-3.5 text-[#71717A]" />
@@ -377,13 +377,13 @@ export function AndroidReleaseModal({
                       download={primaryApk.name}
                       onClick={(e) => handleApkDownloadClick(e, primaryApk.downloadUrl)}
                       whileTap={{scale: 0.98}}
-                      className="w-full min-h-[50px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
+                      className="w-full min-h-[50px] px-4 rounded-xl btn-spatial-primary text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm"
                     >
                       <Download className="w-4 h-4 shrink-0" />
                       <span>{t.settings.releaseInstantDownloadBtn}</span>
                     </motion.a>
 
-                    <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.07] dark:border-white/[0.07] p-3.5 space-y-1">
+                    <div className="rounded-xl glass-panel p-3.5 space-y-1">
                       <p className="text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
                         {t.settings.releaseInstallStepsTitle}
                       </p>
@@ -406,7 +406,7 @@ export function AndroidReleaseModal({
                     <h3 className="text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA]">
                       {t.settings.releaseArtifactsTitle}
                     </h3>
-                    <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.07] dark:border-white/[0.07] divide-y divide-black/[0.07] dark:divide-white/[0.07] overflow-hidden">
+                    <div className="rounded-xl glass-panel divide-y divide-black/[0.07] dark:divide-white/[0.07] overflow-hidden">
                       {secondaryAssets.map((asset) => (
                         <div
                           key={asset.id}
@@ -431,7 +431,7 @@ export function AndroidReleaseModal({
                             rel="noopener noreferrer"
                             download={asset.name}
                             onClick={(e) => handleApkDownloadClick(e, asset.downloadUrl)}
-                            className="min-h-[44px] px-3.5 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B]"
+                            className="min-h-[44px] px-3.5 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 glass-control text-[#141417] dark:text-[#F5F5F7] hover:border-[#C81E2B]"
                           >
                             <Download className="w-3.5 h-3.5 shrink-0" />
                             <span>{t.settings.releaseDownloadAsset}</span>
@@ -447,7 +447,7 @@ export function AndroidReleaseModal({
                     <h3 className="text-xs font-semibold text-[#52525B] dark:text-[#A1A1AA]">
                       {t.settings.releaseNotesTitle}
                     </h3>
-                    <div className="rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.07] dark:border-white/[0.07] p-3.5 max-h-40 overflow-y-auto">
+                    <div className="rounded-xl glass-panel p-3.5 max-h-40 overflow-y-auto">
                       <p className="text-xs leading-relaxed text-[#27272A] dark:text-[#D4D4D8] whitespace-pre-line break-words">
                         {release.body}
                       </p>
@@ -462,7 +462,7 @@ export function AndroidReleaseModal({
                     rel="noopener noreferrer"
                     download="Filmstaden-Lite.apk.sha256"
                     onClick={(e) => handleApkDownloadClick(e, GITHUB_LATEST_SHA256_URL)}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-mono font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 transition-colors"
+                    className="min-h-[44px] px-4 rounded-xl glass-control text-xs font-mono font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5 text-[#C81E2B]" />
                     <span>SHA-256</span>
@@ -471,7 +471,7 @@ export function AndroidReleaseModal({
                     href={release.htmlUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 transition-colors"
+                    className="flex-1 min-h-[44px] px-4 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5"
                   >
                     <span>{t.settings.releaseOpenGithub}</span>
                     <ExternalLink className="w-3.5 h-3.5 text-[#71717A]" />
@@ -479,7 +479,7 @@ export function AndroidReleaseModal({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="min-h-[44px] px-5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] text-xs font-medium text-[#141417] dark:text-[#F5F5F7] transition-colors cursor-pointer"
+                    className="min-h-[44px] px-5 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] cursor-pointer"
                   >
                     {t.settings.closeBtn}
                   </button>

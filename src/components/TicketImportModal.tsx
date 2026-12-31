@@ -10,6 +10,7 @@ import {
   SwitchCamera,
   X,
 } from 'lucide-react';
+import {motion} from 'motion/react';
 import {type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState} from 'react';
 import {toLocalISODate, type TranslationBundle} from '../i18n/translations';
 import {parsePkPassFile} from '../services/pkpass';
@@ -344,19 +345,25 @@ export function TicketImportModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/65 backdrop-blur-sm p-0 md:p-4"
+    <motion.div
+      initial={{opacity: 0}}
+      animate={{opacity: 1}}
+      transition={{duration: 0.16}}
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center glass-backdrop p-0 md:p-4"
       onClick={() => {
         stopCamera();
         onClose();
       }}
     >
-      <div
+      <motion.div
         role="dialog"
         aria-modal="true"
         aria-label={editingTicket ? t.tickets.modalEditTitle : t.tickets.modalTitle}
+        initial={{opacity: 0, y: 24, scale: 0.98}}
+        animate={{opacity: 1, y: 0, scale: 1}}
+        transition={{type: 'spring', stiffness: 420, damping: 32, mass: 0.85}}
         onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#1B1B1F] border-t md:border border-black/10 dark:border-white/10 p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5"
+        className="w-full md:max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-2xl glass-sheet p-4 sm:p-6 sheet-pb-safe md:pb-6 space-y-4 sm:space-y-5"
       >
         <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto md:hidden" />
 
@@ -377,43 +384,39 @@ export function TicketImportModal({
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/[0.05] dark:bg-[#242429]">
-          <button
-            type="button"
-            onClick={() => setMode('qr_image')}
-            className={`min-h-[42px] px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-              mode === 'qr_image'
-                ? 'bg-white dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] shadow-xs'
-                : 'text-[#52525B] dark:text-[#A1A1AA]'
-            }`}
-          >
-            <FileUp className="w-4 h-4 shrink-0" />
-            <span>{t.tickets.tabQrImage}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('camera')}
-            className={`min-h-[42px] px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-              mode === 'camera'
-                ? 'bg-white dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] shadow-xs'
-                : 'text-[#52525B] dark:text-[#A1A1AA]'
-            }`}
-          >
-            <Camera className="w-4 h-4 shrink-0" />
-            <span>{t.tickets.tabCamera}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('manual')}
-            className={`min-h-[42px] px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-              mode === 'manual'
-                ? 'bg-white dark:bg-[#111113] text-[#141417] dark:text-[#F5F5F7] shadow-xs'
-                : 'text-[#52525B] dark:text-[#A1A1AA]'
-            }`}
-          >
-            <QrCode className="w-4 h-4 shrink-0" />
-            <span>{t.tickets.tabManual}</span>
-          </button>
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl glass-track">
+          {(
+            [
+              {id: 'qr_image', label: t.tickets.tabQrImage, icon: FileUp},
+              {id: 'camera', label: t.tickets.tabCamera, icon: Camera},
+              {id: 'manual', label: t.tickets.tabManual, icon: QrCode},
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = mode === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setMode(item.id)}
+                className={`relative min-h-[42px] px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                  active
+                    ? 'text-[#141417] dark:text-[#F5F5F7]'
+                    : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141417] dark:hover:text-[#F5F5F7]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="ticket-import-mode"
+                    transition={{type: 'spring', stiffness: 460, damping: 34}}
+                    className="absolute inset-0 rounded-lg bg-white/95 dark:bg-white/[0.12] border border-black/[0.06] dark:border-white/[0.1] shadow-xs"
+                  />
+                )}
+                <Icon className="relative z-10 w-4 h-4 shrink-0" />
+                <span className="relative z-10">{item.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -448,7 +451,7 @@ export function TicketImportModal({
           )}
 
           {mode === 'camera' && (
-            <div className="space-y-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/[0.08] dark:border-white/[0.08] p-4">
+            <div className="space-y-3 rounded-xl glass-panel p-4">
               {cameraActive ? (
                 <div className="space-y-3">
                   <div className="relative overflow-hidden rounded-xl bg-black aspect-[4/3]">
@@ -504,7 +507,7 @@ export function TicketImportModal({
                   <button
                     type="button"
                     onClick={stopCamera}
-                    className="w-full min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#1B1B1F] border border-black/10 dark:border-white/10 text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full min-h-[44px] px-4 rounded-xl glass-control text-xs font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <CameraOff className="w-4 h-4 text-[#C81E2B]" />
                     <span>{t.tickets.cameraStopBtn}</span>
@@ -518,7 +521,7 @@ export function TicketImportModal({
                   <button
                     type="button"
                     onClick={() => startCameraScanner(activeDeviceId)}
-                    className="min-h-[44px] px-5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    className="min-h-[44px] px-5 rounded-xl btn-spatial-primary text-xs font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Camera className="w-4 h-4" />
                     <span>{t.tickets.cameraStartBtn}</span>
@@ -538,14 +541,14 @@ export function TicketImportModal({
             <p
               className={`text-xs flex items-start gap-1.5 ${
                 statusMessage.tone === 'success'
-                  ? 'font-medium text-emerald-700 dark:text-emerald-400'
+                  ? 'font-medium text-[#141417] dark:text-[#F5F5F7]'
                   : statusMessage.tone === 'warning'
                     ? 'text-amber-700 dark:text-amber-400'
                     : 'text-red-600 dark:text-red-400'
               }`}
             >
               {statusMessage.tone === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#C81E2B] dark:text-[#FF7A85]" />
               ) : (
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               )}
@@ -564,7 +567,7 @@ export function TicketImportModal({
                 value={movieTitle}
                 onChange={(e) => setMovieTitle(e.target.value)}
                 placeholder={t.tickets.fieldMoviePlaceholder}
-                className="w-full h-11 px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                className="w-full h-11 px-3.5 rounded-xl glass-control text-sm text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
               />
             </label>
 
@@ -578,7 +581,7 @@ export function TicketImportModal({
                 value={theaterName}
                 onChange={(e) => setTheaterName(e.target.value)}
                 placeholder={t.tickets.fieldTheaterPlaceholder}
-                className="w-full h-11 px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                className="w-full h-11 px-3.5 rounded-xl glass-control text-sm text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
               />
             </label>
 
@@ -590,7 +593,7 @@ export function TicketImportModal({
                 type="date"
                 value={dateISO}
                 onChange={(e) => setDateISO(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                className="w-full h-11 px-3 rounded-xl glass-control text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
               />
             </label>
 
@@ -602,7 +605,7 @@ export function TicketImportModal({
                 type="time"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                className="w-full h-11 px-3 rounded-xl glass-control text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
               />
             </label>
 
@@ -616,7 +619,7 @@ export function TicketImportModal({
                   value={hall}
                   onChange={(e) => setHall(e.target.value)}
                   placeholder="1"
-                  className="w-full h-11 px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                  className="w-full h-11 px-3 rounded-xl glass-control text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
                 />
               </label>
               <label className="block space-y-1">
@@ -628,7 +631,7 @@ export function TicketImportModal({
                   value={row}
                   onChange={(e) => setRow(e.target.value)}
                   placeholder="6"
-                  className="w-full h-11 px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                  className="w-full h-11 px-3 rounded-xl glass-control text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
                 />
               </label>
               <label className="block space-y-1">
@@ -640,7 +643,7 @@ export function TicketImportModal({
                   value={seat}
                   onChange={(e) => setSeat(e.target.value)}
                   placeholder="14"
-                  className="w-full h-11 px-3 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                  className="w-full h-11 px-3 rounded-xl glass-control text-sm font-mono tabular-nums text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
                 />
               </label>
             </div>
@@ -654,7 +657,7 @@ export function TicketImportModal({
                 value={bookingRef}
                 onChange={(e) => setBookingRef(e.target.value)}
                 placeholder={t.tickets.fieldBookingRefPlaceholder}
-                className="w-full h-11 px-3.5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] border border-black/10 dark:border-white/10 text-sm font-mono text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
+                className="w-full h-11 px-3.5 rounded-xl glass-control text-sm font-mono text-[#141417] dark:text-[#F5F5F7] focus:outline-none focus:border-[#C81E2B]"
               />
             </label>
           </div>
@@ -673,19 +676,19 @@ export function TicketImportModal({
                 stopCamera();
                 onClose();
               }}
-              className="min-h-[46px] px-5 rounded-xl bg-[#F6F6F8] dark:bg-[#242429] text-sm font-medium text-[#141417] dark:text-[#F5F5F7] hover:bg-black/[0.07] dark:hover:bg-white/[0.09] transition-colors cursor-pointer"
+              className="min-h-[46px] px-5 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] cursor-pointer"
             >
               {t.tickets.cancelBtn}
             </button>
             <button
               type="submit"
-              className="flex-1 min-h-[46px] px-5 rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium transition-colors cursor-pointer"
+              className="flex-1 min-h-[46px] px-5 rounded-xl btn-spatial-primary text-sm font-medium cursor-pointer"
             >
               {editingTicket ? t.tickets.saveChangesBtn : t.tickets.saveTicketBtn}
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
