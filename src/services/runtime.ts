@@ -53,6 +53,13 @@ interface CapacitorWindow extends Window {
     isFdroidBuild?: () => boolean;
     [key: string]: unknown;
   };
+  webkit?: {
+    messageHandlers?: {
+      FilmstadenIOSBridge?: {
+        postMessage?: (payload: Record<string, unknown>) => void;
+      };
+    };
+  };
   Capacitor?: {
     isNativePlatform?: () => boolean;
     getPlatform?: () => string;
@@ -86,10 +93,32 @@ export function isFdroidBuild(): boolean {
   return false;
 }
 
+export function isNativeIosApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as CapacitorWindow;
+  if (typeof win.webkit?.messageHandlers?.FilmstadenIOSBridge?.postMessage === 'function') {
+    return true;
+  }
+  try {
+    if (typeof win.Capacitor?.getPlatform === 'function' && win.Capacitor.getPlatform() === 'ios') {
+      return true;
+    }
+  } catch {
+
+  }
+  const proto = window.location?.protocol || '';
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  if ((proto === 'capacitor:' || proto === 'ionic:') && /iphone|ipad|ipod/i.test(ua)) {
+    return true;
+  }
+  return false;
+}
+
 export function isNativeAndroidApp(): boolean {
   if (typeof window === 'undefined') return false;
   const win = window as CapacitorWindow;
   if (win.FilmstadenAndroidBridge) return true;
+  if (isNativeIosApp()) return true;
   try {
     if (typeof win.Capacitor?.isNativePlatform === 'function' && win.Capacitor.isNativePlatform()) {
       return true;
@@ -104,6 +133,10 @@ export function isNativeAndroidApp(): boolean {
 
   if (proto === 'https:' && host === 'localhost' && !port) return true;
   return false;
+}
+
+export function isNativeApp(): boolean {
+  return isNativeAndroidApp() || isNativeIosApp();
 }
 
 export function hasServerApi(): boolean {
@@ -353,6 +386,7 @@ export async function fetchApiResponse(
 
 export interface DeviceProfile {
   isNativeAndroid: boolean;
+  isNativeIos: boolean;
   isLiteDevice: boolean;
   isLegacyWebView: boolean;
   prefersReducedMotion: boolean;
@@ -365,6 +399,7 @@ export function detectDeviceProfile(): DeviceProfile {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return {
       isNativeAndroid: false,
+      isNativeIos: false,
       isLiteDevice: false,
       isLegacyWebView: false,
       prefersReducedMotion: false,
@@ -372,7 +407,8 @@ export function detectDeviceProfile(): DeviceProfile {
   }
 
   const ua = navigator.userAgent || '';
-  const isNativeAndroid = isNativeAndroidApp();
+  const isNativeIos = isNativeIosApp();
+  const isNativeAndroid = isNativeAndroidApp() && !isNativeIos;
   const isMobileUa = /android|iphone|ipad|ipod|mobile/i.test(ua);
 
   let prefersReducedMotion = false;
@@ -422,6 +458,7 @@ export function detectDeviceProfile(): DeviceProfile {
 
   cachedProfile = {
     isNativeAndroid,
+    isNativeIos,
     isLiteDevice,
     isLegacyWebView,
     prefersReducedMotion,
@@ -436,6 +473,9 @@ export function applyDeviceCompatibilityClasses(): DeviceProfile {
     root.classList.toggle('perf-lite', profile.isLiteDevice);
     if (profile.isNativeAndroid) {
       root.classList.add('is-native-android');
+    }
+    if (profile.isNativeIos) {
+      root.classList.add('is-native-ios');
     }
   }
   return profile;

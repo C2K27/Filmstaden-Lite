@@ -1745,6 +1745,7 @@ const GITHUB_REPO = GITHUB_REPO_RE.test(RAW_ENV_REPO) ? RAW_ENV_REPO : 'C2K27/Fi
 const GITHUB_RELEASES_WEB_URL = `https://github.com/${GITHUB_REPO}/releases`;
 const GITHUB_ACTIONS_WEB_URL = `https://github.com/${GITHUB_REPO}/actions`;
 const GITHUB_LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk`;
+const GITHUB_LATEST_IPA_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.ipa`;
 const GITHUB_LATEST_MANIFEST_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/update-manifest.json`;
 const RELEASE_CACHE_TTL_MS = 60 * 1000;
 const RELEASE_EMPTY_CACHE_TTL_MS = 15 * 1000;
@@ -1758,6 +1759,7 @@ interface ReleaseAssetDTO {
   contentType: string;
   downloadUrl: string;
   isApk: boolean;
+  isIpa: boolean;
 }
 
 interface ReleaseInfoDTO {
@@ -1777,6 +1779,7 @@ interface ReleaseResponseDTO {
   releasesUrl: string;
   actionsUrl: string;
   latestApkUrl: string;
+  latestIpaUrl: string;
   checkedAt: string;
   release: ReleaseInfoDTO | null;
 }
@@ -1840,10 +1843,16 @@ function mapGithubRelease(raw: RawGithubRelease): ReleaseInfoDTO | null {
       contentType: typeof a.content_type === 'string' ? a.content_type : 'application/octet-stream',
       downloadUrl,
       isApk: name.toLowerCase().endsWith('.apk'),
+      isIpa: name.toLowerCase().endsWith('.ipa'),
     });
   }
 
-  assets.sort((a, b) => Number(b.isApk) - Number(a.isApk) || a.name.localeCompare(b.name));
+  assets.sort(
+    (a, b) =>
+      Number(b.isApk || b.isIpa) - Number(a.isApk || a.isIpa) ||
+      Number(b.isApk) - Number(a.isApk) ||
+      a.name.localeCompare(b.name),
+  );
 
   return {
     tagName,
@@ -1898,6 +1907,7 @@ async function fetchLatestGithubRelease(forceRefresh: boolean): Promise<ReleaseR
     releasesUrl: GITHUB_RELEASES_WEB_URL,
     actionsUrl: GITHUB_ACTIONS_WEB_URL,
     latestApkUrl: GITHUB_LATEST_APK_URL,
+    latestIpaUrl: GITHUB_LATEST_IPA_URL,
     checkedAt: new Date().toISOString(),
     release: mapped,
   };
@@ -2072,6 +2082,7 @@ async function startServer() {
         releasesUrl: GITHUB_RELEASES_WEB_URL,
         actionsUrl: GITHUB_ACTIONS_WEB_URL,
         latestApkUrl: GITHUB_LATEST_APK_URL,
+        latestIpaUrl: GITHUB_LATEST_IPA_URL,
         release: null,
       });
     }

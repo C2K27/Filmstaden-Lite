@@ -232,12 +232,19 @@ export default function App() {
       themeMeta.setAttribute('content', isDark ? '#111113' : '#F6F6F8');
     }
     try {
-      const bridge = (
-        window as Window & {
-          FilmstadenAndroidBridge?: {setSystemBarTheme?: (dark: boolean) => void};
-        }
-      ).FilmstadenAndroidBridge;
-      bridge?.setSystemBarTheme?.(isDark);
+      const win = window as Window & {
+        FilmstadenAndroidBridge?: {setSystemBarTheme?: (dark: boolean) => void};
+        webkit?: {
+          messageHandlers?: {
+            FilmstadenIOSBridge?: {postMessage?: (payload: Record<string, unknown>) => void};
+          };
+        };
+      };
+      win.FilmstadenAndroidBridge?.setSystemBarTheme?.(isDark);
+      win.webkit?.messageHandlers?.FilmstadenIOSBridge?.postMessage?.({
+        action: 'setSystemBarTheme',
+        isDark,
+      });
     } catch {
 
     }
@@ -246,17 +253,28 @@ export default function App() {
   useEffect(() => {
     const syncNativeMode = () => {
       try {
-        const bridge = (
-          window as Window & {
-            FilmstadenAndroidBridge?: {
-              getSafeAreaInsetsJson?: () => string;
-              setSystemBarTheme?: (dark: boolean) => void;
+        const win = window as Window & {
+          FilmstadenAndroidBridge?: {
+            getSafeAreaInsetsJson?: () => string;
+            setSystemBarTheme?: (dark: boolean) => void;
+          };
+          webkit?: {
+            messageHandlers?: {
+              FilmstadenIOSBridge?: {postMessage?: (payload: Record<string, unknown>) => void};
             };
-          }
-        ).FilmstadenAndroidBridge;
-        if (!bridge) return;
-        document.documentElement.classList.add('android-native-inset');
-        bridge.setSystemBarTheme?.(isDark);
+          };
+        };
+        if (win.FilmstadenAndroidBridge) {
+          document.documentElement.classList.add('android-native-inset');
+          win.FilmstadenAndroidBridge.setSystemBarTheme?.(isDark);
+        }
+        if (win.webkit?.messageHandlers?.FilmstadenIOSBridge?.postMessage) {
+          document.documentElement.classList.add('is-native-ios');
+          win.webkit.messageHandlers.FilmstadenIOSBridge.postMessage({
+            action: 'setSystemBarTheme',
+            isDark,
+          });
+        }
       } catch {
 
       }

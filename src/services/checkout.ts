@@ -13,6 +13,10 @@ interface AndroidCheckoutBridge {
   ) => boolean;
 }
 
+interface IosCheckoutBridge {
+  postMessage?: (payload: Record<string, unknown>) => void;
+}
+
 function getAndroidCheckoutBridge(): AndroidCheckoutBridge | null {
   if (typeof window === 'undefined') {
     return null;
@@ -23,6 +27,21 @@ function getAndroidCheckoutBridge(): AndroidCheckoutBridge | null {
     return null;
   }
   return bridge;
+}
+
+function getIosCheckoutBridge(): IosCheckoutBridge | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const handler = (
+    window as Window & {
+      webkit?: {messageHandlers?: {FilmstadenIOSBridge?: IosCheckoutBridge}};
+    }
+  ).webkit?.messageHandlers?.FilmstadenIOSBridge;
+  if (!handler || typeof handler.postMessage !== 'function') {
+    return null;
+  }
+  return handler;
 }
 
 export function isAllowedFilmstadenUrl(rawUrl: string): boolean {
@@ -42,6 +61,9 @@ export function isAllowedFilmstadenUrl(rawUrl: string): boolean {
 }
 
 export function isAndroidPrivateCheckoutAvailable(): boolean {
+  if (getIosCheckoutBridge()) {
+    return true;
+  }
   const bridge = getAndroidCheckoutBridge();
   if (!bridge) {
     return false;
@@ -67,16 +89,31 @@ export function openFilmstadenBooking(rawUrl: string, options?: OpenBookingOptio
   if (!isAllowedFilmstadenUrl(rawUrl)) {
     return false;
   }
-  const bridge = getAndroidCheckoutBridge();
-  if (!bridge || typeof bridge.openPrivateCheckout !== 'function') {
-    return false;
-  }
   const isDark =
     typeof options?.isDark === 'boolean'
       ? options.isDark
       : typeof document !== 'undefined'
         ? document.documentElement.classList.contains('dark')
         : true;
+
+  const iosBridge = getIosCheckoutBridge();
+  if (iosBridge?.postMessage) {
+    try {
+      iosBridge.postMessage({
+        action: 'openPrivateCheckout',
+        url: rawUrl.trim(),
+        isDark,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const bridge = getAndroidCheckoutBridge();
+  if (!bridge || typeof bridge.openPrivateCheckout !== 'function') {
+    return false;
+  }
   const safeTitle = (options?.title || 'Filmstaden').trim().slice(0, 80);
   const safeLang: ResolvedLanguage = options?.lang === 'sv' ? 'sv' : 'en';
   const clampedSeconds =

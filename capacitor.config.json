@@ -8,8 +8,16 @@
     "backgroundColor": "#111113",
     "adjustMarginsForEdgeToEdge": "disable"
   },
+  "ios": {
+    "backgroundColor": "#111113",
+    "contentInset": "never",
+    "preferredContentMode": "mobile",
+    "limitsNavigationsToAppBoundDomains": false,
+    "allowsLinkPreview": false
+  },
   "server": {
     "androidScheme": "https",
+    "iosScheme": "capacitor",
     "cleartext": false
   },
   "plugins": {

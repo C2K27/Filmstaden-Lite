@@ -1,0 +1,147 @@
+name: Build iPhone IPA
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Read app version
+        run: |
+          APP_VERSION=$(node -p "require('./package.json').version")
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+          echo "Building Filmstaden Lite iOS v${APP_VERSION}"
+
+      - name: Install dependencies and build web bundle
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+
+      - name: Production build hygiene check
+        run: |
+          if grep -rnIE 'ais-dev-|ais-pre-|AIza[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{20,}' dist/; then
+            echo "ERROR: Preview URL or secret detected in production dist bundle!"
+            exit 1
+          fi
+          echo "Production web bundle hygiene verified (zero preview URLs or secrets)."
+
+      - name: Generate and configure Capacitor iOS project
+        run: |
+          npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/ios@7
+          npx cap add ios
+          node scripts/configure-ios.mjs
+          npx cap sync ios
+
+      - name: Install CocoaPods dependencies if present
+        run: |
+          if [ -f ios/App/Podfile ]; then
+            (cd ios/App && pod install --repo-update)
+          else
+            echo "No Podfile detected (using Swift Package Manager)."
+          fi
+
+      - name: Build unsigned iOS Release app bundle
+        run: |
+          if [ -d ios/App/App.xcworkspace ]; then
+            xcodebuild \
+              -workspace ios/App/App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath ios/build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES \
+              build
+          else
+            xcodebuild \
+              -project ios/App/App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath ios/build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES \
+              build
+          fi
+
+      - name: Package and verify Filmstaden-Lite.ipa and SHA-256 checksum
+        run: |
+          APP_BUNDLE="ios/build/Build/Products/Release-iphoneos/App.app"
+          test -d "$APP_BUNDLE"
+          rm -rf Payload Filmstaden-Lite.ipa Filmstaden-Lite.ipa.sha256
+          mkdir -p Payload
+          cp -R "$APP_BUNDLE" Payload/App.app
+          zip -qr Filmstaden-Lite.ipa Payload
+          rm -rf Payload
+
+          test -s Filmstaden-Lite.ipa
+          IPA_SIZE=$(stat -f%z Filmstaden-Lite.ipa)
+          echo "Built Filmstaden-Lite.ipa (${IPA_SIZE} bytes)"
+          test "$IPA_SIZE" -gt 200000
+          unzip -l Filmstaden-Lite.ipa | grep -q "Payload/App.app/Info.plist"
+          unzip -l Filmstaden-Lite.ipa | grep -q "Payload/App.app/public/index.html"
+          unzip -p Filmstaden-Lite.ipa Payload/App.app/public/sw.js | grep -q "self.skipWaiting"
+
+          shasum -a 256 Filmstaden-Lite.ipa > Filmstaden-Lite.ipa.sha256
+          shasum -a 256 -c Filmstaden-Lite.ipa.sha256
+          IPA_SHA256=$(awk '{print $1}' Filmstaden-Lite.ipa.sha256)
+          echo "IPA_SHA256=${IPA_SHA256}" >> "$GITHUB_ENV"
+          echo "IPA SHA-256: ${IPA_SHA256}"
+
+      - name: Upload iOS IPA workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Filmstaden-Lite-iOS-IPA
+          path: |
+            Filmstaden-Lite.ipa
+            Filmstaden-Lite.ipa.sha256
+
+      - name: Attach iPhone IPA to tagged GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Filmstaden-Lite.ipa
+            Filmstaden-Lite.ipa.sha256
+          fail_on_unmatched_files: true
+          overwrite_files: true
+
+      - name: Attach iPhone IPA to rolling latest GitHub Release
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          target_commitish: ${{ github.sha }}
+          files: |
+            Filmstaden-Lite.ipa
+            Filmstaden-Lite.ipa.sha256
+          fail_on_unmatched_files: true
+          overwrite_files: true

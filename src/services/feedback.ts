@@ -7,6 +7,10 @@ interface AndroidHapticBridge {
   triggerHapticWithStrength?: (kind: string, strength: string) => void;
 }
 
+interface IosMessageHandlerBridge {
+  postMessage?: (payload: Record<string, unknown>) => void;
+}
+
 let sharedAudioCtx: AudioContext | null = null;
 
 function getAndroidHapticBridge(): AndroidHapticBridge | null {
@@ -25,8 +29,23 @@ function getAndroidHapticBridge(): AndroidHapticBridge | null {
   return bridge;
 }
 
+function getIosHapticBridge(): IosMessageHandlerBridge | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const handler = (
+    window as Window & {
+      webkit?: {messageHandlers?: {FilmstadenIOSBridge?: IosMessageHandlerBridge}};
+    }
+  ).webkit?.messageHandlers?.FilmstadenIOSBridge;
+  if (!handler || typeof handler.postMessage !== 'function') {
+    return null;
+  }
+  return handler;
+}
+
 export function isHardwareVibrationSupported(): boolean {
-  if (getAndroidHapticBridge()) {
+  if (getAndroidHapticBridge() || getIosHapticBridge()) {
     return true;
   }
   return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
@@ -92,6 +111,16 @@ export function emitHaptic(cue: HapticCue, strength: HapticsStrength = 'medium')
   if (androidBridge?.triggerHaptic) {
     try {
       androidBridge.triggerHaptic(cue);
+      return;
+    } catch {
+
+    }
+  }
+
+  const iosBridge = getIosHapticBridge();
+  if (iosBridge?.postMessage) {
+    try {
+      iosBridge.postMessage({action: 'triggerHaptic', kind: cue, strength});
       return;
     } catch {
 

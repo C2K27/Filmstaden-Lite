@@ -32,6 +32,8 @@ import type {LiveUpdaterState} from '../services/liveUpdater';
 import {
   APP_VERSION,
   GITHUB_LATEST_APK_URL,
+  GITHUB_LATEST_IPA_SHA256_URL,
+  GITHUB_LATEST_IPA_URL,
   GITHUB_LATEST_RELEASE_URL,
   GITHUB_LATEST_SHA256_URL,
   handleApkDownloadClick,
@@ -758,7 +760,33 @@ export function SettingsView({
                     <span>{t.settings.downloadApkBtn}</span>
                   </button>
 
-                  {!isIOS && (
+                  {isIOS ? (
+                    <>
+                      <a
+                        href={GITHUB_LATEST_IPA_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download="Filmstaden-Lite.ipa"
+                        className="min-h-[46px] px-4 rounded-xl glass-control hover:border-[#C81E2B]/55 text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+                      >
+                        <Download className="w-4 h-4 text-[#C81E2B] shrink-0" />
+                        <span>
+                          {t.settings.directIpaShortcutBtn} (v{APP_VERSION})
+                        </span>
+                      </a>
+
+                      <a
+                        href={GITHUB_LATEST_IPA_SHA256_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download="Filmstaden-Lite.ipa.sha256"
+                        className="min-h-[46px] px-3.5 rounded-xl glass-control hover:border-[#C81E2B]/55 text-xs font-mono font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[#C81E2B] shrink-0" />
+                        <span>IPA SHA-256</span>
+                      </a>
+                    </>
+                  ) : (
                     <>
                       <a
                         href={GITHUB_LATEST_APK_URL}
@@ -783,7 +811,20 @@ export function SettingsView({
                         className="min-h-[46px] px-3.5 rounded-xl glass-control hover:border-[#C81E2B]/55 text-xs font-mono font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
                       >
                         <Download className="w-3.5 h-3.5 text-[#C81E2B] shrink-0" />
-                        <span>SHA-256</span>
+                        <span>APK SHA-256</span>
+                      </a>
+
+                      <a
+                        href={GITHUB_LATEST_IPA_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download="Filmstaden-Lite.ipa"
+                        className="min-h-[46px] px-4 rounded-xl glass-control hover:border-[#C81E2B]/55 text-sm font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+                      >
+                        <Download className="w-4 h-4 text-[#C81E2B] shrink-0" />
+                        <span>
+                          {t.settings.directIpaShortcutBtn} (v{APP_VERSION})
+                        </span>
                       </a>
                     </>
                   )}
@@ -798,11 +839,11 @@ export function SettingsView({
                     <ExternalLink className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
                   </a>
 
-                  {!isInstalled && isIOS && (
+                  {!isInstalled && (
                     <button
                       type="button"
                       onClick={() => setShowIOSGuide(true)}
-                      className="min-h-[46px] px-4 rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap transition-colors cursor-pointer"
+                      className="min-h-[46px] px-4 rounded-xl glass-control hover:border-[#C81E2B]/55 text-sm font-medium text-[#141417] dark:text-[#F5F5F7] whitespace-nowrap transition-colors cursor-pointer"
                     >
                       {t.settings.installIosBtn}
                     </button>
@@ -1184,16 +1225,53 @@ export function SettingsView({
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="space-y-2 text-sm text-[#52525B] dark:text-[#A1A1AA]">
-                <p>{t.settings.iosGuideStep1}</p>
-                <p>{t.settings.iosGuideStep2}</p>
-                <p>{t.settings.iosGuideStep3}</p>
+              <div className="rounded-xl glass-panel p-3.5 space-y-1.5">
+                <p className="text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                  {t.settings.iosGuidePwaHeading}
+                </p>
+                <div className="space-y-1 text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                  <p>{t.settings.iosGuideStep1}</p>
+                  <p>{t.settings.iosGuideStep2}</p>
+                  <p>{t.settings.iosGuideStep3}</p>
+                </div>
               </div>
+
+              <div className="rounded-xl glass-panel p-3.5 space-y-2.5">
+                <p className="text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                  {t.settings.iosGuideIpaHeading}
+                </p>
+                <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                  {t.settings.iosGuideIpaDesc}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={GITHUB_LATEST_IPA_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download="Filmstaden-Lite.ipa"
+                    className="flex-1 min-h-[44px] px-3.5 rounded-xl btn-spatial-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>Filmstaden-Lite.ipa (v{APP_VERSION})</span>
+                  </a>
+                  <a
+                    href={GITHUB_LATEST_IPA_SHA256_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download="Filmstaden-Lite.ipa.sha256"
+                    className="min-h-[44px] px-3 rounded-xl glass-control hover:border-[#C81E2B]/55 text-xs font-mono font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#C81E2B] shrink-0" />
+                    <span>SHA-256</span>
+                  </a>
+                </div>
+              </div>
+
               <motion.button
                 type="button"
                 whileTap={{scale: 0.97, transition: SETTINGS_PRESS_SPRING}}
                 onClick={() => setShowIOSGuide(false)}
-                className="w-full min-h-[44px] rounded-xl bg-[#C81E2B] hover:bg-[#B01824] text-white text-sm font-medium transition-colors cursor-pointer"
+                className="w-full min-h-[44px] rounded-xl glass-control text-sm font-medium text-[#141417] dark:text-[#F5F5F7] transition-colors cursor-pointer"
               >
                 {t.settings.closeBtn}
               </motion.button>

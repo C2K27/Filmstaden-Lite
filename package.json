@@ -15,6 +15,7 @@
     "build:fdroid": "VITE_DIST_CHANNEL=fdroid vite build",
     "android:configure": "node scripts/configure-android.mjs",
     "android:configure:fdroid": "FDROID_BUILD=1 node scripts/configure-android.mjs",
+    "ios:configure": "node scripts/configure-ios.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"

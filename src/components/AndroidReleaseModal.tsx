@@ -22,6 +22,8 @@ import {
   formatReleaseDate,
   GITHUB_ACTIONS_URL,
   GITHUB_LATEST_APK_URL,
+  GITHUB_LATEST_IPA_SHA256_URL,
+  GITHUB_LATEST_IPA_URL,
   GITHUB_LATEST_RELEASE_URL,
   GITHUB_LATEST_SHA256_URL,
   GITHUB_RELEASES_URL,
@@ -88,20 +90,39 @@ export function AndroidReleaseModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
+  const isIosDevice =
+    typeof navigator !== 'undefined' &&
+    (/iphone|ipad|ipod/i.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
   const release = data?.release || null;
   const releasesUrl = data?.releasesUrl || GITHUB_RELEASES_URL;
   const latestReleaseUrl = release?.htmlUrl || GITHUB_LATEST_RELEASE_URL;
   const actionsUrl = data?.actionsUrl || GITHUB_ACTIONS_URL;
   const latestApkUrl = data?.latestApkUrl || GITHUB_LATEST_APK_URL;
+  const latestIpaUrl = data?.latestIpaUrl || GITHUB_LATEST_IPA_URL;
   const repoLabel = data?.repo || GITHUB_REPO;
 
   const primaryApk = release?.assets.find((asset) => asset.isApk) || null;
-  const sha256Asset =
-    release?.assets.find((asset) => asset.name.toLowerCase().endsWith('.sha256')) || null;
-  const latestSha256Url = sha256Asset?.downloadUrl || GITHUB_LATEST_SHA256_URL;
-  const latestSha256Name = sha256Asset?.name || 'Filmstaden-Lite.apk.sha256';
+  const primaryIpa =
+    release?.assets.find((asset) => asset.isIpa || asset.name.toLowerCase().endsWith('.ipa')) ||
+    null;
+  const apkSha256Asset =
+    release?.assets.find((asset) => asset.name.toLowerCase().endsWith('.apk.sha256')) ||
+    release?.assets.find((asset) => asset.name.toLowerCase().endsWith('.sha256')) ||
+    null;
+  const ipaSha256Asset =
+    release?.assets.find((asset) => asset.name.toLowerCase().endsWith('.ipa.sha256')) || null;
+  const latestApkSha256Url = apkSha256Asset?.downloadUrl || GITHUB_LATEST_SHA256_URL;
+  const latestApkSha256Name = apkSha256Asset?.name || 'Filmstaden-Lite.apk.sha256';
+  const latestIpaSha256Url = ipaSha256Asset?.downloadUrl || GITHUB_LATEST_IPA_SHA256_URL;
+  const latestIpaSha256Name = ipaSha256Asset?.name || 'Filmstaden-Lite.ipa.sha256';
   const secondaryAssets = release
-    ? release.assets.filter((asset) => !primaryApk || asset.id !== primaryApk.id)
+    ? release.assets.filter(
+        (asset) =>
+          (!primaryApk || asset.id !== primaryApk.id) &&
+          (!primaryIpa || asset.id !== primaryIpa.id),
+      )
     : [];
   const publishedSemver = extractReleaseSemver(release);
   const isGithubBehindBuild =
@@ -188,17 +209,33 @@ export function AndroidReleaseModal({
                   <div className="h-16 rounded-xl skeleton-glass" />
                 </div>
 
-                <a
-                  href={latestApkUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download="Filmstaden-Lite.apk"
-                  onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
-                  className="w-full min-h-[48px] px-4 rounded-xl btn-spatial-primary text-sm font-semibold inline-flex items-center justify-center gap-2"
-                >
-                  <Download className="w-4 h-4 shrink-0" />
-                  <span>{t.settings.releaseDirectFallbackBtn}</span>
-                </a>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <a
+                    href={latestApkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download="Filmstaden-Lite.apk"
+                    onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
+                    className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 ${
+                      isIosDevice ? 'glass-control text-[#141417] dark:text-[#F5F5F7]' : 'btn-spatial-primary'
+                    }`}
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{t.settings.releaseDirectFallbackBtn}</span>
+                  </a>
+                  <a
+                    href={latestIpaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download="Filmstaden-Lite.ipa"
+                    className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 ${
+                      isIosDevice ? 'btn-spatial-primary' : 'glass-control text-[#141417] dark:text-[#F5F5F7]'
+                    }`}
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{t.settings.releaseDirectIpaFallbackBtn}</span>
+                  </a>
+                </div>
               </div>
             ) : error && !release ? (
               <div className="rounded-xl glass-panel p-5 space-y-4">
@@ -214,18 +251,35 @@ export function AndroidReleaseModal({
                   </div>
                 </div>
 
-                <motion.a
-                  href={latestApkUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download="Filmstaden-Lite.apk"
-                  onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
-                  whileTap={{scale: 0.98}}
-                  className="w-full min-h-[48px] px-4 rounded-xl btn-spatial-primary text-sm font-semibold inline-flex items-center justify-center gap-2"
-                >
-                  <Download className="w-4 h-4 shrink-0" />
-                  <span>{t.settings.releaseDirectFallbackBtn}</span>
-                </motion.a>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <motion.a
+                    href={latestApkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download="Filmstaden-Lite.apk"
+                    onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
+                    whileTap={{scale: 0.98}}
+                    className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 ${
+                      isIosDevice ? 'glass-control text-[#141417] dark:text-[#F5F5F7]' : 'btn-spatial-primary'
+                    }`}
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{t.settings.releaseDirectFallbackBtn}</span>
+                  </motion.a>
+                  <motion.a
+                    href={latestIpaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download="Filmstaden-Lite.ipa"
+                    whileTap={{scale: 0.98}}
+                    className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 ${
+                      isIosDevice ? 'btn-spatial-primary' : 'glass-control text-[#141417] dark:text-[#F5F5F7]'
+                    }`}
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{t.settings.releaseDirectIpaFallbackBtn}</span>
+                  </motion.a>
+                </div>
 
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -262,18 +316,35 @@ export function AndroidReleaseModal({
                 </div>
 
                 <div className="space-y-2.5">
-                  <motion.a
-                    href={latestApkUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    download="Filmstaden-Lite.apk"
-                    onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
-                    whileTap={{scale: 0.98}}
-                    className="w-full min-h-[48px] px-4 rounded-xl btn-spatial-primary text-sm font-semibold inline-flex items-center justify-center gap-2"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>{t.settings.releaseDirectFallbackBtn}</span>
-                  </motion.a>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <motion.a
+                      href={latestApkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download="Filmstaden-Lite.apk"
+                      onClick={(e) => handleApkDownloadClick(e, latestApkUrl)}
+                      whileTap={{scale: 0.98}}
+                      className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 ${
+                        isIosDevice ? 'glass-control text-[#141417] dark:text-[#F5F5F7]' : 'btn-spatial-primary'
+                      }`}
+                    >
+                      <Download className="w-4 h-4 shrink-0" />
+                      <span>{t.settings.releaseDirectFallbackBtn}</span>
+                    </motion.a>
+                    <motion.a
+                      href={latestIpaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download="Filmstaden-Lite.ipa"
+                      whileTap={{scale: 0.98}}
+                      className={`w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 ${
+                        isIosDevice ? 'btn-spatial-primary' : 'glass-control text-[#141417] dark:text-[#F5F5F7]'
+                      }`}
+                    >
+                      <Download className="w-4 h-4 shrink-0" />
+                      <span>{t.settings.releaseDirectIpaFallbackBtn}</span>
+                    </motion.a>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     <a
                       href={releasesUrl}
@@ -374,31 +445,94 @@ export function AndroidReleaseModal({
                   </div>
                 )}
 
-                {primaryApk ? (
+                {primaryApk || primaryIpa ? (
                   <div className="space-y-3">
-                    <motion.a
-                      href={primaryApk.downloadUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      download={primaryApk.name}
-                      onClick={(e) => handleApkDownloadClick(e, primaryApk.downloadUrl)}
-                      whileTap={{scale: 0.98}}
-                      className="w-full min-h-[50px] px-4 rounded-xl btn-spatial-primary text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm"
-                    >
-                      <Download className="w-4 h-4 shrink-0" />
-                      <span>{t.settings.releaseInstantDownloadBtn}</span>
-                    </motion.a>
+                    <div className="flex flex-col gap-2.5">
+                      {isIosDevice && (
+                        <motion.a
+                          href={primaryIpa ? primaryIpa.downloadUrl : latestIpaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download={primaryIpa ? primaryIpa.name : 'Filmstaden-Lite.ipa'}
+                          whileTap={{scale: 0.98}}
+                          className="w-full min-h-[50px] px-4 rounded-xl btn-spatial-primary text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm"
+                        >
+                          <Download className="w-4 h-4 shrink-0" />
+                          <span>{t.settings.releaseInstantIpaBtn}</span>
+                          {primaryIpa && (
+                            <span className="text-xs font-mono opacity-85">
+                              · {formatBytes(primaryIpa.sizeBytes)}
+                            </span>
+                          )}
+                        </motion.a>
+                      )}
 
-                    <div className="rounded-xl glass-panel p-3.5 space-y-1">
-                      <p className="text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
-                        {t.settings.releaseInstallStepsTitle}
-                      </p>
-                      <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
-                        {t.settings.releaseInstallStep1}
-                      </p>
-                      <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
-                        {t.settings.releaseInstallStep2}
-                      </p>
+                      {primaryApk && (
+                        <motion.a
+                          href={primaryApk.downloadUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download={primaryApk.name}
+                          onClick={(e) => handleApkDownloadClick(e, primaryApk.downloadUrl)}
+                          whileTap={{scale: 0.98}}
+                          className={`w-full min-h-[50px] px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm ${
+                            isIosDevice
+                              ? 'glass-control hover:border-[#C81E2B]/55 text-[#141417] dark:text-[#F5F5F7]'
+                              : 'btn-spatial-primary'
+                          }`}
+                        >
+                          <Download className="w-4 h-4 shrink-0" />
+                          <span>{t.settings.releaseInstantDownloadBtn}</span>
+                          <span className="text-xs font-mono opacity-85">
+                            · {formatBytes(primaryApk.sizeBytes)}
+                          </span>
+                        </motion.a>
+                      )}
+
+                      {!isIosDevice && (
+                        <motion.a
+                          href={primaryIpa ? primaryIpa.downloadUrl : latestIpaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download={primaryIpa ? primaryIpa.name : 'Filmstaden-Lite.ipa'}
+                          whileTap={{scale: 0.98}}
+                          className="w-full min-h-[48px] px-4 rounded-xl glass-control hover:border-[#C81E2B]/55 text-sm font-semibold text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-2"
+                        >
+                          <Download className="w-4 h-4 text-[#C81E2B] shrink-0" />
+                          <span>{t.settings.releaseInstantIpaBtn}</span>
+                          {primaryIpa && (
+                            <span className="text-xs font-mono text-[#71717A]">
+                              · {formatBytes(primaryIpa.sizeBytes)}
+                            </span>
+                          )}
+                        </motion.a>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="rounded-xl glass-panel p-3.5 space-y-1">
+                        <p className="text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                          {t.settings.releaseInstallStepsTitle}
+                        </p>
+                        <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                          {t.settings.releaseInstallStep1}
+                        </p>
+                        <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                          {t.settings.releaseInstallStep2}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl glass-panel p-3.5 space-y-1">
+                        <p className="text-xs font-semibold text-[#141417] dark:text-[#F5F5F7]">
+                          {t.settings.releaseInstallIosTitle}
+                        </p>
+                        <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                          {t.settings.releaseInstallIosStep1}
+                        </p>
+                        <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                          {t.settings.releaseInstallIosStep2}
+                        </p>
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -461,17 +595,27 @@ export function AndroidReleaseModal({
                   </div>
                 )}
 
-                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-1">
                   <a
-                    href={latestSha256Url}
+                    href={latestApkSha256Url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    download={latestSha256Name}
-                    onClick={(e) => handleApkDownloadClick(e, latestSha256Url)}
-                    className="min-h-[44px] px-4 rounded-xl glass-control text-xs font-mono font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5"
+                    download={latestApkSha256Name}
+                    onClick={(e) => handleApkDownloadClick(e, latestApkSha256Url)}
+                    className="min-h-[44px] px-3.5 rounded-xl glass-control text-xs font-mono font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5 text-[#C81E2B]" />
-                    <span>SHA-256</span>
+                    <span>APK SHA-256</span>
+                  </a>
+                  <a
+                    href={latestIpaSha256Url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download={latestIpaSha256Name}
+                    className="min-h-[44px] px-3.5 rounded-xl glass-control text-xs font-mono font-medium text-[#141417] dark:text-[#F5F5F7] inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#C81E2B]" />
+                    <span>IPA SHA-256</span>
                   </a>
                   <a
                     href={latestReleaseUrl}

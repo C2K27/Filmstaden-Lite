@@ -48,6 +48,14 @@
               bridge.setSystemBarTheme(useDark);
             }
           }
+          var iosBridge =
+            window.webkit &&
+            window.webkit.messageHandlers &&
+            window.webkit.messageHandlers.FilmstadenIOSBridge;
+          if (iosBridge && typeof iosBridge.postMessage === 'function') {
+            document.documentElement.classList.add('is-native-ios');
+            iosBridge.postMessage({action: 'setSystemBarTheme', isDark: useDark});
+          }
           var ua = navigator.userAgent || '';
           var cm = ua.match(/Chrome\/(\d+)/i);
           var im = /iphone|ipad|ipod/i.test(ua) ? ua.match(/OS (\d+)_/i) : null;

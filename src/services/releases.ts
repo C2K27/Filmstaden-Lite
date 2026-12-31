@@ -19,6 +19,8 @@ export const GITHUB_LATEST_RELEASE_URL = `https://github.com/${GITHUB_REPO}/rele
 export const GITHUB_ACTIONS_URL = `https://github.com/${GITHUB_REPO}/actions`;
 export const GITHUB_LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk`;
 export const GITHUB_LATEST_SHA256_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.apk.sha256`;
+export const GITHUB_LATEST_IPA_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.ipa`;
+export const GITHUB_LATEST_IPA_SHA256_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/Filmstaden-Lite.ipa.sha256`;
 export const GITHUB_LATEST_MANIFEST_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/update-manifest.json`;
 const RELEASE_CLIENT_CACHE_KEY = 'fslite_android_release_v9';
 const LEGACY_RELEASE_CACHE_KEYS = [
@@ -107,6 +109,7 @@ export interface ReleaseAsset {
   contentType: string;
   downloadUrl: string;
   isApk: boolean;
+  isIpa?: boolean;
 }
 
 export interface ReleaseInfo {
@@ -126,6 +129,7 @@ export interface LatestReleaseResponse {
   releasesUrl: string;
   actionsUrl: string;
   latestApkUrl?: string;
+  latestIpaUrl?: string;
   checkedAt: string;
   release: ReleaseInfo | null;
 }
@@ -267,10 +271,16 @@ function mapRawRelease(raw: RawGithubRelease): ReleaseInfo | null {
       contentType: typeof a.content_type === 'string' ? a.content_type : 'application/octet-stream',
       downloadUrl,
       isApk: name.toLowerCase().endsWith('.apk'),
+      isIpa: name.toLowerCase().endsWith('.ipa'),
     });
   }
 
-  assets.sort((a, b) => Number(b.isApk) - Number(a.isApk) || a.name.localeCompare(b.name));
+  assets.sort(
+    (a, b) =>
+      Number(Boolean(b.isApk || b.isIpa)) - Number(Boolean(a.isApk || a.isIpa)) ||
+      Number(b.isApk) - Number(a.isApk) ||
+      a.name.localeCompare(b.name),
+  );
 
   return {
     tagName,
@@ -324,6 +334,7 @@ async function fetchDirectGithubRelease(): Promise<LatestReleaseResponse> {
     releasesUrl: GITHUB_RELEASES_URL,
     actionsUrl: GITHUB_ACTIONS_URL,
     latestApkUrl: GITHUB_LATEST_APK_URL,
+    latestIpaUrl: GITHUB_LATEST_IPA_URL,
     checkedAt: new Date().toISOString(),
     release: mapped,
   };
@@ -351,6 +362,7 @@ export async function fetchLatestAndroidRelease(
             ...data,
             appVersion: data.appVersion || APP_VERSION,
             latestApkUrl: data.latestApkUrl || GITHUB_LATEST_APK_URL,
+            latestIpaUrl: data.latestIpaUrl || GITHUB_LATEST_IPA_URL,
             checkedAt: isValidReleaseTimestamp(data.checkedAt)
               ? data.checkedAt
               : new Date().toISOString(),
